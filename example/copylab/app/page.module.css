@@ -1,0 +1,210 @@
+.paper {
+  --red: #a43b26;
+  --ink: #2f2c27;
+  background: #f9f7f2;
+  color: var(--ink);
+  min-height: 100svh;
+  padding: 0 5% 48px;
+  font:
+    15px/1.6 system-ui,
+    'PingFang SC',
+    sans-serif;
+  box-sizing: border-box;
+}
+.paper *,
+.paper *:before,
+.paper *:after {
+  box-sizing: border-box;
+}
+.sheet {
+  max-width: 970px;
+  margin: auto;
+}
+.brand,
+.row,
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brand {
+  padding: 28px 0 23px;
+  border-bottom: 1px solid #ddd9ce;
+}
+.brand b {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    700 22px Georgia,
+    serif;
+  letter-spacing: -1px;
+}
+.brand b span {
+  display: grid;
+  place-items: center;
+  background: var(--red);
+  color: white;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px 10px 0;
+  font:
+    700 20px 'Songti SC',
+    serif;
+}
+.brand small {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.headline {
+  margin: 58px 0 28px;
+}
+.headline h1 {
+  font:
+    700 clamp(29px, 5vw, 46px)/1.35 'Songti SC',
+    'STSong',
+    serif;
+  letter-spacing: -0.03em;
+  margin: 0 0 9px;
+}
+.headline em {
+  color: var(--red);
+  font-style: normal;
+}
+.headline p {
+  margin: 0;
+}
+.headline p,
+.brand small,
+.row small,
+.status {
+  color: #71685f;
+}
+.paper button,
+.paper a {
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 9px;
+  color: var(--red);
+  background-color: #f9ebe4;
+  transition: background-color 0.15s;
+}
+.paper button:hover,
+.paper a:hover {
+  background: #efded4;
+}
+.paper :disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.paper :focus-visible {
+  outline: 2px solid var(--red);
+  outline-offset: 3px;
+}
+.card {
+  border: 1px solid #e2ddcf;
+  border-radius: 18px;
+  padding: 26px;
+  background: #fffefc;
+  box-shadow: 0 6px 16px #57291104;
+}
+.card + .card {
+  margin-top: 20px;
+}
+.row label,
+.row b {
+  font-weight: 650;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.row small {
+  font-size: 13px;
+}
+.paper textarea,
+.result {
+  background: transparent;
+  border: none;
+  font:
+    400 18px/2 'Songti SC',
+    'STSong',
+    serif;
+  padding: 0;
+  width: 100%;
+  display: block;
+  margin: 17px 0 20px;
+  resize: vertical;
+  color: var(--ink);
+  accent-color: var(--red);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paper textarea::placeholder {
+  font-size: 16px;
+}
+.actions {
+  padding-top: 18px;
+  border-top: 1px dashed #ddd9ce;
+}
+.actions .cta {
+  font-size: 15px;
+  background: var(--red);
+  color: #fff;
+  min-width: 140px;
+  padding: 11px 20px;
+}
+.actions .cta:hover {
+  background: #842813;
+}
+.actions button:not(.cta) {
+  color: #786c63;
+  background: transparent;
+  padding-left: 0;
+}
+.status {
+  font-size: 13px;
+  margin: 14px 0 0;
+}
+.error {
+  color: #a7372d;
+}
+.error a {
+  display: inline-block;
+  margin: 8px 8px 0 0;
+}
+.result {
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .card {
+    padding: 18px;
+  }
+  .headline {
+    margin: 34px 0 23px;
+  }
+  .brand {
+    padding: 17px 0;
+  }
+  .paper textarea,
+  .result {
+    font-size: 16px;
+    line-height: 1.8;
+  }
+  .actions .cta {
+    min-width: auto;
+  }
+  .status {
+    font-size: 12px;
+  }
+  .row label,
+  .row b {
+    gap: 6px;
+  }
+}

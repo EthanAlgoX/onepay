@@ -1,0 +1,150 @@
+.page {
+  min-height: 100vh;
+  background: #f5f6fc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(20px, 8vh, 90px) 12px;
+  box-sizing: border-box;
+}
+.card,
+.modal {
+  width: min(94vw, 448px);
+  border-radius: 22px;
+  padding: 0;
+  box-sizing: border-box;
+  color: #242333;
+  background: white;
+  border: 0;
+  font:
+    14px/1.65 system-ui,
+    sans-serif;
+  text-align: left;
+  box-shadow: 0 24px 80px #24235416;
+}
+.modal {
+  margin: auto;
+  max-height: 92vh;
+  overflow: auto;
+  position: fixed;
+}
+.modal::backdrop {
+  background: #14153265;
+  backdrop-filter: blur(4px);
+}
+.card {
+  padding: clamp(18px, 5vw, 30px);
+  max-width: 100%;
+}
+.card * {
+  box-sizing: border-box;
+  letter-spacing: normal;
+}
+.card h1 {
+  font: 700 25px/1.4 system-ui;
+  margin: 24px 0 6px;
+  color: #141524;
+}
+.card h2 {
+  font: 600 15px/1.4 system-ui;
+  margin: 24px 0 8px;
+}
+.card p,
+.card small {
+  color: #6b738a;
+  display: block;
+  font-weight: 400;
+  margin: 3px 0;
+}
+.card .context {
+  margin: 20px 0;
+  padding: 12px;
+  background: #f6f5ff;
+  color: #5742c5;
+  border-radius: 12px;
+}
+.card button,
+.card a {
+  font: inherit;
+  cursor: pointer;
+  color: #6046e9;
+  background: none;
+  border: 0;
+  padding: 6px 0;
+}
+.card button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.card .method,
+.top,
+.item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.top b {
+  font-size: 19px;
+  color: #593be2;
+}
+.top button {
+  font-size: 23px;
+  line-height: 1;
+}
+.card .method {
+  width: 100%;
+  border: 1px solid #e2e2ee;
+  border-radius: 14px;
+  padding: 14px 16px;
+  margin-top: 10px;
+  text-align: left;
+  font-weight: 600;
+  color: #1b2038;
+}
+.card .method:hover {
+  background: #f7f6ff;
+  border-color: #9481fd;
+}
+.card .action,
+.card .secondary {
+  display: block;
+  text-decoration: none;
+  border-radius: 12px;
+  width: 100%;
+  text-align: center;
+  padding: 12px;
+  margin-top: 12px;
+}
+.card .action {
+  background: #5c42e8;
+  color: white;
+  font-weight: 600;
+}
+.card .secondary {
+  background: #f6f7fc;
+}
+.card .problem {
+  color: #ad3333;
+  margin: 12px 0;
+}
+.card .note {
+  color: #037456;
+  margin: 12px 0;
+}
+.total {
+  font-size: 34px;
+  display: block;
+  margin-top: 22px;
+}
+.item {
+  border-top: 1px solid #ededf5;
+  padding: 10px 0;
+  font-size: 13px;
+}
+.back {
+  color: #634adc;
+  text-decoration: none;
+  margin-top: 20px;
+  font: 14px system-ui;
+}

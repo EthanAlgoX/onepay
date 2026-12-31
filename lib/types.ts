@@ -1,0 +1,40 @@
+import type { Offer } from './prompt';
+export type Channel = 'alipay' | 'creem';
+export type Task = {
+  id: string;
+  topic: string;
+  source: Channel | 'free';
+  created: number;
+  result: string;
+};
+export type Order = {
+  id: string;
+  channel: Channel;
+  created: number;
+  amount: number;
+  pack: number;
+  status: 'pending' | 'paid' | 'refunded' | 'cancelled';
+  remaining: number;
+  taskId?: string;
+  checkoutUrl?: string;
+  reference?: string;
+  transactionId?: string;
+};
+export type ChannelHealth = { ready: boolean; message: string };
+export type SandboxStatus = { alipay: ChannelHealth; creem: ChannelHealth; webhooks: boolean };
+export type Snapshot = {
+  sandbox?: SandboxStatus;
+  sandboxAllowed?: boolean;
+  waiting?: { id: string; topic: string }[];
+  offer: Offer | null;
+  free: number;
+  alipay: number;
+  creem: number;
+  tasks: Task[];
+  orders: Order[];
+  events: { id: string; at: number; text: string }[];
+  blocked?: boolean;
+  settling?: { id: string; topic: string };
+  result?: Task;
+};
+export type GatewayOrder = { id: string; amount: number; pack: number; user: string };

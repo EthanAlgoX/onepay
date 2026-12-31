@@ -1,0 +1,4 @@
+interface:
+  display_name: "OnePay 本地收费接入"
+  short_description: "用一句话给已有 Next.js 项目的独立副本接入支付宝和 Creem 本地模拟收费"
+  default_prompt: "用 $add-billing 给我现有的 Next.js 项目生成独立副本，仅在本机模拟支付宝和 Creem 收费，每人终身免费 3 次，之后每包 20 次，国内 19.90 元，海外 4.99 美元。"
