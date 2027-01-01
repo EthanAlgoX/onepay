@@ -7,6 +7,7 @@ import { inspect } from 'node:util';
 import { OnePay, OnePayError } from '@onepay-dev/sdk';
 
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+const operatorKey = 'op_ops_' + randomBytes(32).toString('hex');
 const serviceKey = 'op_service_' + randomBytes(32).toString('hex');
 const baseUrl = 'https://billing.example.invalid';
 const options = { baseUrl, apiKey };
@@ -113,6 +114,8 @@ test('invalid identifiers and inputs never reach fetch', async () => {
     'a\r\nb',
     serviceKey,
     'task:' + serviceKey,
+    operatorKey,
+    'task:' + operatorKey,
   ]) {
     await assert.rejects(client.getOrder(bad), TypeError);
     await assert.rejects(client.balance(bad), TypeError);
@@ -134,7 +137,7 @@ test('service credentials are redacted from HTTP error codes, diagnostics and re
     ...options,
     fetch: async () =>
       Response.json(
-        { error: { code: serviceKey, message: 'received ' + serviceKey + ' and ' + serviceKey } },
+        { error: { code: serviceKey, message: 'received ' + serviceKey + ' and ' + operatorKey } },
         { status: 403, headers: { 'x-request-id': 'request-' + serviceKey } },
       ),
   });
@@ -285,6 +288,7 @@ test('Sites credentials require an exact portless two-label HTTPS origin and a r
     'x'.repeat(8193),
     apiKey,
     serviceKey,
+    operatorKey,
   ]) {
     assert.throws(() => new OnePay({ baseUrl: siteUrl, apiKey, sitesToken: bad }), TypeError);
   }

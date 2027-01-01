@@ -1,4 +1,6 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
+import { statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -47,4 +49,22 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(route, /getChatGPTUser/);
   assert.match(sync('--public-beta', '--service-grants'), /ONEPAY_SERVICE_GRANTS/);
   assert.doesNotMatch(sync('--public-beta'), /ONEPAY_SERVICE_GRANTS/);
+});
+
+test('operator provisioning keeps the raw credential private and refuses to replace a key', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'onepay-operator-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const destination = join(dir, 'op.key');
+  const provision = () =>
+    execFileSync(process.execPath, [join(script, '..', 'operator.mjs'), destination], {
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+  const printed = provision().trim();
+  const key = readFileSync(destination, 'utf8').trim();
+  assert.ok(/^op_ops_[a-f0-9]{64}$/.test(key));
+  if (process.platform !== 'win32') assert.equal(statSync(destination).mode & 0o777, 0o600);
+  assert.equal(printed, 'ONEPAY_OPS_HASH=' + createHash('sha256').update(key).digest('hex'));
+  assert.throws(provision);
+  assert.ok(readFileSync(destination, 'utf8').trim() === key);
 });
