@@ -109,13 +109,23 @@ for (const [tool, location] of Object.entries(clients)) {
     },
   );
 }
-test('interactive existing project, explicit API and workspace names work without writing the source', (t) => {
-  const { cwd, run } = setup(t);
+function copyExample(cwd) {
   const project = join(cwd, '你的 app');
   cpSync(sample, project, {
     recursive: true,
     filter: (p) => !p.includes('node_modules') && !p.includes('.next'),
   });
+  return project;
+}
+function addRoute(project, name, code = 'export async function POST() { return Response.json({}); }') {
+  const dir = join(project, 'app', 'api', name);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'route.ts'), code);
+}
+test('interactive existing project, explicit API and workspace names work without writing the source', (t) => {
+  const { cwd, run } = setup(t);
+  const project = copyExample(cwd);
+  addRoute(project, 'summarize');
   const before = readdirSync(project, { recursive: true });
   const flags = ['cursor', '--route', '/api/rewrite', '--name', 'sandbox'];
   run([...flags, '--ask'], true, project + '\n');
@@ -128,6 +138,57 @@ test('interactive existing project, explicit API and workspace names work withou
   assert.deepEqual(readdirSync(project, { recursive: true }), before);
   run(['cursor', '--name', 'sandbox', '--remove']);
   assert.ok(!existsSync(file));
+});
+test('interactive setup needs only the path when there is a single eligible POST', (t) => {
+  const { cwd, run } = setup(t);
+  const project = copyExample(cwd);
+  addRoute(project, 'read', 'export const GET = () => Response.json({});');
+  const log = run(['claude', '--ask'], true, project + '\n');
+  assert.match(log, /MCP 预检通过 · \/api\/rewrite/);
+  assert.doesNotMatch(log, /接口序号|\/api\/read/);
+  assert.match(run(['claude', '--project', project]), /已核对配置/);
+});
+test('interactive setup lists only eligible static POSTs and pins the chosen route without running app code', (t) => {
+  const { cwd, run } = setup(t);
+  const project = copyExample(cwd);
+  addRoute(
+    project,
+    'v2/task-generate-summary',
+    'throw new Error("must not execute"); export const POST = () => Response.json({});',
+  );
+  addRoute(project, '[id]');
+  addRoute(project, 'get-only', 'export const GET = () => Response.json({});');
+  addRoute(project, 'stream', 'export const POST = () => new ReadableStream();');
+  const secretPath = 'ghp_' + 'x'.repeat(20);
+  addRoute(project, secretPath);
+  addRoute(project, 'z'.repeat(43));
+  const before = readdirSync(project, { recursive: true });
+  const log = run(['codex', '--ask'], true, project + '\r\n2\r\n');
+  assert.match(log, /1\. \/api\/rewrite\n +2\. \/api\/v2\/task-generate-summary/);
+  assert.match(log, /MCP 预检通过 · \/api\/v2\/task-generate-summary/);
+  assert.doesNotMatch(log, /\[id\]|get-only|stream|ghp_|zzz|must not execute/);
+  const file = join(cwd, 'build', 'onepay-codex', clients.codex);
+  assert.deepEqual(config('codex', file).args.slice(3), ['/api/v2/task-generate-summary']);
+  assert.ok(!existsSync(join(cwd, 'build', 'paid-codex')));
+  assert.deepEqual(readdirSync(project, { recursive: true }), before);
+});
+test('missing, cancelled or invalid interactive selections never pick a route or create a workspace', (t) => {
+  const { cwd, run } = setup(t);
+  const project = copyExample(cwd);
+  addRoute(project, 'summarize');
+  const flags = ['gemini', '--ask'];
+  assert.match(run(flags, false), /输入已结束/);
+  assert.match(run(flags, false, '\n'), /项目路径不能为空/);
+  for (const choice of ['', '\n', '0\n', '3\n', '1e0\n', '1;whoami\n']) {
+    const log = run(flags, false, project + '\n' + choice);
+    assert.match(log, /未写入配置/);
+    assert.doesNotMatch(log, /whoami/);
+    assert.ok(!existsSync(join(cwd, 'build')));
+  }
+  const log = run(['gemini', '--project', project], false, '2\n');
+  assert.match(log, /--route/);
+  assert.doesNotMatch(log, /接口序号/);
+  assert.deepEqual(readdirSync(join(cwd, 'build')), []);
 });
 test('changed configurations and unrelated files are retained on setup and removal', (t) => {
   const { cwd, run } = setup(t);

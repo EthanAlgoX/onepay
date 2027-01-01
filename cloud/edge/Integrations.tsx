@@ -113,6 +113,7 @@ export default function Integrations() {
     cli +
     (custom ? ' --ask' : '');
   const workspace = 'build/onepay-' + tool.id;
+  const output = 'build/paid-' + tool.id;
   return (
     <div className="ai-tools">
       <div className="mk">
@@ -171,7 +172,7 @@ export default function Integrations() {
             <Snippet key={command} label="复制接入命令" value={command} />
             <p className="ai-memo">
               {custom
-                ? '按终端提示输入可信项目的目录，无需引号。项目须使用 App Router。'
+                ? '输入可信的 App Router 项目目录，无需引号。如有多个静态 POST 接口，按序号选择一个。'
                 : '使用自带的 CopyLab 示例，先验证 /api/rewrite 接口。'}
               {fresh ? '首次安装会重建 OnePay 依赖目录，请在新解压的源码中运行。' : ''}
             </p>
@@ -187,8 +188,42 @@ export default function Integrations() {
             </div>
             <Snippet label="复制指令" value={prompt} />
             <p className="ai-memo">
-              生成成功后，先审阅 <code>build/paid-{tool.id}</code> 里的副本，再安装依赖和运行。
+              助手返回 <code>verified: true</code> 后，先审阅 <code>{output}</code> 中的代码、安装脚本和{' '}
+              <code>onepay/README.md</code>。
             </p>
+          </section>
+          <section className="ai-box ai-try">
+            <h2>
+              <b>03</b>
+              {custom ? '验证项目副本' : '用 CopyLab 模拟支付'}
+            </h2>
+            {custom ? (
+              <>
+                <p>
+                  确认代码可信后，在没有支付密钥的终端中进入 <code>{output}</code>
+                  。按项目自己的脚本安装依赖、启动副本，使用它实际监听的端口。
+                </p>
+                <p>
+                  用完免费次数后，再调用一次选中的接口。若没有自动弹出收银台，请按副本说明接入弹窗，或在副本的{' '}
+                  <code>/onepay</code> 页面模拟购买。
+                </p>
+              </>
+            ) : (
+              <>
+                <p>确认副本可信后，在没有支付密钥的终端中回到 OnePay 根目录，启动示例副本。</p>
+                <Snippet
+                  key={output}
+                  label="复制启动命令"
+                  value={'cd ' + output + ' && npm install && npm run dev'}
+                />
+                <p>
+                  打开 <code>http://127.0.0.1:3192/</code>
+                  ，点「精简文案」。第一次免费，点「换个示例」再精简一次。选支付宝或
+                  Creem，点「确认模拟支付」。任务会自动继续，打开 <code>/onepay</code> 应看到
+                  <strong>剩余 19 次</strong>。
+                </p>
+              </>
+            )}
           </section>
         </div>
         <details className="ai-extra">
@@ -202,7 +237,7 @@ export default function Integrations() {
           <p>{tool.trust}</p>
           <p>
             命令适用于支持 <code>&amp;&amp;</code>{' '}
-            的终端。安装过依赖可取消勾选「首次安装依赖」。如有多个静态 POST 接口，在接入命令末尾加{' '}
+            的终端。安装过依赖可取消勾选「首次安装依赖」。想跳过接口选择，可在接入命令末尾加{' '}
             <code>--route /api/rewrite</code>，替换为实际路由。
           </p>
           <p>

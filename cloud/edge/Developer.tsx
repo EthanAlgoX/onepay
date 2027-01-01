@@ -11,6 +11,8 @@ import {
   pythonSample,
   sdkSample,
   validBuyer,
+  validRoute,
+  type McpClient,
   type Project,
 } from './onboarding';
 
@@ -434,13 +436,54 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
   );
 }
 
+const clientNames: Record<McpClient, string> = {
+  cursor: 'Cursor',
+  claude: 'Claude Code',
+  codex: 'Codex CLI',
+  gemini: 'Gemini CLI',
+};
+const clientFiles: Record<McpClient, string> = {
+  cursor: '.cursor/mcp.json',
+  claude: '.mcp.json',
+  codex: '.codex/config.toml',
+  gemini: '.gemini/settings.json',
+};
+
 function Connect({ project }: { project: Project }) {
   const [kind, setKind] = useState<'agent' | 'cli' | 'sdk' | 'python' | 'vscode'>('agent');
   const [paths, setPaths] = useState(initialPaths);
   const prompt = agentPrompt(project.offer, project);
-  const config = mcpConfig(location.origin, project.id, paths);
+  const [client, setClient] = useState<McpClient>('cursor');
+  const [route, setRoute] = useState('');
+  const invalidRoute = route !== '' && !validRoute(route);
+  const config = mcpConfig(location.origin, project.id, paths, client, route);
+  const routeField = (
+    <div className="dc-route">
+      <label>
+        收费接口（选填）
+        <input
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="/api/rewrite"
+          value={route}
+          aria-invalid={invalidRoute}
+          aria-describedby="dc-route-tip"
+          onChange={(e) => setRoute(e.target.value)}
+        />
+      </label>
+      {invalidRoute ? (
+        <p id="dc-route-tip" role="alert" className="alert">
+          请填写 /api/ 开头的静态路径。每段仅限字母、数字、下划线或连字符。请去掉网址、参数和密钥。
+        </p>
+      ) : (
+        <p id="dc-route-tip">
+          只有一个可用的 POST 接口时可留空。多个接口请指定一个，例如 /api/rewrite。
+        </p>
+      )}
+    </div>
+  );
   const command = `npm run onepay -- connect '${offerText(project.offer, project)}' \\
-  --project example/copylab --out build/copylab-paid --cloud`;
+  --project example/copylab --out build/copylab-paid${route && !invalidRoute ? ' --route ' + route : ''} --cloud`;
   const env = `ONEPAY_CLOUD_URL=${location.origin}
 ONEPAY_CONNECT_PROJECT_ID=${project.id}
 ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
@@ -498,14 +541,19 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
           <>
             <h2>让 AI 先检查，再生成副本</h2>
             <p>
-              只体验本地模拟？前往<a href="/integrations">AI 工具接入</a>，一条命令配置 Cursor、Claude
-              Code、Codex CLI 或 Gemini CLI。以下步骤用于绑定当前云端项目。
+              以下配置绑定当前云端项目。只想试用本地次数包？<a href="/integrations">用示例项目体验</a>。
             </p>
             <p>
-              在克隆的 OnePay
-              仓库根目录运行安装命令。准备好可信的原项目和全新的输出目录，输出目录的上级目录须已存在。
+              <a href={repo + '/archive/refs/heads/main.zip'}>下载 OnePay 源码</a>
+              ，解压后在根目录安装依赖。准备好可信的原项目和全新的输出目录，输出目录的上级目录须已存在。
             </p>
             <Snippet title="安装依赖" value={'npm ci\nnpm --prefix packages/mcp ci --ignore-scripts'} />
+            <Options
+              label="选择 AI 开发工具"
+              choices={clientNames}
+              selected={client}
+              onChange={setClient}
+            />
             <details>
               <summary>设置本机路径并生成 MCP 配置</summary>
               <p>
@@ -526,21 +574,29 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
                   </label>
                 ))}
               </div>
+              {routeField}
               {config ? (
-                <Snippet title="MCP 配置 · JSON" value={config} />
+                <Snippet
+                  key={client}
+                  title={'MCP 配置 · ' + (client === 'codex' ? 'TOML' : 'JSON')}
+                  value={config}
+                />
               ) : (
-                <p role="alert" className="alert">
-                  请核对绝对路径，去掉末尾斜线。源目录和副本不得相互包含，专用环境文件应在项目与仓库外。请勿输入密钥。
-                </p>
+                !invalidRoute && (
+                  <p role="alert" className="alert">
+                    请核对绝对路径，去掉末尾斜线。源目录和副本不得相互包含，专用环境文件应在项目与仓库外。请勿输入密钥。
+                  </p>
+                )
               )}
             </details>
             <p>
-              将上方 JSON 合并到支持 stdio 的 MCP
-              客户端配置，重启助手。确认已加载两个工具后，发送这一句话。
+              在单独的可信工作区，将配置合并到 <code>{clientFiles[client]}</code>，保留已有配置。 用{' '}
+              {clientNames[client]} 打开该目录，核对并允许 <code>onepay-connect</code>{' '}
+              服务。确认两个工具都已加载后，把这句话发给助手。
             </p>
             <div className="dc-instruction">
               <p>{prompt}</p>
-              <Copy value={prompt} label="复制接入指令" />
+              <Copy value={config ? prompt : ''} label="复制接入指令" />
             </div>
             <p>
               核对返回的 route、offer 和
@@ -597,9 +653,20 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
               进入 OnePay 仓库，先运行 npm ci，再给当前进程注入模板中的环境变量。以下命令以仓库内的
               CopyLab 为例，换成自己的项目时请同时修改源目录和输出目录。
             </p>
-            <Snippet title="只读预检" value={command + ' --check'} />
-            <p>确认报价、路由和云端项目匹配后，再生成一个独立副本。原目录保持不变。</p>
-            <Snippet title="生成副本" value={command} />
+            {routeField}
+            {!invalidRoute && route && route !== '/api/rewrite' && (
+              <p className="notice">
+                CopyLab 只提供 /api/rewrite。运行前，请将下面两条命令中的 example/copylab 和
+                build/copylab-paid 换成你的原项目与新副本目录。
+              </p>
+            )}
+            {!invalidRoute && (
+              <>
+                <Snippet title="只读预检" value={command + ' --check'} />
+                <p>确认报价、路由和云端项目匹配后，再生成一个独立副本。原目录保持不变。</p>
+                <Snippet title="生成副本" value={command} />
+              </>
+            )}
             <p>
               先审阅副本，在无密钥的环境中安装依赖。启动时仅在服务端注入上方配置，再打开副本的 /onepay
               页面核对余额。

@@ -1,6 +1,6 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay.runs-at.dev/signup) · [商户登录](https://onepay.runs-at.dev/login) · [账号安全](https://onepay.runs-at.dev/security) · [找回密码](https://onepay.runs-at.dev/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [产品官网](https://onepay-beta.firmsaffron7.chatgpt.site/) · [体验一句话定价](https://onepay.runs-at.dev/demo) · [公开定价](https://onepay.runs-at.dev/pricing) · [AI 工具](https://onepay.runs-at.dev/integrations) · [邀请返佣](https://onepay.runs-at.dev/referrals) · [商户工作台](https://onepay.runs-at.dev/merchant) · [接入向导](https://onepay.runs-at.dev/developer) · [用量统计](https://onepay.runs-at.dev/usage) · [开发者套餐](https://onepay.runs-at.dev/plans) · [经营分析](https://onepay.runs-at.dev/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay.runs-at.dev/signup) · [商户登录](https://onepay.runs-at.dev/login) · [账号安全](https://onepay.runs-at.dev/security) · [找回密码](https://onepay.runs-at.dev/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [产品官网](https://onepay.runs-at.dev/) · [体验一句话定价](https://onepay.runs-at.dev/demo) · [公开定价](https://onepay.runs-at.dev/pricing) · [AI 工具](https://onepay.runs-at.dev/integrations) · [邀请返佣](https://onepay.runs-at.dev/referrals) · [商户工作台](https://onepay.runs-at.dev/merchant) · [接入向导](https://onepay.runs-at.dev/developer) · [用量统计](https://onepay.runs-at.dev/usage) · [开发者套餐](https://onepay.runs-at.dev/plans) · [经营分析](https://onepay.runs-at.dev/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
 这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和服务费试算（默认 1%）。**支付宝、微信支付和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
@@ -8,7 +8,7 @@
 
 ## 用一分钟试一次购买
 
-1. 在[官网](https://onepay-beta.firmsaffron7.chatgpt.site/)点击 **体验模拟收银台**，进入[交互演示](https://onepay.runs-at.dev/demo)。点击 **使用 1 次**，再选支付宝或 Creem，点 **确认模拟支付**。预览在浏览器内运行，刷新即重置。
+1. 在[官网](https://onepay.runs-at.dev/)点击 **体验模拟收银台**，进入[交互演示](https://onepay.runs-at.dev/demo)。点击 **使用 1 次**，再选支付宝或 Creem，点 **确认模拟支付**。预览在浏览器内运行，刷新即重置。
 2. 点 **免费创建项目**，在同一标签页用邮箱注册或选择 ChatGPT 登录。只将解析后的免费次数、付费额度、两种价格、周期和微信选项临时存入该标签页，登录后首次进入建项表单即可带入，10 分钟过期。若浏览器阻止存储，可重新填写。点击 **登录控制台** 会跳过报价带入。
 3. 输入项目名并确认报价。创建时显示的密钥只保存在应用后端，页面 60 秒后隐藏。遗失时在 **项目设置与 API 密钥** 轮换，旧密钥随即失效。
 4. 使用下面这条报价，在工作台连点两次 **精简文案**。第二次会遇到付费墙。模拟付款后原任务继续，剩 19 次。在订单里退款，剩余 19 次会被收回。需要测试跨批抵扣时，先出账，让平台运营员登记模拟收讫，再退款并对账。
@@ -253,7 +253,7 @@ node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5
 
 账号测试脚本会创建一个虚构邮箱账号，验证双会话、恢复码单次使用、密码变更、退出所有设备与重新登录。脚本会阻止发信请求。仅在自己管理的 HTTPS 实例上验收时，替换为站点源地址并明确附加 `--hosted-test`。测试账号会保留，不创建支付订单。
 
-开发者浏览器测试会创建一个独立账号和测试项目，核对两渠道演练、只读查询、登录回跳和暂停状态。仅在自己的 HTTPS 测试站上额外使用 `--hosted-test`。Agent 联调脚本仅支持本机环回预览，通过 MCP 调用真实预检和生成工具，验证报价、项目绑定和重复写入保护。两个脚本均会留下一个暂停的测试项目，不向支付平台下单。
+开发者浏览器测试会创建一个独立账号和测试项目，核对两渠道演练、只读查询、登录回跳和暂停状态。仅在自己的 HTTPS 测试站上额外使用 `--hosted-test`。Agent 联调脚本仅支持本机环回预览，用向导生成的四份配置启动 MCP 预检和生成工具，验证报价、项目绑定和重复写入保护。此联调脚本的 Codex 配置解析需要 Python 3.11+ 的 `tomllib`。两个脚本均会留下一个暂停的测试项目，不向支付平台下单。
 
 新站点通过 Sites 发布后，将受众设为公开。已有站点按原受众发布。已有邮箱账号的版本升级时，应只给 `merchant_accounts` 增加 `epoch`、`recovery`、`verified` 三列，并新建 `merchant_challenges` 及索引。保留原有账号、会话、店铺与 `projects` 账本。`/healthz` 应显示 `mode=test`、`planMode=mock`、`storage=d1`。未登录时，`/merchant` 应跳转至 `/login`，`/console/projects` 与 `/v1/project` 应返回 401。
 

@@ -1,10 +1,10 @@
 # 用 AI 编程工具给已有项目加模拟收费
 
-[在线选择开发工具](https://onepay-beta.firmsaffron7.chatgpt.site/integrations) · [查看支持的项目和限制](connect.md) · [云端 MCP 接入](../packages/mcp/README.md)
+[在线选择开发工具](https://onepay.runs-at.dev/integrations) · [查看支持的项目和限制](connect.md) · [云端 MCP 接入](../packages/mcp/README.md)
 
 先在自己的电脑上试用。用一条命令创建独立工作区，打开它，再给助手发一句定价指令。OnePay 会给 TypeScript Next.js App Router 项目的**新副本**加上免费试用、次数包和支付宝、Creem 模拟收银台。无需 OnePay 账号或支付密钥。原项目不改动。
 
-[![选择开发工具，复制接入命令与中文指令](images/ai-integrations.png)](https://onepay-beta.firmsaffron7.chatgpt.site/integrations)
+[![选择开发工具，复制接入命令与中文指令](images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
 ## 1. 准备本地工作区
 
@@ -25,12 +25,12 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 | 客户端 | 接入命令 | 打开的工作区 | 其中的配置文件 |
 | --- | --- | --- | --- |
-| [Cursor](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#cursor) | `npm run ai -- cursor` | `build/onepay-cursor` | `.cursor/mcp.json` |
-| [Claude Code](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#claude) | `npm run ai -- claude` | `build/onepay-claude` | `.mcp.json` |
-| [Codex CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#codex) | `npm run ai -- codex` | `build/onepay-codex` | `.codex/config.toml` |
-| [Gemini CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#gemini) | `npm run ai -- gemini` | `build/onepay-gemini` | `.gemini/settings.json` |
+| [Cursor](https://onepay.runs-at.dev/integrations#cursor) | `npm run ai -- cursor` | `build/onepay-cursor` | `.cursor/mcp.json` |
+| [Claude Code](https://onepay.runs-at.dev/integrations#claude) | `npm run ai -- claude` | `build/onepay-claude` | `.mcp.json` |
+| [Codex CLI](https://onepay.runs-at.dev/integrations#codex) | `npm run ai -- codex` | `build/onepay-codex` | `.codex/config.toml` |
+| [Gemini CLI](https://onepay.runs-at.dev/integrations#gemini) | `npm run ai -- gemini` | `build/onepay-gemini` | `.gemini/settings.json` |
 
-**换成自己的项目**时，加 `--ask` 并按终端提示输入本机目录。只选择可信的应用目录，避免包含私人资料或真实凭据。若目录下有多个受支持的静态 POST 接口，使用 `--route` 指定其中一个。
+**换成自己的项目**时，加 `--ask` 并按终端提示输入本机目录。只选择可信的应用目录，避免包含私人资料或真实凭据。如果有多个可接入的静态 POST 接口，终端按路径排序并列出候选项。输入序号只绑定一个接口，回车取消。输入无效序号、取消或中断选择都不会创建工作区和应用副本。已知目标时，可用 `--route` 跳过选择。
 
 ```sh
 npm run ai -- claude --ask
@@ -55,7 +55,7 @@ npm run ai -- codex --project "../my app" --route /api/rewrite --name rewrite
 - **[Codex CLI](https://developers.openai.com/codex/mcp)**　进入工作区并运行 `codex`。Codex 只加载[受信任项目的配置层](https://developers.openai.com/codex/config-basic)。如果从源码 ZIP 解压且没有 Git 仓库，请在实际生成的工作区目录内确认信任。如果是克隆的仓库，还应核对[父级配置和项目根目录](https://developers.openai.com/codex/config-advanced)。可在同一目录运行 `codex mcp list` 确认启用了 `onepay-connect`。
 - **[Gemini CLI](https://geminicli.com/docs/tools/mcp-server/)**　进入工作区并运行 `gemini`，按提示核对[文件夹信任](https://geminicli.com/docs/cli/trusted-folders/)。受限模式可能不读取[项目设置](https://geminicli.com/docs/reference/configuration/)。可用 `/mcp` 检查服务。
 
-企业策略、本机沙箱或旧版本客户端可能限制本地 MCP。云端项目、微信和月订阅请使用[云端接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)。本地专用入口忽略继承的 OnePay 云端配置，不需要在聊天中提供任何密钥。
+企业策略、本机沙箱或旧版本客户端可能限制本地 MCP。云端项目、微信和月订阅请使用[云端接入向导](https://onepay.runs-at.dev/developer)。本地专用入口忽略继承的 OnePay 云端配置，不需要在聊天中提供任何密钥。
 
 ## 3. 发送一句话
 
@@ -64,6 +64,18 @@ npm run ai -- codex --project "../my app" --route /api/rewrite --name rewrite
 确认预检结果为 `ready: true`、`mode: "local"`，检查报价和接口。生成成功会返回 `verified: true`。打开终端提示的副本目录，如 `build/paid-cursor` 或 `build/paid-codex-rewrite`。先检查副本及其 `onepay/README.md`，再安装依赖和运行。未自动接入弹窗时，按副本说明手动接入或打开 `/onepay` 模拟购买。
 
 每个输出目录只能生成一次。助手的其他工具可能具有独立权限，请勿授予无关的执行或写入权限。模拟交易不能用于真实商品交付。
+
+## 4. 验证模拟支付
+
+若使用内置 CopyLab 和默认报价，在没有支付密钥的终端中从 OnePay 根目录运行以下命令。这里以 Cursor 为例，其他工具可直接在[工具接入页](https://onepay.runs-at.dev/integrations)复制对应的启动命令。添加过 `--name` 时，以终端输出的副本目录为准。
+
+```sh
+cd build/paid-cursor && npm install && npm run dev
+```
+
+打开 [CopyLab](http://127.0.0.1:3192/)，点 **精简文案**，第一次免费。点 **换个示例** 后再次精简。选择支付宝或 Creem，确认模拟付款。任务会自动继续，打开[订单页](http://127.0.0.1:3192/onepay)检查是否剩余 **19 次**。用新的浏览器会话可以测试另一渠道。
+
+自己的项目请按副本的依赖管理器、启动脚本和端口进行测试。核对选中的接口在额度耗尽时返回 402，模拟付款成功后重试同一任务只扣一次。
 
 ## 重试与移除
 

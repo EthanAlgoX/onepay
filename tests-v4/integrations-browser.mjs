@@ -59,6 +59,18 @@ try {
     'npm ci && npm --prefix packages/mcp ci --ignore-scripts && npm run ai -- cursor',
   );
   assert.match(await copy('复制指令'), /^请先调用 onepay_check_connect，预检通过后调用 onepay_connect/);
+  const preview = page.locator('.ai-try');
+  const launch = (key) => 'cd build/paid-' + key + ' && npm install && npm run dev';
+  const instructions = await preview.innerText();
+  for (const phrase of [
+    'OnePay 根目录',
+    'http://127.0.0.1:3192/',
+    '精简文案',
+    '换个示例',
+    '确认模拟支付',
+    '剩余 19 次',
+  ])
+    assert.ok(instructions.includes(phrase), phrase);
   await page.getByLabel('首次安装依赖').uncheck();
   await click('我的项目');
   await page.locator('.ai-extra summary').click();
@@ -74,7 +86,15 @@ try {
     assert.equal(await page.locator('.ai-folder code').innerText(), 'build/onepay-' + key);
     assert.equal(await copy('复制接入命令'), 'npm run ai -- ' + key + ' --ask');
     assert.equal(await copy('复制移除命令'), 'npm run ai -- ' + key + ' --remove');
+    assert.equal(await preview.locator('button').count(), 0);
+    assert.ok((await preview.innerText()).includes('build/paid-' + key));
+    assert.match(await preview.innerText(), /自己的脚本.*端口/);
+    assert.doesNotMatch(await preview.innerText(), /npm install|3192/);
     await fits(width);
+    await click('示例项目');
+    assert.equal(await copy('复制启动命令'), launch(key));
+    await fits(width);
+    await click('我的项目');
   }
   await click('示例项目');
   await page.evaluate(() => {
@@ -83,15 +103,19 @@ try {
   await click('复制接入命令');
   await page.getByText('请手动复制', { exact: true }).waitFor();
   assert.equal(await page.evaluate(() => getSelection().toString()), 'npm run ai -- gemini');
+  await click('复制启动命令');
+  await preview.getByText('请手动复制', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => getSelection().toString()), launch('gemini'));
   for (const id of ['codex', 'gemini', 'claude', 'cursor', 'unrecognized']) {
     await page.goto(base + '/integrations#' + id);
     await page
       .getByText('build/onepay-' + (id === 'unrecognized' ? 'cursor' : id), { exact: true })
       .waitFor();
+    await preview.getByText(launch(id === 'unrecognized' ? 'cursor' : id), { exact: true }).waitFor();
   }
   verifyPreview();
   console.log(
-    'PASS 4 client commands, project and dependency choices, prompt, removal, clipboard fallback, mobile and desktop, no writes',
+    'PASS 4 client commands, CopyLab launch instructions, project and dependency choices, prompt, removal, clipboard fallback, mobile and desktop, no writes',
   );
 } finally {
   await browser.close();

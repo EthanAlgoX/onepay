@@ -1,19 +1,20 @@
 // Run against your disposable public-beta preview. Leaves one synthetic email
 // account and a paused test project in local D1. Never runs the generated app.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentPrompt } from '../cloud/edge/onboarding.ts';
+import { agentPrompt, mcpConfig } from '../cloud/edge/onboarding.ts';
 
 const requireMcp = createRequire(new URL('../packages/mcp/package.json', import.meta.url));
 const { Client } = requireMcp('@modelcontextprotocol/sdk/client/index.js');
 const { StdioClientTransport } = requireMcp('@modelcontextprotocol/sdk/client/stdio.js');
-const entry = fileURLToPath(new URL('../packages/mcp/connect.js', import.meta.url));
-const source = fileURLToPath(new URL('../example/copylab/', import.meta.url));
+const repository = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const source = join(repository, 'example/copylab');
 const route = 'app/api/rewrite/route.ts';
 const offer = { free: 1, pack: 20, cny: 1990, usd: 499 };
 const monthly = process.argv[3] === '--monthly';
@@ -46,9 +47,34 @@ async function request(path, body) {
   return path === '/healthz' ? json : json.data;
 }
 
-async function onboard({ project, apiKey }, expectedId = project.id) {
-  const original = readFileSync(join(source, route));
+function fromWizard(tool, id, output, variables) {
+  const config = mcpConfig(
+    base,
+    id,
+    { repository, project: source, output, variables },
+    tool,
+    '/api/rewrite',
+  );
+  assert.ok(config && !config.includes('ONEPAY_CLOUD_KEY'));
+  if (tool !== 'codex') return JSON.parse(config).mcpServers['onepay-connect'];
+  const parsed = execFileSync(
+    'python3',
+    ['-I', '-B', '-c', 'import json, sys, tomllib; print(json.dumps(tomllib.loads(sys.stdin.read())))'],
+    { input: config, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] },
+  );
+  return JSON.parse(parsed).mcp_servers['onepay-connect'];
+}
+async function onboard(created, tool, expectedId = created.project.id) {
   const dir = mkdtempSync(join(tmpdir(), 'onepay-agent-'));
+  try {
+    await generate(dir, created, tool, expectedId);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function generate(dir, { project, apiKey }, tool, expectedId) {
+  const original = readFileSync(join(source, route));
   const out = join(dir, 'paid');
   const privateValues = [apiKey, password, email, cookie.split('=')[1], base, dir, source];
   function checkPublic(value) {
@@ -69,19 +95,25 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
     return hashes;
   }
   const client = new Client({ name: 'onepay-local-onboarding', version: '1.0.0' });
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [entry],
-    env: {
-      ONEPAY_CONNECT_PROJECT: source,
-      ONEPAY_CONNECT_OUT: out,
-      ONEPAY_CONNECT_CLOUD: '1',
-      ONEPAY_CONNECT_PROJECT_ID: expectedId,
-      ONEPAY_CLOUD_URL: base,
-      ONEPAY_CLOUD_KEY: apiKey,
-    },
-    stderr: 'pipe',
-  });
+  stage = tool + ' wizard configuration (Python 3.11+ for TOML)';
+  const variables = join(dir, 'onepay.env');
+  const server = fromWizard(tool, expectedId, out, variables);
+  assert.equal(server.command, 'node');
+  assert.equal(server.env.ONEPAY_CONNECT_ROUTE, '/api/rewrite');
+  assert.equal(server.env.ONEPAY_CONNECT_PROJECT_ID, expectedId);
+  // A private, disposable file is the only source of the synthetic key.
+  writeFileSync(
+    variables,
+    'ONEPAY_CLOUD_URL=' +
+      base +
+      '\nONEPAY_CONNECT_PROJECT_ID=' +
+      project.id +
+      '\nONEPAY_CLOUD_KEY=' +
+      apiKey +
+      '\n',
+    { flag: 'wx', mode: 0o600 },
+  );
+  const transport = new StdioClientTransport({ ...server, stderr: 'pipe' });
   let diagnostics = false;
   transport.stderr.on('data', () => {
     diagnostics = true;
@@ -101,21 +133,21 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
       const mismatch = await call('onepay_check_connect');
       assert.ok(mismatch.isError);
       assert.equal(mismatch.structuredContent.error.code, 'project_mismatch');
-      assert.deepEqual(readdirSync(dir), []);
+      assert.deepEqual(readdirSync(dir), ['onepay.env']);
       return;
     }
     stage = 'quote mismatch';
     const mismatch = await call('onepay_check_connect', agentPrompt({ ...offer, usd: 599 }, plan));
     assert.ok(mismatch.isError);
     assert.equal(mismatch.structuredContent.error.code, 'offer_mismatch');
-    assert.deepEqual(readdirSync(dir), []);
+    assert.deepEqual(readdirSync(dir), ['onepay.env']);
     if (monthly) {
       stage = 'same prices with a different plan';
       for (const changed of [undefined, { billing: 'monthly' }, { channels: plan.channels }]) {
         const different = await call('onepay_check_connect', agentPrompt(offer, changed));
         assert.ok(different.isError);
         assert.equal(different.structuredContent.error.code, 'plan_mismatch');
-        assert.deepEqual(readdirSync(dir), []);
+        assert.deepEqual(readdirSync(dir), ['onepay.env']);
       }
     }
     stage = 'read-only preflight';
@@ -124,7 +156,7 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
     assert.equal(check.structuredContent.mode, 'cloud');
     assert.equal(check.structuredContent.route, '/api/rewrite');
     assert.deepEqual(check.structuredContent.offer, project.offer);
-    assert.deepEqual(readdirSync(dir), []);
+    assert.deepEqual(readdirSync(dir), ['onepay.env']);
     assert.deepEqual(readFileSync(join(source, route)), original);
     stage = 'generate bound CopyLab copy';
     const done = await call('onepay_connect');
@@ -151,12 +183,8 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
     assert.deepEqual(inspectCopy(), before);
     assert.deepEqual(readFileSync(join(source, route)), original);
   } finally {
-    try {
-      await client.close();
-      assert.ok(!diagnostics);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    await client.close();
+    assert.ok(!diagnostics);
   }
 }
 
@@ -181,8 +209,8 @@ try {
     assert.equal(created.project.mode, 'test');
     assert.deepEqual(created.project.offer, offer);
     const before = await request('/console/projects/' + projectId);
-    await onboard(created, 'prj_' + randomBytes(16).toString('hex'));
-    await onboard(created);
+    await onboard(created, 'cursor', 'prj_' + randomBytes(16).toString('hex'));
+    for (const tool of ['cursor', 'claude', 'gemini', 'codex']) await onboard(created, tool);
     stage = 'unchanged merchant ledger';
     assert.deepEqual(await request('/console/projects/' + projectId), before);
     stage = 'test cleanup';
@@ -193,7 +221,9 @@ try {
       if (cookie) await request('/account/logout', {});
     }
   }
-  console.log('PASS local merchant, MCP preflight, bound CopyLab copy, no overwrite or ledger changes');
+  console.log(
+    'PASS local merchant, four wizard configs, MCP preflight, bound CopyLab copy, no overwrite or ledger changes',
+  );
 } catch {
   // Assertion errors may contain credentials, paths or complete provider replies.
   console.error('Agent onboarding failed at', stage);

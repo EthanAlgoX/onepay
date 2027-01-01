@@ -52,7 +52,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 ### 用 Sites 云端项目测试月订阅和微信支付
 
-本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅或微信支付需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。在[接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)选中项目，进入 **接入应用 → AI 助手**，生成本机 MCP 配置并复制接入指令。
+本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅或微信支付需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
 
 > 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
 

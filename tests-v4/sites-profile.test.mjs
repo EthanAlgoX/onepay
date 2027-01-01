@@ -37,6 +37,7 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.throws(() => read('app/developer/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('onepay/cloud/edge/explorer.mjs'), { code: 'ENOENT' });
   assert.match(read('onepay/cloud/edge/onboarding.ts'), /onepay_check_connect/);
+  assert.match(read('onepay/lib/agent-route.mjs'), /validRoute/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
   for (const slug of ['demo', 'pricing', 'integrations', 'referrals'])

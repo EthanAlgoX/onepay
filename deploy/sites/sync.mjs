@@ -79,6 +79,7 @@ for (const file of [
   'cloud/pages.mjs',
   'cloud/settlements.mjs',
   'lib/prompt.ts',
+  'lib/agent-route.mjs',
 ]) {
   const dest = resolve(path, 'onepay', file);
   await mkdir(dirname(dest), { recursive: true });

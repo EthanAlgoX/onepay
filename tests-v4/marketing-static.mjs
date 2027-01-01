@@ -83,6 +83,15 @@ try {
   await click('Codex CLI');
   await page.getByText('build/onepay-codex', { exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, '#codex');
+  const preview = page.locator('.ai-try');
+  assert.equal(
+    await preview.locator('code').filter({ hasText: 'npm install' }).innerText(),
+    'cd build/paid-codex && npm install && npm run dev',
+  );
+  await click('我的项目');
+  assert.equal(await preview.locator('button').count(), 0);
+  assert.match(await preview.innerText(), /build\/paid-codex/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   verifyPreview();
   assert.deepEqual(unexpected, []);
   console.log(

@@ -12,7 +12,7 @@
 | Node.js 自托管测试项目 | 一次性次数包 | 支付宝、Creem | `connect --cloud` |
 | 已升级的 OnePay Sites 测试项目 | 一次性次数包或月订阅 | 支付宝、Creem，可加微信支付 | `connect --cloud` |
 
-在 [Sites 工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) 创建项目时，用「每包」或「每月」选择计费方式。微信支付和月订阅可独立开启。微信支付与支付宝共用一个人民币价格，Creem 用美元。
+在 [Sites 工作台](https://onepay.runs-at.dev/merchant) 创建项目时，用「每包」或「每月」选择计费方式。微信支付和月订阅可独立开启。微信支付与支付宝共用一个人民币价格，Creem 用美元。
 
 | 要测试的组合 | 可直接使用的报价 |
 | --- | --- |
@@ -25,19 +25,28 @@
 
 ## 使用公网接入向导
 
-[打开接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [创建测试项目](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [查看手机界面](images/developer-mobile.png)
+[打开接入向导](https://onepay.runs-at.dev/developer) · [创建测试项目](https://onepay.runs-at.dev/merchant) · [查看手机界面](images/developer-mobile.png)
 
 1. **支付演练**。登录后选一个启用中的项目。选择项目支持的渠道，再点 **运行演练**。测试用户的免费次数已耗尽，预留会返回 402。依次查看创建订单、模拟确认、重试、提交、重复请求和最终余额。购买 20 次后只消耗 1 次，重放同一任务仍剩 19 次。这里不会创建商户订单或产生佣金。
 2. **API 调试**。读取当前项目配置、指定客户的余额或最近 1 至 10 笔订单。选择一项，点 **发送请求**。调试器通过商户会话调用服务端，展示对应的项目 API 路径、状态码和 JSON。调试请求 ID 用于区分本次操作。付款确认是临时账本内的模拟动作，不能用作应用回调。调试器隐藏完整收银台链接。
 3. **接入应用**。选择 AI 助手、命令行、Node.js SDK 或 [Python SDK](../packages/python) 时，把环境变量模板保存到自己的私有文件，替换项目密钥占位符，核对服务地址和项目编号。请勿上传文件、粘贴到聊天或放进代码仓库。使用 [VS Code 扩展](../packages/vscode) 时，在命令面板运行 **OnePay: 保存云端测试项目**，只在保密输入框里填写密钥。
 
-[![接入向导的七步支付演练和 JSON 响应](images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+[![接入向导的七步支付演练和 JSON 响应](images/developer-flow.png)](https://onepay.runs-at.dev/developer)
 
 ### 用向导配置 AI 助手
 
 在 OnePay 仓库执行 `npm ci` 和 `npm --prefix packages/mcp ci --ignore-scripts`。展开 **设置本机路径并生成 MCP 配置**，分别填写 OnePay 仓库、原应用、新副本、专用环境文件的绝对路径。新副本须位于原应用之外，上级目录应已存在。路径仅在浏览器里生成配置，实际读写权限由本机工具核对。
 
-把生成的 JSON 合并到支持 stdio 的 MCP 客户端，重启后确认已加载两个工具。配置通过 Node 的 `--env-file` 指向你自己创建的文件。文件中只设置模板里的三个变量。确认没有旧环境变量覆盖它们。复制报价指令给助手，两个工具使用同一段 `prompt`。
+在 **接入应用 → AI 助手** 中选择工具。若原应用有多个支持的静态 POST 接口，在「收费接口」中填一个完整路径，例如 `/api/rewrite`。只有一个候选时可留空。该路径写入配置中的 `ONEPAY_CONNECT_ROUTE`，无需把目录、路由或密钥交给 AI。切换到「命令行」会沿用所选接口，使用自己的应用时请替换两条命令中的示例目录。
+
+| 工具 | 可信工作区中的配置文件 | 生成格式 |
+| --- | --- | --- |
+| [Cursor](https://cursor.com/docs/context/mcp) | `.cursor/mcp.json` | JSON |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `.mcp.json` | JSON |
+| [Codex CLI](https://developers.openai.com/codex/mcp) | `.codex/config.toml` | TOML |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | `.gemini/settings.json` | JSON |
+
+在单独的可信工作区里合并配置，保留已有的服务。若配置中已有 `onepay-connect`，先核对并更新它，避免同名重复。重启客户端，核对并允许服务，确认已加载两个工具。配置通过 Node 的 `--env-file` 指向你自己创建的文件。文件中只设置模板里的三个变量。确认没有旧环境变量覆盖它们。复制报价指令给助手，两个工具使用同一段 `prompt`。
 
 向导按所选项目生成指令，保留计费周期和渠道，不含项目名、项目编号、地址或密钥。三渠道月订阅项目会生成这条指令。
 
@@ -102,7 +111,7 @@ npm run dev
 
 ## 连接已有云端测试项目
 
-先在[公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)、[自托管门户](portal.md)或[私有工作台](../deploy/sites/README.md)创建并启用匹配的测试项目。月订阅或微信支付请选择支持这些功能的 Sites 版本。公网测试站的服务地址是 `https://onepay-beta.firmsaffron7.chatgpt.site`，无需站点令牌。在可信的服务端环境配置 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`。只使用该项目的 `op_test_` 密钥。远程实例用 HTTPS 源地址，不附带 `/v1`。私有工作台还需配置 `ONEPAY_SITES_TOKEN`。关闭沙箱并移除 `ONEPAY_LOCAL_KEY`。
+先在[公网测试站](https://onepay.runs-at.dev/merchant)、[自托管门户](portal.md)或[私有工作台](../deploy/sites/README.md)创建并启用匹配的测试项目。月订阅或微信支付请选择支持这些功能的 Sites 版本。新项目可用服务地址 `https://onepay.runs-at.dev`，无需站点令牌。**已绑定原测试站的应用请保留 `https://onepay-beta.firmsaffron7.chatgpt.site`。** 两个域名共享项目数据，但副本会核对生成时绑定的地址。要更换域名，请从原工程生成新副本。在可信的服务端环境配置 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`。只使用该项目的 `op_test_` 密钥。远程实例用 HTTPS 源地址，不附带 `/v1`。私有工作台还需配置 `ONEPAY_SITES_TOKEN`。关闭沙箱并移除 `ONEPAY_LOCAL_KEY`。
 
 建议设置 `ONEPAY_CONNECT_PROJECT_ID` 为预期项目编号。云端预检和生成都会核对它，使用本地模式时移除。可以通过密钥管理工具注入这几个环境变量，或把服务端配置保存在仓库与业务项目以外、仅本人可读的私有文件里。下方假定私有文件位于 `$HOME/.config/onepay/copylab.env`，且没有同名环境变量覆盖文件配置。
 

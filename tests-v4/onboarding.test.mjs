@@ -10,6 +10,7 @@ import {
   pythonSample,
   sdkSample,
   validBuyer,
+  validRoute,
 } from '../cloud/edge/onboarding.ts';
 const origin = 'https://billing.example.test',
   id = 'prj_' + randomBytes(16).toString('hex');
@@ -84,6 +85,9 @@ test('wizard pins both service origin and project, omitting keys and credentials
   assert.equal(server.env.ONEPAY_CONNECT_CLOUD, '1');
   assert.equal(server.env.ONEPAY_CONNECT_PROJECT_ID, id);
   assert.equal(server.env.ONEPAY_CLOUD_URL, origin);
+  assert.equal(server.env.ONEPAY_CONNECT_ROUTE, undefined);
+  assert.equal(json, mcpConfig(origin, id, initialPaths, 'cursor'));
+  assert.equal(server.type, undefined);
   assert.doesNotMatch(json, /CLOUD_KEY|SITES_TOKEN/);
   assert.ok(sdkSample(id).includes(id));
   assert.ok(mcpConfig('http://127.0.0.1:5185', id, { ...initialPaths, project: '/path/含 空格的项目' }));
@@ -91,6 +95,95 @@ test('wizard pins both service origin and project, omitting keys and credentials
     mcpConfig(origin, id, { ...initialPaths, project: 'C:\\example\\app', output: 'C:\\example\\copy' }),
   );
 });
+
+test('Cursor, Claude Code and Gemini put the selected route only in the server environment', () => {
+  const paths = { ...initialPaths, project: '/开发项目/Copy Lab' };
+  const route = '/api/tasks/run_v2-1';
+  for (const client of ['cursor', 'claude', 'gemini']) {
+    const json = mcpConfig(origin, id, paths, client, route);
+    const { mcpServers } = JSON.parse(json);
+    assert.deepEqual(mcpServers, {
+      'onepay-connect': {
+        ...(client === 'claude' ? { type: 'stdio' } : {}),
+        command: 'node',
+        args: ['--env-file=' + paths.variables, paths.repository + '/packages/mcp/connect.js'],
+        env: {
+          ONEPAY_CONNECT_PROJECT: paths.project,
+          ONEPAY_CONNECT_OUT: paths.output,
+          ONEPAY_CONNECT_CLOUD: '1',
+          ONEPAY_CLOUD_URL: origin,
+          ONEPAY_CONNECT_PROJECT_ID: id,
+          ONEPAY_CONNECT_ROUTE: route,
+        },
+      },
+    });
+  }
+});
+
+test('Codex gets TOML with escaped Windows paths and an optional route in the server env table', () => {
+  const paths = {
+    repository: 'C:\\Code\\One Pay',
+    project: 'C:\\项目\\已有应用',
+    output: 'C:\\项目\\新副本',
+    variables: 'C:\\私有配置\\onepay.env',
+  };
+  const expected = [
+    '[mcp_servers.onepay-connect]',
+    'command = "node"',
+    'args = ["--env-file=C:\\\\私有配置\\\\onepay.env","C:\\\\Code\\\\One Pay/packages/mcp/connect.js"]',
+    '',
+    '[mcp_servers.onepay-connect.env]',
+    'ONEPAY_CONNECT_PROJECT = "C:\\\\项目\\\\已有应用"',
+    'ONEPAY_CONNECT_OUT = "C:\\\\项目\\\\新副本"',
+    'ONEPAY_CONNECT_CLOUD = "1"',
+    'ONEPAY_CLOUD_URL = "' + origin + '"',
+    'ONEPAY_CONNECT_PROJECT_ID = "' + id + '"',
+  ].join('\n');
+  assert.equal(mcpConfig(origin, id, paths, 'codex'), expected);
+  assert.equal(
+    mcpConfig(origin, id, paths, 'codex', '/api/write'),
+    expected + '\nONEPAY_CONNECT_ROUTE = "/api/write"',
+  );
+});
+
+test('only static routes accepted by the connector can be added to a client configuration', () => {
+  const limit = '/api' + '/abcde'.repeat(41);
+  assert.equal(limit.length, 250);
+  assert.ok(validRoute(limit));
+  assert.ok(validRoute('/api/Task_1/convert-v2'));
+  assert.ok(validRoute('/api/task-generate-summary'));
+  assert.equal(validRoute(''), false);
+  assert.equal(mcpConfig(origin, id, initialPaths, 'unknown'), '');
+  for (const route of [
+    null,
+    ' ',
+    limit + 'z',
+    '/api',
+    '/api/',
+    '/api/write/',
+    '/api//write',
+    '/api/../write',
+    '/api/[task]',
+    '/api/write?name=value',
+    '/api/write#state',
+    '/api/write\nNEW_VAR=1',
+    '/api/\${env:TOKEN}',
+    '/api/$(pwd)',
+    '/api/op_test_' + randomBytes(32).toString('hex'),
+    '/api/creem_live_sample',
+    '/api/github_pat_' + 'x'.repeat(18),
+    '/api/sk_live_' + 'x'.repeat(18),
+    '/api/-----BEGIN',
+    '/api/sk-' + randomBytes(10).toString('hex'),
+    '/api/' + 'x'.repeat(40),
+    'https://example.com/api/write',
+  ]) {
+    assert.equal(validRoute(route), false);
+    for (const client of ['cursor', 'claude', 'codex', 'gemini'])
+      assert.equal(mcpConfig(origin, id, initialPaths, client, route), '');
+  }
+});
+
 test('Python example only embeds a validated project ID and runs read-only calls', () => {
   const sample = pythonSample(id);
   assert.equal(pythonSample(id + '" or True'), '');
@@ -110,6 +203,7 @@ test('invalid paths, unexpected origins and leaked checkout or recovery tokens d
     'https://example.org/account',
     'https://example.org?token=abc',
     'https://user@example.org',
+    'https://$host.example.org',
   ])
     assert.equal(mcpConfig(origin, id, initialPaths), '');
   for (const token of [
@@ -130,6 +224,10 @@ test('invalid paths, unexpected origins and leaked checkout or recovery tokens d
     { repository: '/a/../b' },
     { repository: '//share/onepay' },
     { output: '/\${path}' },
+    { output: '/project/$(whoami)' },
+    { variables: '/private/key\n[other]' },
+    { variables: '/private/ghp_' + randomBytes(14).toString('hex') },
   ])
-    assert.equal(mcpConfig(origin, id, { ...initialPaths, ...input }), '');
+    for (const client of ['cursor', 'claude', 'codex', 'gemini'])
+      assert.equal(mcpConfig(origin, id, { ...initialPaths, ...input }, client), '');
 });

@@ -1,3 +1,6 @@
+import { safeAgentPath, validRoute } from '../../lib/agent-route.mjs';
+export { validRoute };
+
 export type Project = {
   id: string;
   name: string;
@@ -48,12 +51,23 @@ export const initialPaths = {
   variables: '/path/to/private/onepay.env',
 };
 
-export function mcpConfig(origin: string, id: string, paths: typeof initialPaths) {
-  if (!projectId.test(id)) return '';
-  if (!URL.canParse(origin)) return '';
+const clients = ['cursor', 'claude', 'codex', 'gemini'] as const;
+export type McpClient = (typeof clients)[number];
+const looksSensitive = (value: string) => hasCredential.test(value) || !safeAgentPath(value);
+
+export function mcpConfig(
+  origin: string,
+  id: string,
+  paths: typeof initialPaths,
+  client: McpClient = 'cursor',
+  route = '',
+) {
+  if (!clients.includes(client) || (route !== '' && !validRoute(route))) return '';
+  if (!projectId.test(id) || !URL.canParse(origin) || looksSensitive(origin)) return '';
   const url = new URL(origin);
   if (
     url.origin !== origin ||
+    !/^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])$/.test(url.hostname) ||
     !(
       url.protocol === 'https:' ||
       (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))
@@ -61,12 +75,13 @@ export function mcpConfig(origin: string, id: string, paths: typeof initialPaths
   )
     return '';
   const { repository, project, output, variables } = paths;
-  // JSON is for a stdio client. No user input is evaluated as shell code.
+  // Keep paths as single arguments and reject client-side substitutions.
   if (
-    Object.values(paths).some(
+    [repository, project, output, variables].some(
       (p) =>
+        typeof p !== 'string' ||
         p !== p.trim() ||
-        hasCredential.test(p) ||
+        looksSensitive(p) ||
         p.length > 500 ||
         /[\\/]{2}|^\\/.test(p) ||
         !/^(?:[A-Za-z]:)?[\\/][\p{L}\p{M}\p{N} _./\\()-]+$/u.test(p) ||
@@ -84,25 +99,28 @@ export function mcpConfig(origin: string, id: string, paths: typeof initialPaths
     secret.startsWith(compare(repository))
   )
     return '';
-  return JSON.stringify(
-    {
-      mcpServers: {
-        'onepay-connect': {
-          command: 'node',
-          args: ['--env-file=' + variables, repository + '/packages/mcp/connect.js'],
-          env: {
-            ONEPAY_CONNECT_PROJECT: project,
-            ONEPAY_CONNECT_OUT: output,
-            ONEPAY_CONNECT_CLOUD: '1',
-            ONEPAY_CLOUD_URL: origin,
-            ONEPAY_CONNECT_PROJECT_ID: id,
-          },
-        },
-      },
-    },
-    null,
-    2,
-  );
+  const args = ['--env-file=' + variables, repository + '/packages/mcp/connect.js'];
+  const env = {
+    ONEPAY_CONNECT_PROJECT: project,
+    ONEPAY_CONNECT_OUT: output,
+    ONEPAY_CONNECT_CLOUD: '1',
+    ONEPAY_CLOUD_URL: origin,
+    ONEPAY_CONNECT_PROJECT_ID: id,
+    ...(route ? { ONEPAY_CONNECT_ROUTE: route } : {}),
+  };
+  if (client === 'codex') {
+    // For the validated strings above, JSON quoting also produces TOML basic strings.
+    return [
+      '[mcp_servers.onepay-connect]',
+      'command = "node"',
+      'args = ' + JSON.stringify(args),
+      '',
+      '[mcp_servers.onepay-connect.env]',
+      ...Object.entries(env).map(([name, value]) => name + ' = ' + JSON.stringify(value)),
+    ].join('\n');
+  }
+  const server = { ...(client === 'claude' ? { type: 'stdio' } : {}), command: 'node', args, env };
+  return JSON.stringify({ mcpServers: { 'onepay-connect': server } }, null, 2);
 }
 
 export function pythonSample(id: string) {

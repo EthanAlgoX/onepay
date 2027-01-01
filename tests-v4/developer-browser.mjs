@@ -23,6 +23,16 @@ try {
   page.setDefaultTimeout(22000);
   let requests = 0;
   const errors = [];
+  // Exercise the copy buttons without sending configuration to the OS clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value) => {
+          window.lastConfig = value;
+        },
+      },
+    });
+  });
   page.on('pageerror', () => errors.push('browser error'));
   await ctx.route('**/*', (route) => {
     const r = route.request(),
@@ -152,8 +162,63 @@ try {
   assert.equal(await config.count(), 0);
   await page.getByLabel('新副本目录').fill('/path/to/app-new');
   await config.waitFor();
-  await fits();
+  stage = 'project routes across four MCP clients';
+  const endpoint = page.getByLabel('收费接口（选填）');
+  for (const bad of [
+    '/api/data?debug=1',
+    '/api/users/[id]',
+    '/api/x && echo bad',
+    '/api/' + 'x'.repeat(40),
+  ]) {
+    await endpoint.fill(bad);
+    await page.getByRole('alert').waitFor();
+    assert.equal(await config.count(), 0);
+    assert.ok(await page.locator('.dc-instruction .dc-copy').isDisabled());
+  }
+  await endpoint.fill('/api/tasks/rewrite');
+  assert.ok(await page.locator('.dc-instruction .dc-copy').isEnabled());
+  for (const [name, file, w] of [
+    ['Cursor', '.cursor/mcp.json', 1100],
+    ['Claude Code', '.mcp.json', 900],
+    ['Gemini CLI', '.gemini/settings.json', 390],
+    ['Codex CLI', '.codex/config.toml', 320],
+  ]) {
+    await click(name);
+    await width(w);
+    await show(file);
+    const value = await config.innerText();
+    assert.ok(!value.includes('ONEPAY_CLOUD_KEY') && !value.includes('op_test_'));
+    if (name === 'Codex CLI') {
+      assert.ok(
+        value.startsWith('[mcp_servers.onepay-connect]') &&
+          value.includes('[mcp_servers.onepay-connect.env]'),
+      );
+      assert.ok(value.includes('ONEPAY_CONNECT_ROUTE = "/api/tasks/rewrite"') && value.includes(pid));
+    } else {
+      const server = JSON.parse(value).mcpServers['onepay-connect'];
+      assert.equal(server.type, name === 'Claude Code' ? 'stdio' : undefined);
+      assert.deepEqual(server.env, {
+        ...env,
+        ONEPAY_CONNECT_OUT: '/path/to/app-new',
+        ONEPAY_CONNECT_ROUTE: '/api/tasks/rewrite',
+      });
+    }
+    await page.locator('.dc-recipe details .dc-copy').click();
+    assert.equal(await page.evaluate(() => window.lastConfig), value);
+    assert.equal(await page.locator('.dc-instruction p').innerText(), prompt);
+    await fits();
+  }
+  stage = 'CLI preflight and route validation';
   await click('命令行');
+  const snippets = page.locator('.dc-recipe pre');
+  assert.equal(await snippets.count(), 2);
+  for (const cmd of await snippets.allTextContents())
+    assert.ok(cmd.includes('--route /api/tasks/rewrite --cloud'));
+  await endpoint.fill('/api/test; echo x');
+  await page.getByRole('alert').waitFor();
+  assert.equal(await snippets.count(), 0);
+  await endpoint.fill('');
+  await fits();
   assert.ok((await page.locator('.dc-recipe').innerText()).includes('--cloud --check'));
   await click('Node.js SDK');
   await fits();

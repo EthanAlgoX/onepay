@@ -56,7 +56,7 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 
 [![四种开发工具的安装命令、工作区和可复制的收费指令](docs/images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
-在新下载的 OnePay 源码根目录运行下面的命令。前两行只在首次安装依赖时需要。以 Cursor 为例，最后一行会询问项目路径，启动本地 MCP 服务做预检，再生成工具配置。
+[下载 OnePay 源码](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip)，解压并进入根目录。前两行只在首次安装依赖时需要。以 Cursor 为例，最后一行会询问项目路径，启动本地 MCP 服务做预检，再生成工具配置。**多个 POST 接口可接入时，按序号选择要收费的那一个。** 直接回车会取消选择。
 
 ```sh
 npm ci
@@ -73,7 +73,9 @@ npm run ai -- cursor --ask
 
 核对生成的配置，在信任的工作区允许 `onepay-connect`，把工具页的指令发给 AI。确认生成后，带付费墙的应用副本保存在 `build/paid-工具名`，例如 `build/paid-cursor`。原项目和全局工具配置不变。省略 `--ask` 可试内置示例。移除配置用 `npm run ai -- cursor --remove`，副本会保留。
 
-这条本地路径只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)，或用[云端接入向导](https://onepay.runs-at.dev/developer)测试微信支付和月订阅。
+**怎么知道接入成功？** 如果用 Cursor 生成了内置 CopyLab 示例，审阅副本后，从 OnePay 根目录执行 `cd build/paid-cursor && npm install && npm run dev`。打开 [CopyLab](http://127.0.0.1:3192/)，精简一次文案，换个示例再试一次。确认模拟支付后，第二次任务会继续执行，[订单页](http://127.0.0.1:3192/onepay)应显示剩余 19 次。自己的应用请使用该应用的启动命令和端口。
+
+本地接入只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)。要复用云端项目的价格、微信支付或月订阅，打开[接入向导](https://onepay.runs-at.dev/developer)，在「接入应用」中选 AI 助手和工具。向导会按工具生成 JSON 或 TOML 配置。密钥保存在本机私有文件里，只把定价指令发给 AI。[查看四种配置位置](docs/connect.md#用向导配置-ai-助手)。
 
 ## 官网与服务地址
 

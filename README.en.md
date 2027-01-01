@@ -22,7 +22,7 @@ The self-hosted service also supports [merchant Creem checkout](docs/direct.md) 
 
 ## Connect an AI coding tool
 
-[Choose a client](https://onepay.runs-at.dev/integrations) to copy a setup command and a pricing prompt. Start in a fresh OnePay source directory with Node.js 22.13 or later. Install dependencies once.
+[Choose a client](https://onepay.runs-at.dev/integrations) to copy a setup command and a pricing prompt. [Download the OnePay source](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) and open a terminal in the extracted folder. Use Node.js 22.13 or later. Install dependencies once.
 
 ```sh
 npm ci
@@ -36,11 +36,13 @@ npm --prefix packages/mcp ci --ignore-scripts
 | [Codex CLI](https://onepay.runs-at.dev/integrations#codex) | `npm run ai -- codex --ask` | `build/onepay-codex` |
 | [Gemini CLI](https://onepay.runs-at.dev/integrations#gemini) | `npm run ai -- gemini --ask` | `build/onepay-gemini` |
 
-Omit `--ask` to try the bundled CopyLab example. The command checks your project over local MCP and writes a client-specific workspace. Review the generated configuration and allow `onepay-connect` in that trusted workspace. Paste the prompt from the tool page to generate a separate copy, such as `build/paid-cursor`. Review the changes before running it. The original app and global client profiles stay unchanged.
+With `--ask`, enter your project path. If multiple POST endpoints qualify, select one by number or press Enter to cancel. Omit `--ask` to try the bundled CopyLab example. The command checks your project over local MCP and writes a client-specific workspace. Review the generated configuration and allow `onepay-connect` in that trusted workspace. Paste the prompt from the tool page to generate a separate copy, such as `build/paid-cursor`. Review the changes before running it. The original app and global client profiles stay unchanged.
 
 [![Tool-specific setup command, folder and pricing prompt](docs/images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
-This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay.runs-at.dev/developer) for WeChat Pay and monthly plans.
+**Check the result.** For the bundled Cursor example, review the generated copy and run `cd build/paid-cursor && npm install && npm run dev` from the OnePay root. Open [CopyLab](http://127.0.0.1:3192/). Click **精简文案**, then **换个示例** and **精简文案** again. Choose a channel and click **确认模拟支付**. The second task resumes and the [orders page](http://127.0.0.1:3192/onepay) shows 19 credits. For your own application, use its own start command and port.
+
+This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay.runs-at.dev/developer) for WeChat Pay and monthly plans. In **接入应用 → AI 助手**, select Cursor, Claude Code, Codex CLI or Gemini CLI. The wizard builds JSON or TOML for your client and can pin one POST route. Keep your key in the private file and send the assistant only the pricing prompt.
 
 ## Website and service URLs
 

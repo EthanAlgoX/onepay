@@ -118,6 +118,7 @@
   letter-spacing: -0.02em;
 }
 .ai-box h2 b {
+  flex-shrink: 0;
   color: #5844eb;
   border-radius: 9px;
   background: #eeebff;
@@ -240,6 +241,17 @@
 }
 .ai-prompt .ai-snippet code {
   font-family: inherit;
+}
+.ai-try {
+  grid-column: 1 / -1;
+}
+.ai-try .ai-snippet {
+  flex: auto;
+  flex-flow: row wrap;
+  align-items: center;
+}
+.ai-try strong {
+  color: #08786b;
 }
 .ai-box .ai-memo,
 .ai-box .ai-memo code {
