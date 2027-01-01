@@ -2,6 +2,7 @@
 import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { originOf } from './check-domain.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const publicBeta = process.argv[3] === '--public-beta';
 // Only opt-in builds can read provisioning credentials, even if the host retains an old binding.
@@ -10,6 +11,18 @@ if (process.argv.length !== (serviceGrants ? 5 : publicBeta ? 4 : 3))
   throw Error(
     'Usage: node deploy/sites/sync.mjs <dedicated-site-directory> [--public-beta [--service-grants]]',
   );
+// Pick one trusted origin at build time. Never derive published URLs from request headers.
+const canonical =
+  publicBeta && process.env.ONEPAY_PUBLIC_ORIGIN ? originOf(process.env.ONEPAY_PUBLIC_ORIGIN) : null;
+const publicPages = ['/', '/pricing', '/integrations'];
+function indexing(slug) {
+  const data = { robots: { index: true, follow: true } };
+  if (canonical) {
+    data.alternates = { canonical: canonical + slug };
+    data.openGraph = { url: canonical + slug, siteName: 'OnePay', type: 'website' };
+  }
+  return JSON.stringify(data);
+}
 const path = resolve(process.argv[2]);
 const manifest = JSON.parse(await readFile(resolve(path, '.openai/hosting.json'), 'utf8'));
 if (
@@ -202,14 +215,14 @@ export default async function Demo(){
   await emit(
     'app/pricing/page.tsx',
     `import Marketing from '../../onepay/cloud/edge/Marketing';
-export const metadata={title:'公开定价 · OnePay',description:'比较 Free 和 Pro，试算支付宝、微信支付和 Creem 的模拟服务费和净额。',robots:{index:true,follow:true}};
+export const metadata={title:'公开定价 · OnePay',description:'比较 Free 和 Pro，试算支付宝、微信支付和 Creem 的模拟服务费和净额。',...${indexing('/pricing')}};
 export default function Pricing(){return <Marketing pricing/>;}
 `,
   );
   await emit(
     'app/integrations/page.tsx',
     `import Integrations from '../../onepay/cloud/edge/Integrations';
-export const metadata={title:'AI 开发工具接入 · OnePay',description:'为 Cursor、Claude Code、Codex CLI 和 Gemini CLI 配置本地 OnePay MCP 工具。',robots:{index:true,follow:true}};
+export const metadata={title:'AI 开发工具接入 · OnePay',description:'为 Cursor、Claude Code、Codex CLI 和 Gemini CLI 配置本地 OnePay MCP 工具。',...${indexing('/integrations')}};
 export default function Tools(){return <Integrations/>;}
 `,
   );
@@ -254,7 +267,7 @@ await emit(
   'app/page.tsx',
   publicBeta
     ? `import Marketing from '../onepay/cloud/edge/Marketing';
-export const metadata={title:'OnePay · 一句话给 AI 应用接入收费',description:'开源支付接入工具，帮开发者为已有应用添加免费试用、次数包和月订阅，模拟支付宝、微信支付和 Creem 收费。',robots:{index:true,follow:true}};
+export const metadata={title:'OnePay · 一句话给 AI 应用接入收费',description:'开源支付接入工具，帮开发者为已有应用添加免费试用、次数包和月订阅，模拟支付宝、微信支付和 Creem 收费。',...${indexing('/')}};
 export default function Home(){return <Marketing/>;}
 `
     : `import {requireChatGPTUser} from './chatgpt-auth';
@@ -263,6 +276,29 @@ export const dynamic='force-dynamic';
 export default async function Home(){await requireChatGPTUser('/'); return <Workspace/>;}
 `,
 );
+// Serve discovery files through the existing route, so removing the setting also
+// removes the old sitemap, without touching unrelated files in public/.
+const discovery = canonical
+  ? [
+      ['/robots.txt', 'text/plain', 'User-agent: *\nAllow: /\nSitemap: ' + canonical + '/sitemap.xml\n'],
+      [
+        '/sitemap.xml',
+        'application/xml',
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+          ...publicPages.map((slug) => '  <url><loc>' + canonical + slug + '</loc></url>'),
+          '</urlset>',
+          '',
+        ].join('\n'),
+      ],
+    ]
+      .map(
+        ([url, type, content]) =>
+          `  if(path==='${url}' && (req.method==='GET'||req.method==='HEAD'))return new Response(req.method==='HEAD'?null:${JSON.stringify(content)}, {headers:{'Content-Type':'${type}; charset=utf-8','Cache-Control':'public, max-age=300'}});\n`,
+      )
+      .join('')
+  : '';
 const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"
   : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
@@ -280,7 +316,7 @@ import {rewrite} from '../../onepay/rewrite';
 export const dynamic='force-dynamic';
 async function dispatch(req:Request) {
   const path=new URL(req.url).pathname;
-  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
+${discovery}  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
   ${call}
 }
 export const GET=dispatch;

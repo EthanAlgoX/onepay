@@ -24,6 +24,7 @@
   <a href="docs/merchant-setup.md">商户入驻</a> ·
   <a href="docs/fees.md">佣金账单</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
+  <a href="deploy/marketing/">独立官网与域名配置</a> ·
   <a href="deploy/sites/README.md">私有云工作台</a> ·
   <a href="packages/vscode">VS Code 插件</a> ·
   <a href="packages/python">Python SDK</a> ·
@@ -73,6 +74,12 @@ npm run ai -- cursor --ask
 核对生成的配置，在信任的工作区允许 `onepay-connect`，把工具页的指令发给 AI。确认生成后，带付费墙的应用副本保存在 `build/paid-工具名`，例如 `build/paid-cursor`。原项目和全局工具配置不变。省略 `--ask` 可试内置示例。移除配置用 `npm run ai -- cursor --remove`，副本会保留。
 
 这条本地路径只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)，或用[云端接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)测试微信支付和月订阅。
+
+## 独立官网与服务地址
+
+独立展示域名 `onepay.sitey.my` 只提供首页、定价试算和 AI 工具指南。这个免费子域名首期至 **2027 年 2 月 1 日**，需手动续期。[登录](https://onepay-beta.firmsaffron7.chatgpt.site/login)、[模拟支付](https://onepay-beta.firmsaffron7.chatgpt.site/demo)和 API 继续使用[原站](https://onepay-beta.firmsaffron7.chatgpt.site/)，已有应用无需更改配置。
+
+用 `npm run site:build` 从同一套组件生成静态官网。详见[本地预览、绑定域名与续期](deploy/marketing/README.md)。
 
 ## 在线试用多商户服务
 

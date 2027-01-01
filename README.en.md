@@ -42,6 +42,12 @@ Omit `--ask` to try the bundled CopyLab example. The command checks your project
 
 This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) for WeChat Pay and monthly plans.
 
+## Standalone site
+
+The free subdomain `onepay.sitey.my` serves only the project home, pricing calculator and AI tool guides. Its initial term ends **February 1, 2027** and requires manual renewal. Sign-in, simulated checkout and the API stay on the [original service](https://onepay-beta.firmsaffron7.chatgpt.site/). Existing apps can keep their URLs.
+
+Run `npm run site:build` to export the same public components to `build/marketing/`. See [hosting and domain setup](deploy/marketing/README.md) for local checks and renewal details.
+
 ## Try the public beta
 
 [Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/demo) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Sales analytics](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [Developer plans](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)

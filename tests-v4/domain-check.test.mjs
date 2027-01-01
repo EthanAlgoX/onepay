@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { checkDomains } from '../deploy/sites/check-domain.mjs';
+
+const hosts = ['https://new.example', 'https://original.example'];
+const titles = {
+  '/': 'OnePay · 一句话给 AI 应用接入收费',
+  '/demo': '交互演示 · OnePay',
+  '/pricing': '公开定价 · OnePay',
+  '/integrations': 'AI 开发工具接入 · OnePay',
+};
+const healthy = { ok: true, mode: 'test', planMode: 'mock', storage: 'd1' };
+function fixture(url) {
+  const { origin, pathname } = new URL(url);
+  if (pathname === '/healthz') return Response.json(healthy);
+  if (pathname in titles)
+    return new Response('<title>' + titles[pathname] + '</title>', {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
+  if (['/plans', '/referrals'].includes(pathname))
+    return new Response(null, {
+      status: 307,
+      headers: { location: (pathname === '/plans' ? origin : '') + '/login?next=' + pathname.slice(1) },
+    });
+  if (['/console/referrals', '/ops-api/projects'].includes(pathname))
+    return Response.json({}, { status: 401, headers: { 'cache-control': 'private, no-store' } });
+  throw Error('Unexpected request');
+}
+
+test('probes both HTTPS origins independently using only anonymous GETs without following redirects', async () => {
+  const calls = [];
+  const verified = await checkDomains([hosts[0] + '/', hosts[1]], (url, options) => {
+    calls.push(url);
+    assert.equal(options.method, 'GET');
+    assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'manual');
+    assert.equal(options.headers, undefined);
+    assert.equal(options.body, undefined);
+    return fixture(url);
+  });
+  assert.deepEqual(verified, hosts);
+  assert.equal(new Set(calls).size, 18);
+});
+
+test('validates both domains before issuing any requests', async () => {
+  let calls = 0;
+  for (const inputs of [
+    [],
+    [...hosts, hosts[0]],
+    [hosts[0], hosts[0] + '/'],
+    ...[
+      'http://a.example',
+      'https://a.example:8080',
+      'https://user:pass@a.example',
+      'https://a.example/?token=1',
+      'https://a.example/#fragment',
+      'https://a.example/a/..',
+      'https://a.example/path',
+      'https://127.0.0.1',
+      'https://localhost',
+      'https://-invalid.example',
+      'https://a.example\\',
+      'invalid',
+    ].map((host) => [hosts[0], host]),
+  ])
+    await assert.rejects(
+      checkDomains(inputs, () => calls++),
+      /Usage|Expected|distinct/,
+    );
+  assert.equal(calls, 0);
+});
+
+test('stops before page checks if the service is unhealthy, live, or missing D1', async () => {
+  for (const patch of [{ ok: false }, { mode: 'live' }, { planMode: 'live' }, { storage: 'local' }]) {
+    let calls = 0;
+    await assert.rejects(
+      checkDomains([hosts[0]], () => {
+        calls++;
+        return Response.json({ ...healthy, ...patch });
+      }),
+      /test deployment/,
+    );
+    assert.equal(calls, 1);
+  }
+});
+
+test('rejects a wrong site, unsafe login destination, and public or cacheable APIs on either origin', async () => {
+  const redirect = (location) => new Response(null, { status: 307, headers: { location } });
+  for (const [path, replacement, expected] of [
+    ['/', redirect(hosts[1]), /expected HTTP 200/],
+    ['/pricing', fixture(hosts[0] + '/demo'), /page title/],
+    ['/demo', Response.json({}), /expected text\/html/],
+    ['/plans', redirect(hosts[1] + '/login?next=plans'), /same-origin/],
+    ['/referrals', redirect('/login?next=plans'), /same-origin/],
+    ['/console/referrals', Response.json({}), /expected HTTP 401/],
+    [
+      '/ops-api/projects',
+      Response.json({}, { status: 401, headers: { 'cache-control': 'x-no-store' } }),
+      /missing no-store/,
+    ],
+  ]) {
+    await assert.rejects(
+      checkDomains(hosts, (url) => (url === hosts[0] + path ? replacement : fixture(url))),
+      expected,
+    );
+  }
+  await assert.rejects(
+    checkDomains(hosts, (url) => {
+      if (url.startsWith(hosts[1])) throw Error('non-public details');
+      return fixture(url);
+    }),
+    /^Error: https:\/\/original\.example \/healthz HTTPS request failed$/,
+  );
+});

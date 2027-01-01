@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { createContext, useContext, useState, type ComponentProps } from 'react';
 import { FREE_LIMIT, PLAN_PRICE, PRO_LIMIT } from './tiers.mjs';
 
 const github = 'https://github.com/EthanAlgoX/onepay';
@@ -38,12 +38,26 @@ function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) 
   );
 }
 
+// In a static export only these three pages can be served locally.
+// The full Worker leaves links relative to the current origin.
+export const AppOrigin = createContext('');
+export function ProductLink({ href, ...props }: ComponentProps<'a'> & { href: string }) {
+  const origin = useContext(AppOrigin);
+  const url =
+    !origin || href === '/'
+      ? href
+      : /^\/(pricing|integrations)(#|$)/.test(href)
+        ? href.replace(/^\/[^#]+/, '$&/')
+        : origin + href;
+  return <a {...props} href={url} />;
+}
+
 function Logo() {
   return (
-    <a className="mk-logo" href="/">
+    <ProductLink className="mk-logo" href="/">
       <img src="/favicon.svg" width="34" height="34" alt="" />
       OnePay
-    </a>
+    </ProductLink>
   );
 }
 
@@ -67,23 +81,26 @@ export function Header({ current }: { current: 'home' | 'pricing' | 'integration
           <Icon name={open ? 'close' : 'menu'} size={22} />
         </button>
         <nav id="mk-nav" aria-label="产品导航" data-open={open}>
-          <a href="/demo">产品演示</a>
-          <a href="/pricing" aria-current={current === 'pricing' ? 'page' : undefined}>
+          <ProductLink href="/demo">产品演示</ProductLink>
+          <ProductLink href="/pricing" aria-current={current === 'pricing' ? 'page' : undefined}>
             定价
-          </a>
-          <a href="/integrations" aria-current={current === 'integrations' ? 'page' : undefined}>
+          </ProductLink>
+          <ProductLink
+            href="/integrations"
+            aria-current={current === 'integrations' ? 'page' : undefined}
+          >
             AI 工具
-          </a>
-          <a href="/referrals">邀请返佣</a>
+          </ProductLink>
+          <ProductLink href="/referrals">邀请返佣</ProductLink>
           <a href={github} rel="noreferrer" target="_blank">
             GitHub
           </a>
         </nav>
         <div className="mk-sign">
-          <a href="/login">登录</a>
-          <a href="/signup" className="mk-action">
+          <ProductLink href="/login">登录</ProductLink>
+          <ProductLink href="/signup" className="mk-action">
             免费注册
-          </a>
+          </ProductLink>
         </div>
       </div>
     </header>
@@ -197,12 +214,12 @@ function Landing() {
               免费次数和售价，给现有项目加上付费墙。用户购买次数包或月订阅后，就能继续刚才的任务。
             </p>
             <div className="mk-buttons">
-              <a className="mk-action" href="/demo">
+              <ProductLink className="mk-action" href="/demo">
                 <Icon name="play" /> 体验模拟收银台
-              </a>
-              <a className="mk-action mk-light" href="/pricing">
+              </ProductLink>
+              <ProductLink className="mk-action mk-light" href="/pricing">
                 查看定价
-              </a>
+              </ProductLink>
             </div>
             <div className="mk-safe">
               <Icon name="shield" size={16} /> 演示免登录，无需银行卡，不会真实扣款
@@ -215,13 +232,13 @@ function Landing() {
         <div className="mk-wrap">
           <h2>在熟悉的工具里接入</h2>
           <div>
-            <a href="/integrations#cursor">Cursor</a>
-            <a href="/integrations#claude">Claude Code</a>
-            <a href="/integrations#codex">Codex CLI</a>
-            <a href="/integrations#gemini">Gemini CLI</a>
-            <a href="/developer">VS Code</a>
+            <ProductLink href="/integrations#cursor">Cursor</ProductLink>
+            <ProductLink href="/integrations#claude">Claude Code</ProductLink>
+            <ProductLink href="/integrations#codex">Codex CLI</ProductLink>
+            <ProductLink href="/integrations#gemini">Gemini CLI</ProductLink>
+            <ProductLink href="/developer">VS Code</ProductLink>
           </div>
-          <a href="/integrations">全部工具</a>
+          <ProductLink href="/integrations">全部工具</ProductLink>
         </div>
       </section>
       <section className="mk-wrap mk-guide">
@@ -236,7 +253,7 @@ function Landing() {
               选择免费次数、每包或每月的用量。国内用支付宝或微信支付，海外用
               Creem，人民币和美元分别定价。
             </p>
-            <a href="/demo">试写一条报价</a>
+            <ProductLink href="/demo">试写一条报价</ProductLink>
           </article>
           <article>
             <span>
@@ -244,7 +261,7 @@ function Landing() {
             </span>
             <h3>接入已有项目</h3>
             <p>让 AI 先检查 Next.js 项目，再生成带付费墙的独立副本。其他后端也能通过 SDK 接入。</p>
-            <a href="/developer">打开接入向导</a>
+            <ProductLink href="/developer">打开接入向导</ProductLink>
           </article>
           <article>
             <span>
@@ -252,7 +269,7 @@ function Landing() {
             </span>
             <h3>核对订单和用量</h3>
             <p>在工作台模拟付款，检查任务能否继续、退款后剩余次数是否收回。按项目查看成交额与佣金。</p>
-            <a href="/merchant">进入商户工作台</a>
+            <ProductLink href="/merchant">进入商户工作台</ProductLink>
           </article>
         </div>
       </section>
@@ -288,9 +305,9 @@ function Plan({ pro = false }: { pro?: boolean }) {
           <Icon name="check" /> {pro ? '支持模拟退款，无自动续费' : '无需银行卡，随时模拟升级'}
         </li>
       </ul>
-      <a href={pro ? '/plans' : '/signup'} className={'mk-action' + (pro ? '' : ' mk-light')}>
+      <ProductLink href={pro ? '/plans' : '/signup'} className={'mk-action' + (pro ? '' : ' mk-light')}>
         {pro ? '模拟升级 Pro' : '免费创建账号'}
-      </a>
+      </ProductLink>
     </article>
   );
 }
@@ -445,7 +462,7 @@ function Pricing() {
           <details>
             <summary>模拟退款后，超过免费上限的项目怎么办？</summary>
             <p>
-              在<a href="/plans">开发者套餐</a>里完成模拟退款后，账号恢复
+              在<ProductLink href="/plans">开发者套餐</ProductLink>里完成模拟退款后，账号恢复
               Free。已有项目都能继续使用。达到或超过 {FREE_LIMIT} 个项目时，需重新升级才能新建项目。
             </p>
           </details>
@@ -476,9 +493,9 @@ function Invitation() {
           模拟返佣。退款即撤销，不重复计佣，不可提现。
         </p>
       </div>
-      <a className="mk-action" href="/referrals">
+      <ProductLink className="mk-action" href="/referrals">
         获取邀请链接
-      </a>
+      </ProductLink>
     </section>
   );
 }
@@ -494,12 +511,12 @@ export default function Marketing({ pricing = false }: { pricing?: boolean }) {
       <footer className="mk-wrap">
         <Logo />
         <div>
-          <a href="/demo">模拟收银台</a>
-          <a href="/pricing">公开定价</a>
-          <a href="/developer">接入向导</a>
-          <a href="/merchant">商户工作台</a>
-          <a href="/plans">开发者套餐</a>
-          <a href="/ops">运营后台</a>
+          <ProductLink href="/demo">模拟收银台</ProductLink>
+          <ProductLink href="/pricing">公开定价</ProductLink>
+          <ProductLink href="/developer">接入向导</ProductLink>
+          <ProductLink href="/merchant">商户工作台</ProductLink>
+          <ProductLink href="/plans">开发者套餐</ProductLink>
+          <ProductLink href="/ops">运营后台</ProductLink>
           <a href={github} rel="noreferrer" target="_blank">
             开源代码
           </a>

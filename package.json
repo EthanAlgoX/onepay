@@ -38,6 +38,8 @@
     "cloud:demo": "node cloud/demo.mjs",
     "cloud:showcase": "tsx bin/showcase.ts --example-only --cloud",
     "cloud:project": "node --experimental-strip-types cloud/project.mjs",
+    "site:build": "tsx deploy/marketing/build.tsx",
+    "site:check": "node deploy/sites/check-domain.mjs",
     "docs:build": "node docs/playground/build.mjs",
     "test:playground": "npm run docs:build && node --test docs/playground/session.test.mjs && node tests-v4/playground-browser.mjs",
     "test:saas-browser": "node --experimental-strip-types tests-v4/saas-browser.mjs",
@@ -67,6 +69,7 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "prettier": "3.10.3",
     "tsx": "4.23.18",
     "typescript": "5.9.3"

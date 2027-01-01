@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Header } from './Marketing';
+import { Header, ProductLink } from './Marketing';
 
 const repo = 'https://github.com/EthanAlgoX/onepay';
 const clients = [
@@ -219,8 +219,8 @@ export default function Integrations() {
           </p>
         </details>
         <p className="ai-more">
-          想测试月订阅或微信支付？<a href="/developer">前往云端接入向导</a>，也可先
-          <a href="/demo">体验模拟收银台</a>。
+          想测试月订阅或微信支付？<ProductLink href="/developer">前往云端接入向导</ProductLink>，也可先
+          <ProductLink href="/demo">体验模拟收银台</ProductLink>。
         </p>
       </main>
     </div>

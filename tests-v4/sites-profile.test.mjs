@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../deploy/sites/sync.mjs', import.meta.url));
-function fixture(t) {
+function fixture(t, origin = '') {
   const path = mkdtempSync(join(tmpdir(), 'onepay-sites-test-'));
   t.after(() => rmSync(path, { recursive: true, force: true }));
   for (const folder of ['app', '.openai', 'db', 'public']) mkdirSync(join(path, folder));
@@ -20,7 +20,10 @@ function fixture(t) {
   return {
     read,
     sync(...args) {
-      execFileSync(process.execPath, [script, path, ...args], { stdio: 'pipe' });
+      execFileSync(process.execPath, [script, path, ...args], {
+        stdio: 'pipe',
+        env: { ...process.env, ONEPAY_PUBLIC_ORIGIN: origin },
+      });
       assert.equal(read('.openai/hosting.json'), identity);
       return read('app/[...onepay]/route.ts');
     },
@@ -82,6 +85,27 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(route, /getChatGPTUser/);
   assert.match(sync('--public-beta', '--service-grants'), /ONEPAY_SERVICE_GRANTS/);
   assert.doesNotMatch(sync('--public-beta'), /ONEPAY_SERVICE_GRANTS/);
+});
+
+test('canonical links and sitemap use only the configured public origin and marketing routes', (t) => {
+  const origin = 'https://onepay.example';
+  const { sync, read } = fixture(t, origin + '/');
+  assert.doesNotMatch(sync(), /onepay\.example|sitemap\.xml/);
+  assert.doesNotMatch(read('app/page.tsx'), /onepay\.example/);
+  const route = sync('--public-beta');
+  assert.match(route, /Sitemap: https:\/\/onepay\.example\/sitemap\.xml/);
+  const urls = [...route.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
+  assert.deepEqual(urls, [origin + '/', origin + '/pricing', origin + '/integrations']);
+  for (const url of urls) {
+    const path = new URL(url).pathname;
+    const page = read('app' + (path === '/' ? '' : path) + '/page.tsx');
+    assert.ok(page.includes('"canonical":"' + url + '"'));
+    assert.ok(page.includes('"url":"' + url + '"'));
+  }
+  for (const slug of ['demo', 'login', 'signup', 'referrals', 'ops', 'merchant'])
+    assert.doesNotMatch(read('app/' + slug + '/page.tsx'), /onepay\.example/);
+  assert.doesNotMatch(fixture(t).sync('--public-beta'), /sitemap\.xml/);
+  assert.throws(() => fixture(t, 'http://onepay.example').sync('--public-beta'), /HTTPS domain/);
 });
 
 test('operator provisioning keeps the raw credential private and refuses to replace a key', (t) => {
