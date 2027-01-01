@@ -111,7 +111,7 @@ async function main() {
   if (!/^op_test_[0-9a-f]{64}$/.test(apiKey ?? '')) throw new Error();
   const api = new OnePay({ apiKey, baseUrl, sitesToken });
   const server = new McpServer(
-    { name: 'onepay', version: '0.6.0' },
+    { name: 'onepay', version: '0.7.0' },
     {
       maxToolInputElements: 16,
       instructions:

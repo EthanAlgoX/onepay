@@ -167,3 +167,68 @@ test('direct checkout errors never echo credentials or retry a write', async () 
     assert.equal(calls, 1);
   }
 });
+
+const totals = { sales: 0, refunds: 1, gross: 0, reversed: 499, fee: -5 };
+const invoice = {
+  id: 'fee_' + 'b'.repeat(32),
+  createdAt: pending.createdAt,
+  sales: 1,
+  refunds: 0,
+  gross: 499,
+  reversed: 0,
+  fee: 5,
+  amount: 3,
+  status: 'paid',
+  paidAt: pending.createdAt,
+};
+const report = { pending: totals, revision: 'e'.repeat(64), credit: 0, invoices: [invoice] };
+
+test('direct fees use a read-only merchant request and expose only report fields', async () => {
+  const direct = new OnePayDirect({
+    ...options,
+    fetch: async (url, init) => {
+      assert.equal(url, baseUrl + '/v1/direct/fees');
+      assert.equal(init.method, 'GET');
+      assert.equal(init.body, undefined);
+      assert.equal(init.headers.Authorization, 'Bearer ' + apiKey);
+      assert.equal(init.headers['Idempotency-Key'], undefined);
+      return reply({
+        ...report,
+        details: 'omit',
+        pending: { ...totals, customerId },
+        invoices: [{ ...invoice, reference: 'omit' }],
+      });
+    },
+  });
+  assert.deepEqual(await direct.fees(), report);
+  assert.equal(new OnePay({ baseUrl, apiKey: testKey }).fees, undefined);
+  const empty = {
+    pending: { sales: 0, refunds: 0, gross: 0, reversed: 0, fee: 0 },
+    revision: null,
+    credit: 3,
+    invoices: [],
+  };
+  assert.deepEqual(
+    await new OnePayDirect({ ...options, fetch: async () => reply(empty) }).fees(),
+    empty,
+  );
+});
+
+test('direct fees reject malformed amounts, ids and inconsistent collection status', async () => {
+  for (const fields of [
+    { credit: -1 },
+    { credit: 0.5 },
+    { revision: null },
+    { pending: { ...totals, fee: NaN } },
+    { invoices: null },
+    { invoices: [null] },
+    { invoices: [{ ...invoice, id }] },
+    { invoices: [{ ...invoice, paidAt: null }] },
+    { invoices: [{ ...invoice, status: 'open' }] },
+    { invoices: [{ ...invoice, status: 'credited', paidAt: null }] },
+    { invoices: [{ ...invoice, amount: 6 }] },
+  ]) {
+    const direct = new OnePayDirect({ ...options, fetch: async () => reply({ ...report, ...fields }) });
+    await assert.rejects(direct.fees(), { code: 'invalid_response' });
+  }
+});

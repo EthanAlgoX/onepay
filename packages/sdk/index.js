@@ -247,6 +247,57 @@ function receipt(order, expected) {
   };
 }
 
+// Keep private reconciliation fields out of the merchant-facing result.
+function invalidFees() {
+  throw new OnePayError(200, 'invalid_response', 'Invalid OnePay direct fee report.');
+}
+const nonnegative = (n) => Number.isSafeInteger(n) && n >= 0;
+const timestamp = (s) => typeof s === 'string' && Number.isFinite(Date.parse(s));
+function feeTotals(row) {
+  const { sales, refunds, gross, reversed, fee } = row ?? {};
+  if (
+    ![sales, refunds, gross, reversed].every(nonnegative) ||
+    !Number.isSafeInteger(fee) ||
+    fee < -reversed ||
+    fee > gross
+  )
+    invalidFees();
+  return { sales, refunds, gross, reversed, fee };
+}
+
+function feeReport({ pending, revision, credit, invoices }) {
+  const totals = feeTotals(pending);
+  if (
+    !nonnegative(credit) ||
+    !Array.isArray(invoices) ||
+    (totals.sales || totals.refunds
+      ? typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)
+      : revision !== null)
+  )
+    invalidFees();
+  return {
+    pending: totals,
+    revision,
+    credit,
+    invoices: invoices.map((row) => {
+      const totals = feeTotals(row);
+      const { id, createdAt, amount, status, paidAt } = row;
+      if (
+        typeof id !== 'string' ||
+        !/^fee_[a-f0-9]{32}$/.test(id) ||
+        !timestamp(createdAt) ||
+        !nonnegative(amount) ||
+        amount > Math.max(0, totals.fee) ||
+        !['open', 'paid', 'credited'].includes(status) ||
+        (amount === 0) !== (status === 'credited') ||
+        (status === 'paid' ? !timestamp(paidAt) : paidAt !== null)
+      )
+        invalidFees();
+      return { id, createdAt, ...totals, amount, status, paidAt };
+    }),
+  };
+}
+
 export class OnePayDirect {
   #request;
 
@@ -265,6 +316,10 @@ export class OnePayDirect {
 
   async getOrder(id) {
     return receipt(await this.#request(directPath(id)), { id });
+  }
+
+  async fees() {
+    return feeReport(await this.#request('/fees'));
   }
 
   async sync(id) {

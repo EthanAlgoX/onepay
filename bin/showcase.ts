@@ -21,6 +21,8 @@ const env: NodeJS.ProcessEnv = {
 };
 delete env.ONEPAY_API_KEY;
 delete env.ONEPAY_ADMIN_KEY;
+delete env.ONEPAY_OPERATOR_ID;
+delete env.ONEPAY_VAULT_KEY;
 delete env.ONEPAY_SITES_TOKEN;
 for (const key of Object.keys(env)) {
   if (/^(?:CREEM_|ONEPAY_CREEM_|ONEPAY_DIRECT_|ONEPAY_MERCHANTS_FILE|ALIPAY_|ONEPAY_WEBHOOK_)/i.test(key)) delete env[key];

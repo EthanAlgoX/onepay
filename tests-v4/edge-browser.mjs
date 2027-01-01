@@ -8,7 +8,8 @@ assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535);
 const origin = 'http://127.0.0.1:' + port;
 const health = await fetch(origin + '/healthz', { redirect: 'error' }).then((r) => r.json());
 assert.ok(health.ok && health.storage === 'd1' && health.mode === 'test');
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+assert.equal(health.version, '0.7.0');
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });
 try {
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
@@ -19,7 +20,8 @@ try {
     new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
   );
   const page = await ctx.newPage();
-  page.on('dialog', (d) => d.accept());
+  let declineFee = false;
+  page.on('dialog', (d) => (declineFee ? d.dismiss() : d.accept()));
   page.on('response', (r) => {
     if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/')[1]);
   });
@@ -33,12 +35,26 @@ try {
     if (!process.argv.includes('--screenshots')) return;
     assert.equal(await page.locator('pre').count(), 0);
     assert.ok(!/op_(test|admin)_/.test(await page.locator('body').innerText()));
-    await page.screenshot({ path: 'docs/images/' + file + '.png', fullPage: true });
+    const viewport = page.viewportSize();
+    // Capture one viewport to avoid repeated tiles after mobile-to-desktop reflow.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({ width: viewport.width, height });
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    await page.screenshot({ path: 'docs/images/' + file + '.png' });
+    await page.setViewportSize(viewport);
   };
   await page.goto(origin + '/');
   await button('新建项目').or(button('创建项目')).first().waitFor();
+  const existing = await page.getByLabel('切换项目').locator('option').allTextContents();
   if (await button('新建项目').isVisible()) await click('新建项目');
-  const name = process.argv.includes('--screenshots') ? 'CopyLab 写作助手' : 'CopyLab · ' + Date.now();
+  let name = 'CopyLab · ' + Date.now();
+  if (process.argv.includes('--screenshots')) {
+    name = 'CopyLab 轻写';
+    for (let i = 2; existing.includes(name); i++) name = 'CopyLab 轻写 ' + i;
+  }
   await page.getByLabel('项目名').fill(name);
   await click('创建项目');
   await show('保存项目密钥');
@@ -49,6 +65,13 @@ try {
   const sdk = new OnePay({ baseUrl: origin, apiKey: key });
   assert.equal((await sdk.project()).name, name);
   await click('已保存，隐藏密钥');
+  await show('经营概览');
+  const guide = page.locator('.onboarding summary');
+  await guide.click();
+  await show('自托管版');
+  await fits();
+  await guide.click();
+  assert.ok(await button('模拟收款 USD').isDisabled());
   await click('精简文案');
   await show('剩余 0 次');
   await click('精简文案');
@@ -67,6 +90,16 @@ try {
   const prior = await sdk.settlements();
   assert.equal(prior.batches[0].totals.USD.net, 494);
   assert.equal(prior.batches[0].totals.USD.fee, 5);
+  await show('USD 应收 $0.05');
+  declineFee = true;
+  const [prompt] = await Promise.all([page.waitForEvent('dialog'), click('模拟收款 USD')]);
+  assert.match(prompt.message(), /USD 服务费 \$0\.05/);
+  declineFee = false;
+  assert.equal(await page.locator('#fees .receipt').count(), 0);
+  await click('模拟收款 USD');
+  await page.locator('#fees summary').filter({ hasText: '模拟收讫 $0.05' }).waitFor();
+  assert.ok(await button('模拟收款 USD').isDisabled());
+  assert.deepEqual(await sdk.settlements(), prior);
   await fits();
   await click('模拟退款');
   await show('已退款');
@@ -84,11 +117,20 @@ try {
   const pending = await sdk.settlements();
   assert.equal(pending.pending.USD.net, -494);
   assert.equal(pending.pending.CNY.net, 1970);
+  await click('生成对账单');
+  await show('当前没有待对账的交易。');
+  await show('CNY 应收 ¥0.20');
+  await page.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
   await picture('sites-mobile');
   await page.setViewportSize({ width: 1340, height: 980 });
   await picture('sites-console');
-  await click('生成对账单');
-  await show('当前没有待对账的交易。');
+  await click('模拟收款 CNY');
+  const yuanReceipt = page.locator('#fees summary').filter({ hasText: '模拟收讫 ¥0.20' });
+  await yuanReceipt.waitFor();
+  await page.reload();
+  await yuanReceipt.waitFor();
+  assert.equal(await page.locator('#fees .receipt').count(), 2);
+  assert.ok(await button('模拟收款 CNY').isDisabled());
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByText('下载明细 CSV').first().click(),
@@ -120,7 +162,7 @@ try {
   await show('保存项目密钥');
   await assert.rejects(sdk.project(), (e) => e.status === 401);
   console.log(
-    'Passed mobile and desktop checkout, persistence, refund, cancellation, SDK, pause and key rotation.',
+    'Passed mobile and desktop onboarding, checkout, refunds, fee confirmation, credits, receipts, SDK, pause and rotation.',
   );
 } finally {
   await browser.close();

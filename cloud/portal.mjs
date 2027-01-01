@@ -1,5 +1,6 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { ApiError, fail, fields } from './ledger.mjs';
+import { createBusiness } from './business.mjs';
 import { createAccounts } from './accounts.mjs';
 import { createPlans } from './plans.mjs';
 import { authPage, dashboardPage } from './portal-pages.mjs';
@@ -79,6 +80,7 @@ export function createPortal(ledger, options) {
       missing();
     return ledger.project(id);
   };
+  const business = createBusiness(ledger, options, accounts, projectFor);
   function summary(project) {
     const totals = {};
     for (const [currency, channel] of [
@@ -134,6 +136,8 @@ export function createPortal(ledger, options) {
         status,
         dashboardPage({
           ...user,
+          operator: user.id === options.operatorId,
+          setupEnabled: !!options.setup?.enabled,
           origin,
           projects,
           selected,
@@ -188,6 +192,12 @@ export function createPortal(ledger, options) {
         delete data.csrf;
       }
       if (!post && path === '/portal') return dashboard();
+      if (
+        path === '/portal/ops' ||
+        path.startsWith('/portal/ops/') ||
+        path.startsWith('/portal/merchant/')
+      )
+        return await business({ path, user, post, data, html, res, redirect, ensureSession, address });
       if (post && path === '/portal/logout') {
         accounts.logout(token);
         cookie('');

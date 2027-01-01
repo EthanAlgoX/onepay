@@ -463,3 +463,43 @@ footer {
 .receipt summary {
   color: var(--muted);
 }
+.onboarding {
+  margin-bottom: 18px;
+  padding-block: 14px;
+}
+.onboarding summary,
+.billed {
+  color: var(--brand);
+}
+.onboarding ol {
+  padding-left: 1.45em;
+  line-height: 1.9;
+  font-size: 0.92rem;
+}
+.overview {
+  grid-column: 1 / -1;
+  font-size: 0.9rem;
+}
+.billed {
+  margin-top: 7px;
+  font-weight: 600;
+}
+.fee-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.fee-grid button {
+  margin-top: 14px;
+  width: 100%;
+}
+#demo,
+#statements,
+#fees {
+  scroll-margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .fee-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

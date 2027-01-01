@@ -160,7 +160,7 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
     return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
   }
   const route = path.match(
-    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close))?$/,
+    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect))?$/,
   );
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
@@ -171,12 +171,17 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
     };
     const summary = async () => ({
       statement: { ...book.report(), revision: await revision() },
+      fees: book.fees(),
       project,
       balance: book.balance(buyer),
       totals: book.totals(),
       orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
     });
     if (!post) return summary();
+    if (action === 'collect') {
+      book.collect(data);
+      return summary();
+    }
     if (action === 'close') {
       fields(data, ['revision']);
       const current = await revision();
@@ -254,7 +259,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
     if (!db) fail(503, 'unavailable', '数据库暂不可用。');
     if (path === '/healthz' && !post) {
       await db.prepare('SELECT id FROM projects LIMIT 1').first();
-      return json({ ok: true, version: '0.6.0', mode: 'test', planMode: 'mock', storage: 'd1' });
+      return json({ ok: true, version: '0.7.0', mode: 'test', planMode: 'mock', storage: 'd1' });
     }
     const statementPath = path.match(
       /^\/console\/projects\/(prj_[a-f0-9]{32})\/settlements\/(stl_[a-f0-9]{32})\.csv$/,

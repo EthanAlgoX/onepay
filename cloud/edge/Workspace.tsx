@@ -32,7 +32,15 @@ type Statement = {
   revision: string | null;
   batches: { id: string; createdAt: string; totals: Totals }[];
 };
+type Unit = 'CNY' | 'USD';
+type Fees = {
+  batchId: string | null;
+  batchCount: number;
+  buckets: Record<Unit, { fee: number; collected: number; due: number; credit: number }>;
+  receipts: { id: string; currency: Unit; amount: number; batchId: string; createdAt: string }[];
+};
 type Detail = {
+  fees: Fees;
   statement: Statement;
   project: Project;
   orders: Order[];
@@ -85,6 +93,113 @@ function Figures({ totals }: { totals: Totals }) {
         );
       })}
     </div>
+  );
+}
+
+function Guide({ detail }: { detail: Detail }) {
+  const { statement, fees } = detail;
+  const step = statement.revision
+    ? '有交易待对账'
+    : fees.buckets.CNY.due || fees.buckets.USD.due
+      ? '有服务费待模拟收款'
+      : fees.batchCount
+        ? '已完成本轮核对'
+        : '先模拟下单';
+  return (
+    <details className="card onboarding">
+      <summary>接入向导 · {step}</summary>
+      <ol>
+        <li>核对上方报价，确认免费次数、每包用量和两种价格。</li>
+        <li>
+          到 <a href="#demo">CopyLab</a> 购买次数包，选择支付宝或 Creem，确认模拟支付。
+        </li>
+        <li>
+          到 <a href="#statements">模拟对账</a> 生成对账单，下载 CSV 核对交易。
+        </li>
+        <li>
+          到 <a href="#fees">服务费账单</a> 分币种确认模拟收款。退款后再出账，查看抵扣。
+        </li>
+      </ol>
+      <p className="sub">
+        本站仅供单人预演。邀请开发者入驻请使用
+        <a
+          href="https://github.com/EthanAlgoX/onepay/blob/main/docs/invites.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          自托管版
+        </a>
+        。
+      </p>
+    </details>
+  );
+}
+
+function FeeBill({
+  fees,
+  pending,
+  busy,
+  onCollect,
+}: {
+  fees: Fees;
+  pending: boolean;
+  busy: boolean;
+  onCollect: (currency: Unit) => void;
+}) {
+  return (
+    <section className="card stack orders statement" id="fees" aria-label="服务费账单">
+      <div className="between">
+        <h2>服务费账单</h2>
+        <span className="pill">累计 {fees.batchCount} 批 · 仅模拟</span>
+      </div>
+      <p className="sub">
+        按已生成的对账单累计。退款冲减服务费，多收部分抵扣同币种后续账单。确认只记录模拟收讫，不会扣款。
+      </p>
+      {pending && (
+        <p className="sub">
+          有交易待对账，请先<a href="#statements">生成对账单</a>再模拟收款。
+        </p>
+      )}
+      <div className="fee-grid">
+        {(['CNY', 'USD'] as const).map((unit) => {
+          const b = fees.buckets[unit];
+          return (
+            <article className="figures" key={unit}>
+              <div className="between">
+                <h3>
+                  {unit} 应收 {money(unit, b.due)}
+                </h3>
+                {b.credit > 0 && <small>可抵扣 {money(unit, b.credit)}</small>}
+              </div>
+              <p className="sub">
+                累计计费 {money(unit, b.fee)}　模拟已收 {money(unit, b.collected)}
+              </p>
+              <button disabled={busy || pending || !b.due} onClick={() => onCollect(unit)}>
+                模拟收款 {unit}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+      {fees.receipts.length > 0 && (
+        <div className="history">
+          <h3>最近模拟收据</h3>
+          {fees.receipts.map((r) => (
+            <details className="receipt" key={r.id}>
+              <summary>
+                模拟收讫 {money(r.currency, r.amount)} · {r.createdAt.slice(0, 19).replace('T', ' ')} UTC
+              </summary>
+              <p className="sub">
+                收据编号 <code>{r.id}</code>
+              </p>
+              <p className="sub">
+                截至批次 <code>{r.batchId}</code>
+              </p>
+            </details>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -157,6 +272,9 @@ export default function Workspace() {
     void work(() => load());
   }, []);
   useEffect(() => {
+    if (alert) document.querySelector<HTMLElement>('[role="alert"]')?.focus();
+  }, [alert]);
+  useEffect(() => {
     if (!key) return;
     const hide = window.setTimeout(() => setKey(''), 60_000);
     return () => window.clearTimeout(hide);
@@ -194,6 +312,24 @@ export default function Workspace() {
     setDetail(d);
     select(d.selectedId);
     choose(false);
+  }
+  async function collect(currency: Unit) {
+    const fees = detail?.fees;
+    if (!fees?.batchId) return;
+    const amount = money(currency, fees.buckets[currency].due);
+    if (
+      !confirm(
+        '将 ' +
+          p?.name +
+          ' 的 ' +
+          currency +
+          ' 服务费 ' +
+          amount +
+          ' 标记为模拟收讫？仅记录演示收据，不会扣款或转账。',
+      )
+    )
+      return;
+    setDetail(await call<Detail>(url + '/collect', { currency, batchId: fees.batchId, confirm: true }));
   }
   async function closeStatement(revision: string) {
     if (!confirm('将当前待对账的模拟交易存为固定批次。后续退款会在下一批冲销。确认生成吗？')) return;
@@ -236,7 +372,7 @@ export default function Workspace() {
       </header>
       <main>
         <div className="kicker">
-          <span className="dot" /> 云端模拟环境 · 不会扣款
+          <span className="dot" /> 单人预演 · 不会扣款
         </div>
         <div className="between head">
           <h1>{newProject ? '创建测试项目' : p?.name || '开发者控制台'}</h1>
@@ -275,7 +411,7 @@ export default function Workspace() {
           )}
         </div>
         {alert && (
-          <div role="alert" className="alert">
+          <div role="alert" tabIndex={-1} className="alert">
             {alert}{' '}
             <button disabled={busy} onClick={() => work(() => load(id))}>
               刷新
@@ -366,8 +502,9 @@ export default function Workspace() {
                   刷新订单
                 </button>
               </div>
+              <Guide detail={detail} />
               <div className="grid">
-                <section className="card stack editor">
+                <section className="card stack editor" id="demo">
                   <div className="between">
                     <h2>CopyLab 文案精简</h2>
                     <strong className="pill">剩余 {detail.balance.available} 次</strong>
@@ -481,9 +618,14 @@ export default function Workspace() {
                     </div>
                   )}
                 </section>
-                <div className="stats">
+                <section className="stats" aria-label="经营概览">
+                  <div className="between overview">
+                    <h2>经营概览</h2>
+                    <a href="#fees">服务费账单 ↓</a>
+                  </div>
                   {(['CNY', 'USD'] as const).map((unit) => {
                     const total = detail.totals[unit];
+                    const bill = detail.fees.buckets[unit];
                     return (
                       <article key={unit} className="card">
                         <div className="between">
@@ -496,10 +638,15 @@ export default function Workspace() {
                         <p className="sub">
                           服务费试算 {money(unit, total.fee)}　预计净额 {money(unit, total.net)}
                         </p>
+                        <p className="sub billed">
+                          {bill.credit
+                            ? '可抵扣 ' + money(unit, bill.credit)
+                            : '已出账应收 ' + money(unit, bill.due)}
+                        </p>
                       </article>
                     );
                   })}
-                </div>
+                </section>
               </div>
               <section className="card orders">
                 <div className="between">
@@ -555,7 +702,7 @@ export default function Workspace() {
                   </article>
                 ))}
               </section>
-              <section className="card stack orders statement" aria-label="模拟对账">
+              <section className="card stack orders statement" id="statements" aria-label="模拟对账">
                 <div className="between">
                   <h2>模拟对账</h2>
                   <button
@@ -596,6 +743,12 @@ export default function Workspace() {
                   </div>
                 )}
               </section>
+              <FeeBill
+                fees={detail.fees}
+                pending={!!detail.statement.revision}
+                busy={busy}
+                onCollect={(unit) => void work(() => collect(unit))}
+              />
               <details className="card manage">
                 <summary>项目设置与 API 密钥</summary>
                 <p>

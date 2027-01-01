@@ -287,7 +287,7 @@ function createForm(csrf) {
 
 const projectLink = (p) => '/portal?project=' + segment(p.id);
 
-function navigation(projects, selected, csrf, limit) {
+function navigation(projects, selected, csrf, limit, id) {
   const choices = projects
     .map(
       (p) => `
@@ -307,6 +307,7 @@ function navigation(projects, selected, csrf, limit) {
           ? `<details class="new"><summary>新建项目</summary>${createForm(csrf)}</details>`
           : ''
     }
+    ${id ? `<details><summary>开发者 ID</summary><code>${esc(id)}</code></details>` : ''}
   </nav>`;
 }
 
@@ -639,7 +640,12 @@ function directCard(direct, orders = [], estimate) {
   </section>`;
 }
 
+export { page, esc, post, money };
+
 export function dashboardPage({
+  id,
+  operator,
+  setupEnabled,
   username,
   csrf,
   projects,
@@ -657,6 +663,7 @@ export function dashboardPage({
   origin,
 }) {
   const header = `<div class="row">
+    ${operator ? '<a class="btn" href="/portal/ops">运营中心</a>' : ''}
     <a class="api-link" href="/openapi.json">OpenAPI</a>
     <span class="user" title="${esc(username)}">${esc(username)}</span>
     ${post('/portal/logout', csrf, '<button class="logout" type="submit">退出登录</button>')}
@@ -665,6 +672,13 @@ export function dashboardPage({
     ? `
     ${credential(selected, apiKey, origin)}
     ${projectCard(selected, csrf)}
+    ${
+      direct || (setupEnabled && !operator && selected.channels.includes('creem'))
+        ? `<div class="card between">
+    <div><h2>Creem 商户直连</h2><p class="small">${direct ? '查看收款配置、服务费和账单明细。' : '核对测试商品并提交申请。'}</p></div>
+    <a class="btn" href="/portal/merchant/${segment(selected.id)}">商户接入与账单</a></div>`
+        : ''
+    }
     <div class="between">
       <h2>模拟交易汇总</h2>
       <small>仅统计已支付订单 · 试算费率 ${Number(selected.feeBps) / 100}%</small>
@@ -675,7 +689,7 @@ export function dashboardPage({
     </div>
     ${ordersCard(selected, orders)}
     ${statementCard(selected, csrf, statement)}
-    ${directCard(direct, merchantOrders, merchantEstimate)}`
+    ${!direct && setupEnabled && !operator ? '' : directCard(direct, merchantOrders, merchantEstimate)}`
     : welcome(csrf);
   return page(
     '开发者控制台',
@@ -683,7 +697,7 @@ export function dashboardPage({
     header,
     `
   <main>
-    ${navigation(projects, selected, csrf, plan.limit)}
+    ${navigation(projects, selected, csrf, plan.limit, id)}
     <div class="workspace stack">
       ${feedback(error, notice)}
       ${project}

@@ -5,7 +5,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 | 客户端 | 用途 | 凭据 |
 | --- | --- | --- |
 | `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单 | `op_test_` 项目测试密钥 |
-| [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单和同步 | `op_direct_` 商户密钥 |
+| [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单、同步和查询服务费 | `op_direct_` 商户密钥 |
 
 `OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
 
@@ -17,7 +17,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.6.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.7.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -158,6 +158,20 @@ if (
 - 请求超时后用同一购买的幂等键重试。若状态仍为 `creating`，请核对原单，勿更换幂等键重复下单。
 - `pending` 代表仍待支付，`cancelled` 代表已取消，`refunded` 代表原权益应按业务规则撤回。直连订单不会修改模拟次数，也不计入模拟对账单。
 - 商户应用负责校验订单归属、按单去重和交付。仅凭回跳链接或买家提交的状态不能确认支付。正式业务仅处理与预期金额、买家及正式环境一致的已核实订单。
+
+### 查询商户直连服务费
+
+在 v0.7 自托管服务上，`merchant.fees()` 只读当前密钥所绑定项目、环境和商品的[服务费账单](https://github.com/EthanAlgoX/onepay/blob/main/docs/fees.md)。调用不会出账、发起付款或触发 Creem 查单。
+
+```js
+const { pending, credit, invoices } = await merchant.fees();
+const outstanding = invoices
+  .filter((invoice) => invoice.status === 'open')
+  .reduce((sum, invoice) => sum + invoice.amount, 0);
+console.log({ estimatedFee: pending.fee, credit, outstanding }); // 美分
+```
+
+`pending.fee` 为本批预估佣金，允许为负。`credit` 是下次出账可抵扣的余额。返回全部未收账单和最近 20 张已收或已抵扣账单，`amount` 保留出账时的应收额。测试环境中的 `paid` 仅代表模拟缴费，正式环境表示运营员已登记外部收款。佣金账单不能用于判定买家是否已付款。
 
 ## 错误处理
 

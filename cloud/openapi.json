@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OnePay Cloud",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "默认模拟交易。/v1/direct 使用独立商户密钥，仅自托管版可启用 Creem 测试或正式收款。管理接口单独使用管理密钥。金额均为整数分或美分。请勿将密钥或订单链接写入公开日志。"
   },
   "servers": [{ "url": "/" }],
@@ -14,7 +14,7 @@
         "responses": {
           "200": { "description": "服务正常，直接返回状态", "content": { "application/json": { "schema": {
             "type": "object", "required": ["ok", "version", "mode","planMode"],
-            "properties": { "ok": { "const": true }, "version": { "const": "0.6.0" }, "mode": { "const": "test" }, "planMode": { "enum": ["mock","test","live"] } }
+            "properties": { "ok": { "const": true }, "version": { "const": "0.7.0" }, "mode": { "const": "test" }, "planMode": { "enum": ["mock","test","live"] } }
           } } } }
         }
       }
@@ -48,6 +48,30 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
+        }
+      }
+    },
+    "/v1/direct/fees": {
+      "get": {
+        "operationId": "directFees",
+        "tags": ["商户直连"],
+        "security": [{ "DirectKey": [] }],
+        "summary": "读取当前商户的待出账服务费、结转余额和账单",
+        "description": "按密钥绑定的项目、环境和商品隔离。读取本机已核验的直连订单，不向 Creem 查单，不生成账单或扣款。所有金额均为整数美分。",
+        "responses": {
+          "200": {
+            "description": "全部未收账单及最近 20 张已收或零应收账单。测试模式的 paid 表示模拟缴费，正式模式表示已登记外部收款。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": { "data": { "$ref": "#/components/schemas/DirectFeeReport" } }
+                }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -474,6 +498,43 @@
               }
             }
           }
+        }
+      },
+      "DirectFeeTotals": {
+        "type": "object",
+        "required": ["sales", "refunds", "gross", "reversed", "fee"],
+        "properties": {
+          "sales": { "$ref": "#/components/schemas/Count" },
+          "refunds": { "$ref": "#/components/schemas/Count" },
+          "gross": { "type": "integer", "minimum": 0, "description": "成交原价总额" },
+          "reversed": { "type": "integer", "minimum": 0, "description": "冲销订单的原价总额，部分退款或拒付也按整单冲销" },
+          "fee": { "type": "integer", "description": "逐单四舍五入后合计的佣金，包含冲销，可为负数" }
+        }
+      },
+      "DirectFeeInvoice": {
+        "allOf": [
+          { "$ref": "#/components/schemas/DirectFeeTotals" },
+          {
+            "type": "object",
+            "required": ["id", "createdAt", "amount", "status", "paidAt"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^fee_[a-f0-9]{32}$" },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "amount": { "type": "integer", "minimum": 0, "description": "出账时抵扣后的应收额，登记收款后保持不变" },
+              "status": { "enum": ["open", "paid", "credited"] },
+              "paidAt": { "type": ["string", "null"], "format": "date-time", "description": "模拟缴费或登记外部收款的时间，其他状态为 null" }
+            }
+          }
+        ]
+      },
+      "DirectFeeReport": {
+        "type": "object",
+        "required": ["pending", "revision", "credit", "invoices"],
+        "properties": {
+          "pending": { "$ref": "#/components/schemas/DirectFeeTotals" },
+          "revision": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$", "description": "待出账明细的预览标识，无明细时为 null" },
+          "credit": { "type": "integer", "minimum": 0, "description": "下次出账可用抵扣余额" },
+          "invoices": { "type": "array", "items": { "$ref": "#/components/schemas/DirectFeeInvoice" } }
         }
       },
       "DirectOrder": {

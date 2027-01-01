@@ -294,6 +294,41 @@ export function createBook(project, state, origin, now = Date.now()) {
     (state.batches ??= []).push(batch);
     return batch;
   }
+  function fees() {
+    // Use every immutable batch, including those outside report()'s recent history.
+    const batches = state.batches ?? [];
+    const receipts = state.feeReceipts ?? [];
+    function bucket(unit) {
+      const fee = batches.reduce((sum, b) => sum + b.totals[unit].fee, 0);
+      const collected = receipts.reduce((sum, r) => sum + (r.currency === unit ? r.amount : 0), 0);
+      return { fee, collected, due: Math.max(0, fee - collected), credit: Math.max(0, collected - fee) };
+    }
+    return {
+      batchId: batches.at(-1)?.id ?? null,
+      batchCount: batches.length,
+      buckets: { CNY: bucket('CNY'), USD: bucket('USD') },
+      receipts: receipts.slice(-5).reverse(),
+    };
+  }
+  function collect(data) {
+    fields(data, ['currency', 'batchId', 'confirm']);
+    const { currency, batchId, confirm } = data;
+    check(currency === 'CNY' || currency === 'USD', '请选择币种。');
+    check(confirm === true, '请先确认模拟收款。');
+    // Each CAS retry rechecks the last closed batch and recomputes the entire balance.
+    const bill = fees();
+    if (!batchId || batchId !== bill.batchId || unposted().length)
+      fail(409, 'fees_changed', '账单已变化，请刷新订单并先完成对账。');
+    const amount = bill.buckets[currency].due;
+    if (!amount) fail(409, 'nothing_due', '该币种暂无应收，请刷新订单。');
+    (state.feeReceipts ??= []).push({
+      id: 'fee_' + hex(),
+      currency,
+      amount,
+      batchId,
+      createdAt: iso(now),
+    });
+  }
   function csv(batchId) {
     const batch = state.batches?.find((b) => b.id === batchId);
     if (!batch) fail(404, 'not_found', '找不到该批次。');
@@ -303,6 +338,8 @@ export function createBook(project, state, origin, now = Date.now()) {
     report,
     unposted,
     closeStatement,
+    fees,
+    collect,
     csv,
     balance,
     checkout,

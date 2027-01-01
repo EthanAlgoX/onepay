@@ -4,18 +4,36 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.6.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
+**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.7.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
 
-**Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. OnePay estimates fees without collecting commissions or transferring funds.
+**Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. Operators can issue service fee invoices against verified orders. OnePay never debits a merchant or transfers funds.
 
-| New in 0.6 | How to try it |
+| What you can do in 0.7 | How to try it |
 | --- | --- |
+| Onboard a test merchant | [Set up a separate operator account](docs/merchant-setup.md), review a test product and let the developer generate a server key |
+| Invoice verified orders | [Check fees and refund credits](docs/fees.md), download CSV or call `OnePayDirect.fees()` |
 | Invite developers to a private beta | [Issue, expire or revoke a single-use invitation](docs/invites.md) |
 | Connect your own Creem store | [Set up the test store](docs/direct.md) and call [`OnePayDirect`](packages/sdk/README.md) on your server |
 | Reconcile simulated orders in CNY and USD | [Create a statement and export CSV](docs/settlements.md). Refunds after closing appear in the next batch |
 | Review the latest statement with an agent | Use the read-only [`onepay_settlements` MCP tool](packages/mcp/README.md) |
 
-[![Simulated statement with separate totals and estimated fees for each currency](docs/images/settlements.png)](docs/settlements.md)
+[![The operator dashboard shows a five-cent test invoice for CopyLab](docs/images/operations.png)](docs/fees.md)
+
+## Watch a developer and an operator work together
+
+With Node.js 22.13+ and Google Chrome, run these commands from the repository root.
+
+```sh
+npm --prefix tests-v4 ci --ignore-scripts
+npm run cloud:saas-demo
+```
+
+Two browser sessions walk through an invitation, project creation, test product review and key issuance. A local Creem fixture lets the SDK verify a $4.99 order. The operator issues a $0.05 fee invoice at 1%. The developer downloads the CSV and simulates payment. A refund creates a $0.05 credit for a future invoice. Press Enter to close the demo and remove its temporary database.
+
+<a href="docs/images/merchant-setup.png"><img src="docs/images/merchant-setup.png" width="76%" align="top" alt="Merchant test product setup"></a>
+<a href="docs/images/merchant-mobile.png"><img src="docs/images/merchant-mobile.png" width="19%" align="top" alt="Developer invoice on a phone"></a>
+
+Self-service applications accept Creem test products only. Live stores require separate configuration. An operator can record a live fee receipt after independently confirming payment outside OnePay.
 
 [Try the interactive tutorial](https://ethanalgox.github.io/onepay/) · [Start the portal](#start-the-portal) · [Run the API demo](#run-the-api-demo) · [SDK and MCP](#connect-your-tools) · [Next.js workbench](#try-the-nextjs-workbench) · [Supported projects](#supported-projects)
 
@@ -256,7 +274,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 
 ## Supported projects
 
-| Area | OnePay 0.6.0 project generator |
+| Area | OnePay 0.7.0 project generator |
 | --- | --- |
 | Framework | Next.js App Router, TypeScript, Node.js runtime |
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |

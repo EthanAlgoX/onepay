@@ -1,10 +1,12 @@
-# OnePay v0.6.0 自托管计费服务
+# OnePay v0.7.0 自托管计费服务
 
 给 AI 工具加上「每人免费 1 次，用完购买 20 次包」。开发者负责用户登录、执行业务和保存结果，OnePay 负责项目、余额、订单、预留和扣次。一个实例可以为多个项目分别记账。
 
 **默认次数包接口仅用于测试。** `/v1/checkouts` 的支付宝和 Creem 订单都在本站模拟。确认支付只会写入测试数据库。任何拿到完整收银台链接的人都能确认或取消这笔测试订单。请勿将测试额度用于真实付费交付。模拟订单不处理资金。自托管版的 [`/v1/direct` 商户直连](direct.md) 使用独立的商户凭据和订单表，可显式启用 Creem 测试或正式店铺。独立的[开发者门户](portal.md)允许平台运营者选择是否通过 Creem 销售 Pro 套餐。
 
 [回到首页](../README.md) · [OpenAPI 3.1](../cloud/openapi.json) · [Node.js SDK](../packages/sdk/README.md) · [MCP Server](../packages/mcp/README.md) · [生成副本](guide.md)
+
+v0.7 增加[运营中心与商户接入](merchant-setup.md)和[直连服务费账单](fees.md)。商户后端使用单独的直连密钥调用 `GET /v1/direct/fees` 或 `OnePayDirect.fees()`。项目密钥和 MCP 不具备运营权限。服务端只使用一个 Node.js 进程管理同一份 SQLite 数据库，审批和密钥轮换后会更新该进程的直连配置。
 
 ## 选择运行环境
 

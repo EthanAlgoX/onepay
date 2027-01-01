@@ -4,10 +4,12 @@ import { readFileSync } from 'node:fs';
 import { ApiError, check, fail, fields, openLedger } from './ledger.mjs';
 import { checkoutPage, errorPage, landingPage } from './pages.mjs';
 
+import { createMerchantSetup } from './merchant-setup.mjs';
+import { createFees } from './fees.mjs';
 import { createDirect } from './direct.mjs';
 import { createPortal } from './portal.mjs';
 
-export const version = '0.6.0';
+export const version = '0.7.0';
 const isLocal = (host) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function serviceOrigin(input) {
   const url = new URL(input);
@@ -98,26 +100,61 @@ export function createCloud(options) {
   const ledger = openLedger({ ...options, origin });
   let portal, direct;
   try {
-    const merchants = options.merchants ?? [];
-    if (!Array.isArray(merchants)) throw Error('Invalid direct merchant settings');
-    const credentials = new Set(
-      [options.billing?.apiKey, options.billing?.webhookSecret].filter(Boolean),
-    );
-    for (const merchant of merchants) {
-      for (const secret of [merchant?.key, merchant?.apiKey, merchant?.webhookSecret].filter(Boolean)) {
-        if (credentials.has(secret))
-          throw Error('Use distinct credentials for each merchant and platform plan');
-        credentials.add(secret);
-      }
-    }
-    direct = createDirect(ledger, {
-      origin,
-      merchants,
-      allowLive: options.allowDirectLive === true,
+    const staticMerchants = options.merchants ?? [];
+    if (!Array.isArray(staticMerchants)) throw Error('Invalid direct merchant settings');
+    const setup = createMerchantSetup(ledger, {
+      vaultKey: options.vaultKey,
       fetchImpl: options.directFetch,
       now: options.now,
+      staticMerchants,
+      billing: options.billing,
     });
-    portal = createPortal(ledger, { ...options, origin, direct });
+    const fees = createFees(ledger, { now: options.now });
+    // Rebuild the registry under the same SQLite write lock as the approval or
+    // key rotation. Never publish an in-memory view of uncommitted credentials.
+    function buildDirect() {
+      const merchants = [...staticMerchants, ...setup.bindings()];
+      const credentials = new Set(
+        [options.billing?.apiKey, options.billing?.webhookSecret].filter(Boolean),
+      );
+      for (const merchant of merchants) {
+        for (const secret of [merchant?.key, merchant?.apiKey, merchant?.webhookSecret].filter(
+          Boolean,
+        )) {
+          if (credentials.has(secret))
+            throw Error('Use distinct credentials for each merchant and platform plan');
+          credentials.add(secret);
+        }
+      }
+      return createDirect(ledger, {
+        activate: (fn) => fn(),
+        fees,
+        origin,
+        merchants,
+        allowLive: options.allowDirectLive === true,
+        fetchImpl: options.directFetch,
+        now: options.now,
+      });
+    }
+
+    function reconfigure(mutate) {
+      const { result, staged } = ledger.transact(() => ({ result: mutate(), staged: buildDirect() }));
+      direct = staged;
+      return result;
+    }
+    ledger.transact(() => {
+      direct = buildDirect();
+      portal = createPortal(ledger, {
+        ...options,
+        origin,
+        setup,
+        fees,
+        reconfigure,
+        get direct() {
+          return direct;
+        },
+      });
+    });
   } catch (error) {
     ledger.close();
     throw error;

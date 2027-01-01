@@ -16,7 +16,15 @@ const conflict = () => fail(409, 'receipt_conflict', 'Conflicting provider recei
 
 export function createDirect(
   ledger,
-  { origin, merchants = [], allowLive = false, fetchImpl = globalThis.fetch, now = Date.now },
+  {
+    origin,
+    merchants = [],
+    fees,
+    activate = ledger.transact,
+    allowLive = false,
+    fetchImpl = globalThis.fetch,
+    now = Date.now,
+  },
 ) {
   const { db } = ledger;
   const exec = (q, ...args) => db.prepare(q).run(...args);
@@ -96,7 +104,7 @@ export function createDirect(
     CREATE INDEX IF NOT EXISTS direct_history ON direct_orders(project,mode,product,created);
   `);
   // Changing mode, product or project must never silently repurpose a test key.
-  ledger.transact(() => {
+  activate(() => {
     exec('DELETE FROM direct_active');
     for (const [hash, m] of keys) {
       exec('INSERT OR IGNORE INTO direct_keys VALUES(?,?,?,?)', hash, ...scope(m));
@@ -331,6 +339,8 @@ export function createDirect(
     const m = directKey(bearer) && keys.get(digest(bearer));
     if (!m) deny();
     active(m);
+    if (method === 'GET' && path === '/v1/direct/fees' && fees)
+      return fees.report(m.projectId, describe(m.projectId));
     if (method === 'POST' && path === '/v1/direct/checkouts') return checkout(m, data, idempotencyKey);
     const route = path.match(/^\/v1\/direct\/orders\/(dir_[a-f0-9]{32})(\/sync)?$/);
     if (!route || method !== (route[2] ? 'POST' : 'GET')) missing();

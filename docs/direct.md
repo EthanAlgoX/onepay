@@ -10,6 +10,8 @@
 
 直连订单使用独立密钥和订单表。它们不计入模拟余额、模拟结算单或 Pro 套餐。此接口不代收资金、不发起退款、不代扣佣金，也不自动向最终用户交付。当前仅支持一次性固定美元价格，不支持折扣、订阅或自定金额。私有 Sites 工作台和 MCP 不提供这组直连操作。
 
+测试商户可以由运营者[开放自助申请](merchant-setup.md)，也可以采用下方的静态文件配置。两种方式不能同时绑定同一个项目。查看[佣金账单](fees.md)了解如何对已经核实的直连订单出账、下载明细和登记外部收款。
+
 ## 用自带示例快速联调
 
 在干净的终端进入仓库根目录。已准备 `.data/sandbox.json` 的用户可跳过第一步。第一步会访问官方测试接口，第二步只在本机生成文件。使用独立数据库和端口 8796，不改默认的 8787 服务。
@@ -30,7 +32,7 @@ node --experimental-strip-types --env-file=.data/direct-test/server.env cloud/st
 2. 商户在自己的 Creem 测试店铺准备已启用的商品，商品基础价必须与该项目的 `offer.usd` 逐分相等。为店铺配置能读取商品、创建和读取收银台、读取交易的服务端凭据。只在信任该实例运营者可以管理店铺凭据时使用。
 3. 运营者为每个项目生成独立直连密钥，格式为 `op_direct_` 加上 32 个安全随机字节的小写十六进制表示。将它通过密钥管理工具交给对应的商户后端。商户应用不需要持有 Creem API 或回调密钥。
 4. 将下面的 JSON 数组放在源码仓库外、只有服务账号能读取的私有文件内。所有占位符都需要替换。**每个商户的直连密钥、Creem API 密钥、回调密钥都必须独立，不能与运营者 Pro 套餐、其他商户或彼此复用。**
-5. 设置 `ONEPAY_MERCHANTS_FILE` 为该文件的绝对路径，启动或重启 `npm run cloud`。容器中使用只读挂载，并填写容器内路径。文件上限 1 MiB。服务启动时校验绑定，出错会停止启动。省略变量即可关闭全部直连通道。
+5. 设置 `ONEPAY_MERCHANTS_FILE` 为该文件的绝对路径，启动或重启 `npm run cloud`。容器中使用只读挂载，并填写容器内路径。文件上限 1 MiB。服务启动时校验绑定，出错会停止启动。省略此变量只停用静态配置，已经审批的自助绑定依然生效。
 
 ```json
 [
@@ -87,6 +89,7 @@ if (order.mode !== 'test' || order.currency !== 'USD' || order.amount !== 499) {
 | 请求 | 参数 | 行为 |
 | --- | --- | --- |
 | `POST /v1/direct/checkouts` | `{"customerId":"buyer_42"}`，另加 `Idempotency-Key` 请求头 | 按项目报价[创建收银台](https://docs.creem.io/api-reference/endpoint/create-checkout) |
+| `GET /v1/direct/fees` | 无 | 只读查看当前绑定的[待出账交易汇总、可抵扣金额和账单](fees.md)，对应 `direct.fees()` |
 | `GET /v1/direct/orders/<id>` | 无 | 返回本机已记录的状态，不向 Creem 查单 |
 | `POST /v1/direct/orders/<id>/sync` | `{}` | 核对 [Creem 收银台](https://docs.creem.io/api-reference/endpoint/get-checkout)、订单和[交易](https://docs.creem.io/api-reference/endpoint/get-transaction) |
 
@@ -102,7 +105,7 @@ if (order.mode !== 'test' || order.currency !== 'USD' || order.amount !== 499) {
 
 ## 正式环境边界
 
-测试和正式环境应使用不同实例、数据库、密钥及商品。同一个直连密钥不能在同一数据库中改绑项目、模式或商品。切换配置会让旧绑定的订单暂时不可见。保留历史配置，并在未结订单和可能退款的订单核对完之前保持原实例可用。更换同一绑定的直连密钥后需重启服务，旧密钥随即失效。
+测试和正式环境应使用不同实例、数据库、密钥及商品。同一个直连密钥不能在同一数据库中改绑项目、模式或商品。切换配置会让旧绑定的订单暂时不可见。保留历史配置，并在未结订单和可能退款的订单核对完之前保持原实例可用。修改静态文件中的直连密钥后需重启服务。自助接入项目在门户轮换后立即生效。
 
 **正式收银台可能产生真实扣款。** 只有运营者明确设置 `ONEPAY_DIRECT_ENABLE_LIVE=1`、非本机 HTTPS 的 `ONEPAY_PUBLIC_URL`、`mode: "live"`、匹配的商户正式凭据与回调密钥，服务才允许创建正式收银台。Pro 的 `ONEPAY_ENABLE_LIVE` 不会开启直连模式。本模块的自动化测试使用离线渠道响应和本机 HTTP，没有向正式店铺发起付款。
 

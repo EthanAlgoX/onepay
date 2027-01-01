@@ -147,6 +147,36 @@ export interface DirectOrder {
   checkoutUrl?: string;
 }
 
+/** Direct Creem fees only. All monetary values are integer USD cents. */
+export interface DirectFeeTotals {
+  sales: number;
+  refunds: number;
+  gross: number;
+  /** Positive original sale value for reversals, including partial refunds and disputes. */
+  reversed: number;
+  /** Signed commission before applying a carried credit. */
+  fee: number;
+}
+
+export interface DirectFeeInvoice extends DirectFeeTotals {
+  id: string;
+  createdAt: string;
+  /** Invoice amount at issuance, unchanged by collection. */
+  amount: number;
+  status: 'open' | 'paid' | 'credited';
+  paidAt: string | null;
+}
+
+export interface DirectFeeReport {
+  pending: DirectFeeTotals;
+  /** Opaque preview identifier, or null if no entries are pending. */
+  revision: string | null;
+  /** Nonnegative credit available for future invoices. */
+  credit: number;
+  /** All open invoices plus up to 20 recent paid or credited invoices. */
+  invoices: DirectFeeInvoice[];
+}
+
 export class OnePayDirect {
   constructor(options: OnePayDirectOptions);
   createCheckout(
@@ -155,4 +185,6 @@ export class OnePayDirect {
   getOrder(id: string): Promise<DirectOrder>;
   /** Ask the self-hosted server to verify the latest status with Creem. */
   sync(id: string): Promise<DirectOrder>;
+  /** Read the current direct merchant fee report without issuing or collecting an invoice. */
+  fees(): Promise<DirectFeeReport>;
 }

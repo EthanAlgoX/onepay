@@ -359,3 +359,96 @@ test('edge batch includes a refund once, rejects stale or duplicate closes, and 
   assert.equal((await snapshot()).revision, null);
   assert.equal((await client.settlements()).batches.length, 2);
 });
+
+test('private fee simulation requires confirmation and a current bill, with one receipt per currency', async (t) => {
+  const f = fixture(t);
+  const health = await (await f.dispatch('/healthz')).json();
+  assert.equal(health.version, '0.7.0');
+  assert.equal(health.mode, 'test');
+  const { project, client } = await f.create();
+  const path = '/' + project.id;
+  const inspect = async () => (await (await f.manage(owner, path)).json()).data;
+  const close = async () => {
+    const revision = (await inspect()).statement.revision;
+    const response = await f.manage(owner, path + '/close', { revision });
+    assert.equal(response.status, 200);
+    return (await response.json()).data.fees;
+  };
+  const pay = async (channel, key) => {
+    const order = await checkout(client, channel, key);
+    submitted(await (await f.form(order))());
+    return order;
+  };
+  const collect = (body) => f.manage(owner, path + '/collect', body);
+  const a = await pay('alipay', 'first');
+  assert.equal((await inspect()).fees.buckets.CNY.due, 0);
+  const first = await close();
+  const prior = { batchId: first.batchId, currency: 'CNY', confirm: true };
+  assert.equal(first.buckets.CNY.due, 20);
+  await pay('creem', 'second');
+  assert.equal((await collect(prior)).status, 409);
+  const second = await close();
+  assert.equal((await collect(prior)).status, 409);
+  const cny = { ...prior, batchId: second.batchId };
+  const usd = { ...cny, currency: 'USD' };
+  denied(await f.manage(null, path + '/collect', cny));
+  denied(await f.manage(otherOwner, path + '/collect', cny));
+  denied(await f.manage(owner, path + '/collect', cny, otherOrigin));
+  for (const change of [
+    { confirm: false },
+    { confirm: undefined },
+    { confirm: 'true' },
+    { amount: 1 },
+    { currency: 'EUR' },
+  ]) {
+    assert.equal((await collect({ ...cny, ...change })).status, 400);
+  }
+  assert.deepEqual((await inspect()).fees.receipts, []);
+  const before = await client.settlements();
+  const race = await Promise.all([collect(cny), collect(cny), collect(usd)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 200, 409]);
+  assert.deepEqual(await client.settlements(), before);
+  const paid = (await inspect()).fees;
+  assert.equal(paid.receipts.length, 2);
+  assert.deepEqual(paid.buckets.CNY, { fee: 20, collected: 20, due: 0, credit: 0 });
+  assert.deepEqual(paid.buckets.USD, { fee: 5, collected: 5, due: 0, credit: 0 });
+  await client.refund(a.id);
+  await pay('creem', 'third');
+  const reversed = await close();
+  assert.deepEqual(reversed.buckets.CNY, { fee: 0, collected: 20, due: 0, credit: 20 });
+  assert.deepEqual(reversed.buckets.USD, { fee: 10, collected: 5, due: 5, credit: 0 });
+  assert.equal((await collect({ ...cny, batchId: reversed.batchId })).status, 409);
+  assert.equal((await collect(usd)).status, 409);
+  await pay('alipay', 'fourth');
+  const offset = await close();
+  assert.deepEqual(offset.buckets.CNY, { fee: 20, collected: 20, due: 0, credit: 0 });
+  await pay('alipay', 'fifth');
+  const next = await close();
+  assert.deepEqual(next.buckets.CNY, { fee: 40, collected: 20, due: 20, credit: 0 });
+  assert.equal((await collect({ ...cny, batchId: next.batchId })).status, 200);
+  assert.equal((await inspect()).fees.receipts[0].amount, 20);
+});
+
+test('fee balances include batches beyond the latest twenty on older snapshots without receipts', async (t) => {
+  const f = fixture(t);
+  const { project, client } = await f.create();
+  const path = '/' + project.id;
+  const inspect = async () => (await (await f.manage(owner, path)).json()).data;
+  for (let i = 0; i < 21; i++) {
+    const order = await checkout(client, 'creem', 'bulk-' + i);
+    submitted(await (await f.form(order))());
+    const { revision } = (await inspect()).statement;
+    assert.equal((await f.manage(owner, path + '/close', { revision })).status, 200);
+  }
+  const { statement, fees } = await inspect();
+  assert.equal(statement.batches.length, 20);
+  assert.equal(fees.batchCount, 21);
+  assert.equal(fees.buckets.USD.due, 105);
+  const receipt = await f.manage(owner, path + '/collect', {
+    currency: 'USD',
+    batchId: fees.batchId,
+    confirm: true,
+  });
+  assert.equal(receipt.status, 200);
+  assert.equal((await inspect()).fees.receipts[0].amount, 105);
+});

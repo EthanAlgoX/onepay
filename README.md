@@ -7,7 +7,8 @@
   <a href="https://ethanalgox.github.io/onepay/">在线体验</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
-  <a href="docs/direct.md">商户直连</a> ·
+  <a href="docs/merchant-setup.md">商户入驻</a> ·
+  <a href="docs/fees.md">佣金账单</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
   <a href="deploy/sites/README.md">私有云工作台</a> ·
   <a href="packages/sdk">SDK</a> ·
@@ -21,18 +22,38 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.6.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.7.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
-**默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。OnePay 只试算服务费，不代扣佣金或转账。
+**默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。运营者可以按已核验的直连订单出服务费账单。OnePay 不自动扣佣或转账。
 
-| v0.6 可以做什么 | 从这里开始 |
+| v0.7 可以做什么 | 从这里开始 |
 | --- | --- |
-| 邀请第一批开发者试用 | [生成限时、单次有效的注册邀请码](docs/invites.md) |
+| 运营者邀请开发者、审核测试店铺 | [启用运营中心](docs/merchant-setup.md#运营员首次启用) · [开启邀请制](docs/invites.md) |
+| 开发者申请接入自己的 Creem 测试商品 | [核对价格、提交申请、领取独立密钥](docs/merchant-setup.md#开发者提交和接入) |
+| 查看直连佣金、导出账单、登记收款 | [了解抵扣规则](docs/fees.md) · [用 SDK 查账](packages/sdk/README.md) |
 | 让应用后端接入自己的 Creem 店铺 | [用官方测试店铺跑通 `OnePayDirect`](docs/direct.md) |
 | 核对人民币和美元收款、退款、服务费 | [生成模拟对账单、下载 CSV](docs/settlements.md) |
 | 让 AI 助手查账 | [配置 MCP](packages/mcp/README.md)，再说「按币种列出本项目待对账净额和最近一批退款」 |
 
-[![OnePay 开发者控制台，显示 CopyLab 的报价、双渠道模拟订单、服务费和套餐](docs/images/portal.png)](docs/portal.md)
+[![OnePay 运营中心示例。4.99 美元的测试订单按 1% 出账，应缴 0.05 美元。](docs/images/operations.png)](docs/fees.md)
+
+### 两个账号，跑一遍收费流程
+
+在仓库根目录执行以下命令。需要 Node.js 22.13+ 和 Google Chrome。演示会打开两个独立浏览器窗口，使用临时数据库和本机模拟的 Creem 响应，无需填写真实凭据。
+
+```sh
+npm --prefix tests-v4 ci --ignore-scripts
+npm run cloud:saas-demo
+```
+
+1. **运营者**生成单次邀请码，**开发者**用它注册，为 CopyLab 创建一个 4.99 美元的项目。
+2. 开发者在「商户接入与账单」提交测试商品，运营者在「运营中心」审核。开发者生成专属直连密钥，服务端用 SDK 下单、核验支付。
+3. 运营者按 1% 费率生成 **0.05 美元**的账单。开发者下载明细并模拟缴费。随后订单退款，新账单显示 **0.05 美元抵扣**。按回车结束演示，临时数据会清理。
+
+<a href="docs/images/merchant-setup.png"><img src="docs/images/merchant-setup.png" width="76%" align="top" alt="开发者核对 Creem 测试商品和项目单价"></a>
+<a href="docs/images/merchant-mobile.png"><img src="docs/images/merchant-mobile.png" width="19%" align="top" alt="手机查看直连账单和下载 CSV"></a>
+
+要使用自己的测试店铺，按[运营者配置](docs/merchant-setup.md)启用自助申请。正式店铺仍需单独配置。正式服务费只支持运营者核实外部收款后手动登记。
 
 ## 手机或电脑直接体验
 
@@ -46,7 +67,7 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 | 用途 | 登录和存储 | 接入方式 |
 | --- | --- | --- |
-| 用手机验证定价、模拟退款，回电脑继续看账 | ChatGPT 登录，独立 D1 数据库 | [部署私有云工作台](deploy/sites/README.md) |
+| 用手机测试定价、退款和服务费收讫，回电脑继续看账 | ChatGPT 登录，独立 D1 数据库 | [部署私有云工作台](deploy/sites/README.md) |
 | 让多位开发者自行注册，管理套餐或导出 CSV | 实例账号，SQLite 持久卷 | [启动自托管门户](#快速开始) |
 
 两种服务均提供项目 API，可以接入 SDK、MCP 和生成的项目副本。私有工作台还需要站点访问权限。不同部署各自记账。
@@ -73,6 +94,8 @@ npm run cloud
 macOS 也可以双击 [启动开发者控制台.command](启动开发者控制台.command) 打开模拟门户。
 
 ### 第一次接入
+
+[![开发者控制台的报价、模拟订单和双币种汇总](docs/images/portal.png)](docs/portal.md)
 
 1. 打开 [注册页](http://127.0.0.1:8787/portal/signup)，在自己的实例上创建开发者账号。
 2. 填写项目名，保留示例报价或用一句话改价格。点击 **创建项目**。
@@ -248,7 +271,7 @@ npm run showcase
 
 ## 继续探索
 
-- [v0.6.0 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
+- [v0.7.0 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)

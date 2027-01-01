@@ -50,6 +50,8 @@ test('test setup refuses live credentials, separates app and operator secrets, n
   assert.equal(env.ONEPAY_HOST, '127.0.0.1');
   assert.equal(env.ONEPAY_DIRECT_ENABLE_LIVE, '0');
   assert.equal(env.ONEPAY_REGISTRATION, '0');
+  assert.equal(env.ONEPAY_OPERATOR_ID, '');
+  assert.equal(env.ONEPAY_VAULT_KEY, '');
   assert.equal(run(), 1);
   assert.ok(client.ONEPAY_DIRECT_KEY === parseEnv(get('client.env')).ONEPAY_DIRECT_KEY);
 });

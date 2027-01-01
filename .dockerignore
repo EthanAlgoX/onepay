@@ -14,6 +14,11 @@ cloud/**
 !cloud/invite.mjs
 !cloud/invites.mjs
 !cloud/direct.mjs
+!cloud/operator.mjs
+!cloud/business.mjs
+!cloud/business-pages.mjs
+!cloud/fees.mjs
+!cloud/merchant-setup.mjs
 !cloud/statements.mjs
 !cloud/settlements.mjs
 !cloud/portal-pages.mjs

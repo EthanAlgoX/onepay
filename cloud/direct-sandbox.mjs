@@ -44,6 +44,8 @@ function prepare() {
       'ONEPAY_PUBLIC_URL=http://127.0.0.1:8796',
       'ONEPAY_DB=.data/direct-test/test.sqlite',
       'ONEPAY_REGISTRATION=0',
+      'ONEPAY_OPERATOR_ID=',
+      'ONEPAY_VAULT_KEY=',
       'ONEPAY_MERCHANTS_FILE=.data/direct-test/merchants.json',
       'ONEPAY_DIRECT_ENABLE_LIVE=0',
       'ONEPAY_PLAN_MODE=mock',

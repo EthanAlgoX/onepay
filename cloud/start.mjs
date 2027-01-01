@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createCloud } from './server.mjs';
 process.umask(0o077);
 if (existsSync('.data/cloud.env')) process.loadEnvFile('.data/cloud.env');
+if (existsSync('.data/operator.env')) process.loadEnvFile('.data/operator.env');
 const env = process.env;
 const host = env.ONEPAY_HOST || '127.0.0.1';
 const port = Number(env.PORT || 8787);
@@ -25,6 +26,8 @@ function merchantSettings(file) {
 const merchants = merchantSettings(env.ONEPAY_MERCHANTS_FILE);
 const server = createCloud({
   merchants,
+  vaultKey: env.ONEPAY_VAULT_KEY,
+  operatorId: env.ONEPAY_OPERATOR_ID,
   allowDirectLive: env.ONEPAY_DIRECT_ENABLE_LIVE === '1',
   registration:
     env.ONEPAY_REGISTRATION === 'invite'
@@ -47,8 +50,12 @@ const server = createCloud({
 });
 server.listen(port, host, () =>
   console.log(
-    'OnePay 0.6.0 / credit packs: simulated / direct: ' +
-      (merchants.some((m) => m.mode === 'live') ? 'LIVE' : merchants.length ? 'test' : 'off') +
+    'OnePay 0.7.0 / credit packs: simulated / direct: ' +
+      (merchants.some((m) => m.mode === 'live')
+        ? 'LIVE'
+        : merchants.length || env.ONEPAY_VAULT_KEY
+          ? 'test'
+          : 'off') +
       ' / platform plan: ' +
       mode +
       ' / ' +
