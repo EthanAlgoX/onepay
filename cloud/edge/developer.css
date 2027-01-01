@@ -409,6 +409,26 @@
 }
 .dc-setup .dc-options button {
   padding-inline: 8px;
+  flex: 1 0 28%;
+  white-space: nowrap;
+}
+.dc-guide {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 1.4em;
+  line-height: 1.75;
+  color: var(--ink, #363654);
+}
+.dc-guide li::marker {
+  font-weight: 700;
+  color: var(--brand);
+}
+.dc-guide a {
+  margin: 0 0.25em;
+}
+.dc-recipe > .dc-snippet pre {
+  max-height: 32rem;
 }
 .dc-recipe details {
   border: 1px solid var(--edge);

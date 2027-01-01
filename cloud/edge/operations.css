@@ -34,9 +34,31 @@
   font-weight: 600;
   font-size: 0.96rem;
 }
-.ops-overview p {
+.ops-overview dl {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  font-size: 0.85rem;
+  display: grid;
+  gap: 5px;
+}
+.ops-overview dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 8px;
+}
+.ops-overview dt {
   color: var(--muted);
-  font-size: 0.88rem;
+}
+.ops-overview dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.ops-overview [data-currency] dl div:first-child dd {
+  color: var(--brand);
 }
 .ops-overview .card:first-child {
   color: #fff;
@@ -45,11 +67,55 @@
     repeating-radial-gradient(circle at 123% 137%, transparent 0 22px, #ffffff22 23px, transparent 24px),
     linear-gradient(130deg, #4932de, #755cfc);
 }
-.ops-overview .card:first-child p {
+.ops-overview .card:first-child dt {
   color: #f7f5ff;
 }
+.ops-overview .card:first-child dl {
+  border-color: #ffffff52;
+}
 .ops-scope {
+  margin: 12px 0;
+}
+.ops-scope .actions {
+  padding: 3px;
+  gap: 3px;
+  background: #e8e7f7;
+  border-radius: 13px;
+}
+.ops-scope button {
+  border: none;
+  background: transparent;
+  padding: 7px 13px;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.ops-scope button[aria-pressed='true'] {
+  background: white;
+  color: #4932d9;
+  box-shadow: 0 1px 5px #4130b221;
+}
+.ops-help {
   margin: 14px 0 22px;
+}
+.ops-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ops-controls select {
+  padding-inline: 10px 28px;
+  max-width: none;
+  background-position: right 8px center;
+  font-size: 0.86rem;
+}
+.ops-fee-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 0.84rem;
+  color: #4535b7;
+  overflow-wrap: anywhere;
 }
 .ops-columns {
   display: grid;
@@ -70,7 +136,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: max(180px, calc(100svh - 280px));
+  max-height: max(180px, calc(100svh - 326px));
   overflow-y: auto;
   padding: 4px;
   margin: -4px;
@@ -170,7 +236,7 @@
     position: static;
   }
   .ops-list {
-    max-height: 225px;
+    max-height: 246px;
   }
 }
 @media (max-width: 620px) {
@@ -186,12 +252,41 @@
   }
   .ops-overview .card:first-child .sum {
     grid-column: 2;
-    grid-row: 1/3;
+    grid-row: 1;
     margin: 0;
   }
+  .ops-overview .card:first-child dl {
+    grid-column: 1 / -1;
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ops-overview .card:first-child dl div {
+    display: grid;
+    gap: 2px;
+  }
   .ops-overview span,
-  .ops-overview p {
+  .ops-overview dl {
     font-size: 0.84rem;
+  }
+  .ops-overview .card {
+    padding: 14px;
+  }
+  .ops-scope .actions {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-width: min(100%, 265px);
+  }
+  .ops-scope button {
+    min-height: 44px;
+    padding-inline: 4px;
+  }
+  .ops-help {
+    margin: 12px 0 16px;
+    font-size: 0.83rem;
   }
   .ops-overview .sum {
     font-size: 1.38rem;
@@ -200,7 +295,7 @@
     padding: 22px;
   }
   .ops-scope {
-    margin: 12px 0;
+    gap: 7px;
   }
   .ops .head button {
     flex: 1;
@@ -210,5 +305,34 @@
   }
   .ops .fee-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 445px) {
+  .ops-overview [data-currency] dl div {
+    display: grid;
+  }
+  .ops-overview dl {
+    gap: 7px;
+  }
+  .ops-overview dt {
+    font-size: 0.79rem;
+  }
+  .ops-overview dd {
+    font-size: 0.91rem;
+  }
+}
+@media (max-width: 360px) {
+  .ops .brand {
+    gap: 6px;
+    font-size: 1.15rem;
+  }
+  .ops .bar .actions {
+    gap: 8px;
+  }
+  .ops-controls select {
+    font-size: 0.81rem;
+    padding-left: 7px;
+    padding-right: 23px;
+    background-position: right 5px center;
   }
 }

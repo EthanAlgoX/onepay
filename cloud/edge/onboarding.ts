@@ -105,6 +105,26 @@ export function mcpConfig(origin: string, id: string, paths: typeof initialPaths
   );
 }
 
+export function pythonSample(id: string) {
+  if (!projectId.test(id)) return '';
+  return `import os
+from onepay import OnePay
+
+client = OnePay(
+    base_url=os.environ["ONEPAY_CLOUD_URL"],
+    api_key=os.environ["ONEPAY_CLOUD_KEY"],
+)
+project = client.project()
+if (project["id"] != "${id}"
+        or project["mode"] != "test"
+        or not project["enabled"]):
+    raise RuntimeError("请核对项目和测试环境")
+
+balance = client.balance("demo-buyer")
+print("可用次数", balance["available"])
+print("近 7 天完成", client.usage()["totals"]["7"]["committed"])`;
+}
+
 export function sdkSample(id: string) {
   if (!projectId.test(id)) return '';
   return `import { OnePay } from '@onepay-dev/sdk';

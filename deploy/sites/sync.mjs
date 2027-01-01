@@ -47,6 +47,7 @@ for (const file of [
         'cloud/edge/account-common.mjs',
         'cloud/edge/mail.mjs',
         'cloud/edge/Operations.tsx',
+        'cloud/edge/portfolio.mjs',
         'cloud/edge/email.mjs',
         'cloud/edge/store.mjs',
         'cloud/edge/platform.mjs',

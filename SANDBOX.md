@@ -1,6 +1,27 @@
 # OnePay 0.8.0 · 可选的官方沙箱联调
 
-**默认关闭。体验本地模拟请直接按 [启动说明](README.md) 操作，无需登录支付宝或 Creem，也无需执行下文任何命令。** 这里的联调会访问第三方测试服务，只在今后决定测试某一渠道时配置该渠道。请勿输入正式商户凭据、真实卡号或支付密码。
+**默认关闭。体验本地模拟请直接按 [启动说明](README.md) 操作，无需登录支付宝或 Creem，也无需执行下文任何命令。** 这里的联调会访问第三方测试服务，只在今后决定测试某一渠道时配置该渠道。不要向聊天、网页或项目源码提供商户凭据、真实卡号、付款码或支付密码。
+
+## 微信付款码仿真验收
+
+**只想演示微信购买流程时，直接用[公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/)的月订阅示例，无需微信商户账号。** 下列验收工具独立运行，不会切换公网收银台，不会写入订单、佣金或用户余额。
+
+根据[微信支付验收指引](https://pay.wechatpay.cn/doc/v2/merchant/4011984810)，APIv2 仿真环境支持指定的付款码用例，不支持网页收银台所需的统一下单。工具只访问官方仿真密钥、仿真付款码和仿真查单三个固定路径，不跟随重定向。它使用[付款码接口文档](https://pay.wechatpay.cn/doc/v2/merchant/4011937125)的示例码，不能输入个人付款码。示例码能否在你的商户环境通过需实际验证。
+
+1. 在已审核商户的可信后端准备环境变量 `ONEPAY_WECHAT_MCH_ID`、`ONEPAY_WECHAT_APP_ID` 和 `ONEPAY_WECHAT_API_V2_KEY`，分别对应微信商户号、关联的 AppID 和 APIv2 密钥。只在本机私密环境使用，不把密钥写入命令行、代码、截图或日志。仿真签名密钥按次获取，只留在内存。
+2. 执行 `npm run sandbox:wechat`，仅离线校验格式。使用 Python 3.9+ 的标准库，无需安装第三方库。
+3. 确定要连接官方仿真服务时，先执行 `npm run sandbox:wechat -- --probe`。这一步只验证能否取得仿真密钥。
+4. 验收时再设置 `ONEPAY_WECHAT_CLIENT_IP` 为调用端 IP。选择下表的命令。测试结果只用于联调，不作为真实收款或交付凭证。
+
+| 目标 | 命令 |
+| --- | --- |
+| 仿真 1 分钱的付款码用例，按商户单号查单 | `npm run sandbox:wechat -- --sandbox` |
+| 验证 USERPAYING 处理，显示查单状态 | `npm run sandbox:wechat -- --sandbox --userpaying` |
+| 只查原仿真订单，避免再次提交 | `npm run sandbox:wechat -- --sandbox --query OPTEST后接24位原单号` |
+
+复查时请将整个示例单号替换为工具输出的 `OPTEST` 开头的单号。复查异常用例时同时传入 `--userpaying`。工具按[微信 APIv2 安全规范](https://pay.wechatpay.cn/doc/v2/merchant/4011985891)核对签名，并检查[查单回包](https://pay.wechatpay.cn/doc/v2/merchant/4011941128)的商户、应用、订单、币种、金额和交易状态。遇到无效签名或不匹配的交易信息会停止，不会切换到正式接口。
+
+在没有微信商户配置的机器上，用 `python3 -B tests-v4/wechat_sandbox_test.py` 运行离线协议测试。它使用本机生成的应答，覆盖异常、超时、验签、订单不匹配和重定向拒绝。离线测试不能证明微信已接受你的商户配置。
 
 ## CopyLab 官方测试收银台
 

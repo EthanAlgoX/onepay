@@ -80,7 +80,8 @@
 2. 在商户工作台模拟 $4.99 的 Creem 订单。商户或运营员可生成对账单，按每笔订单 1% 四舍五入到分。本例佣金为 $0.05。
 3. 运营员核对金额后点击 **模拟收款 USD**。系统只记录收据，未调用支付网关。若有新的待对账交易，请先重新对账。重复或过期的确认不会重复登记。
 4. 商户退款后再生成一批对账单。已模拟收取的 $0.05 记作美元抵扣，不抵人民币佣金。¥19.90 的订单按同样规则产生 ¥0.20 佣金。
-5. 列表按每页 10 个项目加载。总览只统计已加载项目，CSV 只包含当前筛选范围，金额单位为分。需要完整报表时先加载全部项目并清除筛选。页面提供最近的审批、项目状态与收款记录。
+5. 列表按每页 10 个项目加载。先看 **待对账**，处理完新增交易和退款后，再看 **待收讫**。只要该项目有待对账变动，即使净额为零，两种币种都要等对账后才能登记收款。**有应收** 统计已出账的应收金额，**有抵扣** 可以查看同项目、同币种可用的余额。
+6. **已加载** 汇总当前加载的所有项目，**筛选结果** 只汇总符合搜索词和筛选条件的项目。可以按待办优先、人民币应收、美元应收排序。刷新会重新读取已加载的页数。CSV 始终导出当前筛选结果，每项目两行，金额单位为分。需要完整报表时先加载全部项目并清除筛选。
 
 ![示例项目的运营审核、分币种汇总与佣金账单](../../docs/images/merchant-operations.png)
 
@@ -90,7 +91,7 @@
 
 - **支付演练** 使用独立的内存账本。项目启用的每个渠道都能复现额度不足、购买、继续任务和重复请求。关闭页面后无需清理订单。
 - **API 调试** 只读查询当前商户所选项目的配置、余额和订单。调试器不会接收任意网址、API 路径或项目密钥。浏览器里的结果会去掉完整收银台链接。
-- **接入应用** 可生成当前项目的 MCP 配置、只读 CLI 预检命令和 SDK 查询代码。请把密钥留在自己的服务端，按[向导使用说明](../../docs/connect.md#使用公网接入向导)检查项目编号和定价。
+- **接入应用** 提供当前项目的 MCP 配置、VS Code 绑定信息、只读 CLI 预检命令和 Node.js、Python 查询代码。请把密钥留在自己的服务端，按[向导使用说明](../../docs/connect.md#使用公网接入向导)检查项目编号和定价。
 
 ## 接到自己的应用
 
@@ -100,6 +101,8 @@
 | --- | --- |
 | [生成 Next.js 项目副本](../../docs/connect.md#连接已有云端测试项目) | 服务端注入 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`，执行 `connect --cloud` |
 | [让 AI 改造已有项目](../../packages/mcp/README.md#一句话改造已有项目) | 配置源目录和新目录，给 Connect 进程传入上述两个变量以及 `ONEPAY_CONNECT_CLOUD=1`，再粘贴工作台的 **复制接入指令** |
+| [VS Code 扩展](../../packages/vscode) | 配置可信工具仓库，保存服务地址、项目编号和密钥。在命令面板粘贴报价并预检 |
+| [Python SDK](../../packages/python) | 使用 `OnePay(base_url=..., api_key=...)`，先查 `project()`，核对编号后调用 `balance()` 和 `usage()` |
 | [Node.js SDK](../../packages/sdk/README.md) | 构造 `OnePay` 时传入 `baseUrl` 与 `apiKey`，从后端读取。服务地址不带 `/v1` |
 | [MCP 查账](../../packages/mcp/README.md) | 给账本进程传入 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，值对应同一项目地址和密钥 |
 
@@ -140,10 +143,13 @@ npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
 node tests-v4/developer-browser.mjs http://127.0.0.1:5185
 node tests-v4/period-browser.mjs http://127.0.0.1:5185
+python3 -B tests-v4/python-sites.py http://127.0.0.1:5185
 npm --prefix packages/mcp ci --ignore-scripts
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185 --monthly
 ```
+
+`python-sites.py` 仅接受本机环回预览。脚本通过 Python SDK 验证模拟购买、任务重试、用量和退款，结束时暂停合成项目并退出账号。
 
 `period-browser.mjs` 会创建一个虚构邮箱账号和月订阅项目，验证微信模拟付款、任务重试、期末取消、用量导出、退款和登录回跳，最后暂停项目并退出。仅在自己的 HTTPS 测试站上额外使用 `--hosted-test`。`agent-onboarding.mjs --monthly` 会另外检查同价但周期或渠道不同的项目，且不会运行生成的应用。
 

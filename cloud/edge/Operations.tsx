@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
 
 const units = ['CNY', 'USD'] as const;
 type Unit = (typeof units)[number];
@@ -35,7 +36,7 @@ type Page = { items: Project[]; nextCursor: string | null };
 type Action = 'status' | 'review' | 'close' | 'collect';
 type Update = (action: Action, data: object, confirmation: string, message: string) => void;
 const money = (currency: Unit, cents: number) =>
-  (currency === 'USD' ? '$' : '¥') + (cents / 100).toFixed(2);
+  (cents < 0 ? '−' : '') + (currency === 'USD' ? '$' : '¥') + (Math.abs(cents) / 100).toFixed(2);
 const time = (value: string | number) => new Date(value).toLocaleString('zh-CN', { hour12: false });
 const filters: Record<string, [string, (project: Project) => boolean]> = {
   all: ['全部项目', () => true],
@@ -43,8 +44,12 @@ const filters: Record<string, [string, (project: Project) => boolean]> = {
   approved: ['已通过', (p) => p.store?.status === 'approved'],
   rejected: ['已拒绝', (p) => p.store?.status === 'rejected'],
   suspended: ['绑定暂停', (p) => p.store?.status === 'suspended'],
-  unposted: ['待对账', (p) => !!p.statement.revision],
-  due: ['有应收', (p) => units.some((u) => p.fees.buckets[u].due > 0)],
+  unposted: ['待对账', feeFilters.unposted],
+  ready: ['待收讫', feeFilters.ready],
+  credit: ['有抵扣', feeFilters.credit],
+  settled: ['已结清', feeFilters.settled],
+  idle: ['暂无账单', feeFilters.idle],
+  due: ['有应收', feeFilters.due],
   paused: ['项目暂停', (p) => !p.enabled || p.blocked],
 };
 
@@ -82,38 +87,85 @@ const auditNames: Record<string, string> = {
 };
 const state = (p: Project) => (p.blocked ? '平台暂停' : p.enabled ? '运行中' : '商户暂停');
 function exportFees(projects: Project[]) {
-  // Emit generated IDs, enums and numbers only. No free text, keys, or buyer data.
-  const id = (value: string) => (/^[a-z0-9][a-z0-9_-]*$/i.test(value) ? value : '');
-  const rows = [
-    'projectId,merchantId,enabled,blocked,storeStatus,currency,unpostedFeeCents,billedFeeCents,receivedCents,dueCents,creditCents',
-  ];
-  for (const p of projects)
-    for (const unit of units) {
-      const { fee, collected, due, credit } = p.fees.buckets[unit];
-      rows.push(
-        [
-          id(p.id),
-          id(p.merchantId),
-          p.enabled,
-          p.blocked,
-          id(p.store?.status || 'unbound'),
-          unit,
-          p.statement.pending[unit].fee,
-          fee,
-          collected,
-          due,
-          credit,
-        ].join(','),
-      );
-    }
   const url = URL.createObjectURL(
-    new Blob(['\uFEFF', rows.join('\r\n'), '\r\n'], { type: 'text/csv;charset=utf-8' }),
+    new Blob([portfolioCSV(projects)], { type: 'text/csv;charset=utf-8' }),
   );
   const link = document.createElement('a');
   link.href = url;
   link.download = 'onepay-fees-' + new Date().toISOString().slice(0, 10) + '.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function FeeLine({ p }: { p: Project }) {
+  const { buckets } = p.fees;
+  const amount = (field: 'credit' | 'due') =>
+    units
+      .filter((u) => buckets[u][field] > 0)
+      .map((u) => money(u, buckets[u][field]))
+      .join(' · ');
+  return (
+    <span className="ops-fee-line">
+      {feeFilters.unposted(p) && <span>待对账</span>}
+      {feeFilters.ready(p) && <span>待收讫 {amount('due')}</span>}
+      {feeFilters.credit(p) && <span>有抵扣 {amount('credit')}</span>}
+      {feeFilters.settled(p) && <span className="sub">已结清</span>}
+      {feeFilters.idle(p) && <span className="sub">暂无账单</span>}
+    </span>
+  );
+}
+
+function Overview({ projects }: { projects: Project[] }) {
+  const { toBill, toCollect, toReview, totals } = portfolio(projects);
+  return (
+    <div className="ops-overview">
+      <div className="card">
+        <span>服务费待办项目</span>
+        <b className="sum">{toBill + toCollect}</b>
+        <dl>
+          <div>
+            <dt>待对账</dt>
+            <dd>{toBill} 个</dd>
+          </div>
+          <div>
+            <dt>待收讫</dt>
+            <dd>{toCollect} 个</dd>
+          </div>
+          <div>
+            <dt>待审核申请</dt>
+            <dd>{toReview} 个</dd>
+          </div>
+        </dl>
+      </div>
+      {units.map((u) => {
+        const total = totals[u];
+        return (
+          <div className="card" key={u} data-currency={u}>
+            <span>{u} 应收佣金</span>
+            <b className="sum">{money(u, total.due)}</b>
+            <dl>
+              <div>
+                <dt>其中待收讫</dt>
+                <dd>{money(u, total.ready)}</dd>
+              </div>
+              <div>
+                <dt>待对账净额</dt>
+                <dd>{money(u, total.unposted)}</dd>
+              </div>
+              <div>
+                <dt>模拟已收</dt>
+                <dd>{money(u, total.collected)}</dd>
+              </div>
+              <div>
+                <dt>可抵扣</dt>
+                <dd>{money(u, total.credit)}</dd>
+              </div>
+            </dl>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 function Review({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
@@ -286,6 +338,8 @@ export default function Operations() {
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('priority');
+  const [scope, setScope] = useState('loaded');
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState('');
   const [note, setNote] = useState('');
@@ -293,19 +347,23 @@ export default function Operations() {
   const detail = useRef<HTMLDivElement>(null);
   const rows = page?.items || [];
   const search = query.trim().toLowerCase();
-  const visible = rows.filter(
-    (p) =>
-      filters[filter][1](p) &&
-      [p.name, p.id, p.merchantId, p.store?.storeLabel, p.store?.productLabel].some((x) =>
-        x?.toLowerCase().includes(search),
-      ),
-  );
+  const visible = rows
+    .filter(
+      (p) =>
+        filters[filter][1](p) &&
+        [p.name, p.id, p.merchantId, p.store?.storeLabel, p.store?.productLabel].some((x) =>
+          x?.toLowerCase().includes(search),
+        ),
+    )
+    .sort((a, b) => compareProjects(a, b, sort));
   const active = visible.find((p) => p.id === selected) ?? visible[0];
   function reset() {
     setPage(null);
     select('');
     setFilter('all');
     setQuery('');
+    setSort('priority');
+    setScope('loaded');
     setNote('');
   }
   async function work(task: () => Promise<void>, initial = false) {
@@ -330,9 +388,19 @@ export default function Operations() {
     }
   }
   async function load(cursor?: string) {
-    const result = await request<Page>(
-      'projects' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''),
-    );
+    const readPage = (start?: string) =>
+      request<Page>('projects' + (start ? '?cursor=' + encodeURIComponent(start) : ''));
+    const result = await readPage(cursor);
+    // A refresh replaces the loaded pages together. Don't silently truncate
+    // filtered totals to the first page, or leave stale rows after a refund.
+    if (!cursor && rows.length) {
+      const pages = Math.ceil(rows.length / 10);
+      for (let i = 1; i < pages && result.nextCursor; i++) {
+        const next = await readPage(result.nextCursor);
+        result.items.push(...next.items);
+        result.nextCursor = next.nextCursor;
+      }
+    }
     setPage((current) =>
       cursor && current
         ? {
@@ -463,49 +531,55 @@ export default function Operations() {
                 <button disabled={busy} onClick={() => work(() => load())}>
                   刷新列表
                 </button>
-                <button disabled={busy || !visible.length} onClick={() => exportFees(visible)}>
+                <button
+                  disabled={busy || !visible.length}
+                  onClick={() => {
+                    try {
+                      exportFees(visible);
+                    } catch {
+                      setWarning('导出失败，请刷新列表后重试。');
+                    }
+                  }}
+                >
                   导出 CSV
                 </button>
               </div>
             </div>
-            <div className="ops-overview">
-              <div className="card">
-                <span>待审核申请</span>
-                <b className="sum">{rows.filter(filters.pending[1]).length}</b>
-                <p>
-                  已加载 {new Set(rows.map((p) => p.merchantId)).size} 位商户 · {rows.length} 个项目
-                </p>
+            <div className="ops-scope between">
+              <div className="actions" role="group" aria-label="概览范围">
+                <button aria-pressed={scope === 'loaded'} onClick={() => setScope('loaded')}>
+                  已加载 {rows.length}
+                </button>
+                <button aria-pressed={scope === 'filtered'} onClick={() => setScope('filtered')}>
+                  筛选结果 {visible.length}
+                </button>
               </div>
-              {units.map((u) => {
-                const total = rows.reduce(
-                  (result, p) => {
-                    const b = p.fees.buckets[u];
-                    result.due += b.due;
-                    result.paid += b.collected;
-                    return result;
-                  },
-                  { due: 0, paid: 0 },
-                );
-                return (
-                  <div className="card" key={u}>
-                    <span>{u} 应收佣金</span>
-                    <b className="sum">{money(u, total.due)}</b>
-                    <p>模拟已收 {money(u, total.paid)}</p>
-                  </div>
-                );
-              })}
+              <p className="sub">
+                已加载 {new Set(rows.map((p) => p.merchantId)).size} 位商户 · {rows.length} 个项目
+                {page.nextCursor && ' · 还有项目未加载'}
+              </p>
             </div>
-            <p className="sub ops-scope">
-              概览统计已加载的全部项目。导出仅含当前筛选的 {visible.length} 个项目，金额单位为分。
+            <Overview projects={scope === 'loaded' ? rows : visible} />
+            <p className="sub ops-help">
+              有待对账交易时，须先对账再登记两种货币的模拟收款。待对账净额含退款，抵扣仅限同项目同币种。
+              CSV 仅导出当前筛选的 {visible.length} 个项目，每个项目两行，金额单位为分。
             </p>
             <div className="ops-columns" aria-busy={busy}>
               <section className="card stack ops-index">
                 <div className="between">
                   <h2>商户项目</h2>
+                  <span className="sub" aria-live="polite">
+                    {visible.length} 个结果
+                  </span>
+                </div>
+                <div className="ops-controls">
                   <select
                     aria-label="筛选项目"
                     value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    onChange={(e) => {
+                      setFilter(e.target.value);
+                      select('');
+                    }}
                     disabled={busy}
                   >
                     {Object.entries(filters).map(([k, [name]]) => (
@@ -513,6 +587,20 @@ export default function Operations() {
                         {name}
                       </option>
                     ))}
+                  </select>
+                  <select
+                    aria-label="项目排序"
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value);
+                      select('');
+                    }}
+                    disabled={busy}
+                  >
+                    <option value="priority">待办优先</option>
+                    <option value="CNY">人民币应收 ↓</option>
+                    <option value="USD">美元应收 ↓</option>
+                    <option value="original">原始顺序</option>
                   </select>
                 </div>
                 <input
@@ -545,8 +633,8 @@ export default function Operations() {
                       </span>
                       <span className="sub">
                         {p.merchantId.slice(-10)} · {state(p)}
-                        {p.statement.revision ? ' · 待对账' : ''}
                       </span>
+                      <FeeLine p={p} />
                     </button>
                   ))}
                   {!visible.length && (
@@ -583,7 +671,7 @@ export default function Operations() {
                     </div>
                     <div className="between">
                       <span>
-                        每包 {active.offer.pack} 次 · {money('CNY', active.offer.cny)} /{' '}
+                        套餐 {active.offer.pack} 次 · {money('CNY', active.offer.cny)} /{' '}
                         {money('USD', active.offer.usd)}
                       </span>
                       <button

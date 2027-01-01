@@ -27,6 +27,11 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm --prefix packages/mcp ci --no-audit --no-fund
+      - name: Python client, offline WeChat fixtures and VS Code extension
+        run: |
+          npm run test:python
+          npm run test:vscode
+          npm --prefix packages/vscode run package
       - name: Check Railway deployment configuration
         run: |
           npm --prefix deploy/railway ci --ignore-scripts --no-audit --no-fund

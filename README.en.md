@@ -54,15 +54,24 @@ For the same report on your server, call `client.usage()` or `GET /v1/usage` wit
 
 [Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with any channel enabled on the project. Inspect each request and response from the initial 402 through the retry and balance check. With the 20-credit example, replaying the same task leaves 19 credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
 
-Use **API 调试** to inspect your project's settings, a customer balance or recent orders. The browser uses your merchant session. **接入应用** provides MCP configuration, CLI commands and a Node.js SDK example for the selected project.
+Use **API 调试** to inspect your project's settings, a customer balance or recent orders. The browser uses your merchant session. **接入应用** provides MCP configuration, CLI commands, VS Code setup and server-side examples in Python and Node.js for the selected project.
 
 [![A seven-step Creem simulation and the final JSON balance response](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+
+### Use VS Code or Python
+
+- **VS Code**. [Build and install the extension](packages/vscode) from this repository. Open a trusted TypeScript Next.js App Router project and run **OnePay: 一句话接入模拟收费**. Review the endpoint and offer before generating a separate project copy. Local mode needs no account. Cloud mode keeps the project credential in the editor's SecretStorage.
+- **Python 3.9+**. Run `python3 -m pip install ./packages/python` from the repository root. Open **接入应用 → Python SDK** in the [guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer). Run the read-only sample on your server before trying [reservations, checkout and refunds](packages/python).
+
+[![A server-side Python example for project, credit and usage checks](docs/images/developer-python.png)](packages/python)
+
+The optional [WeChat Pay acceptance tool](SANDBOX.md#微信付款码仿真验收) runs on your machine. The [official test environment](https://pay.wechatpay.cn/doc/v2/merchant/4011984810) covers specific payment-code cases and excludes unified ordering. The public browser demo uses only simulated payments.
 
 ### Test store onboarding and commission reporting
 
 For a one-time pack project, open the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) and submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
 
-The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency.
+The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency. Filter outstanding work, switch between loaded and filtered totals, and export two currency rows per matching project.
 
 [![Test store application and simulated CNY and USD fees in the operator console](docs/images/merchant-operations.png)](deploy/sites/public-beta.md)
 

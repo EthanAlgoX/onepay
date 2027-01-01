@@ -1,0 +1,60 @@
+{
+  "name": "onepay-connect",
+  "displayName": "OnePay Connect",
+  "description": "用一句话为本地 Next.js 项目生成带模拟付费墙的独立副本。",
+  "publisher": "EthanAlgoX",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EthanAlgoX/onepay.git",
+    "directory": "packages/vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "onepay.connect",
+        "category": "OnePay",
+        "title": "一句话接入模拟收费"
+      },
+      {
+        "command": "onepay.configure",
+        "category": "OnePay",
+        "title": "配置接入工具"
+      },
+      {
+        "command": "onepay.saveProject",
+        "category": "OnePay",
+        "title": "保存云端测试项目"
+      },
+      {
+        "command": "onepay.clearProject",
+        "category": "OnePay",
+        "title": "清除云端测试项目"
+      }
+    ]
+  },
+  "scripts": {
+    "test": "node --test test.cjs",
+    "package": "node package.cjs"
+  }
+}

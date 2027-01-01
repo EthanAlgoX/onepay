@@ -19,7 +19,9 @@
   <a href="docs/fees.md">佣金账单</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
   <a href="deploy/sites/README.md">私有云工作台</a> ·
-  <a href="packages/sdk">SDK</a> ·
+  <a href="packages/vscode">VS Code 插件</a> ·
+  <a href="packages/python">Python SDK</a> ·
+  <a href="packages/sdk">Node.js SDK</a> ·
   <a href="packages/mcp">MCP</a> ·
   <a href="docs/onepay-demo.mp4">52 秒演示</a> ·
   <a href="docs/guide.md">接入手册</a> ·
@@ -30,7 +32,7 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助手，先检查项目，再生成**带付费墙的 Next.js 副本**，原工程保持不变。其他 Node.js 应用可以直接包装 [Express 或 Fetch 路由](packages/sdk/README.md#express-和-fetch-路由接入)，也可以从服务端调用 REST API。
+OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助手，先检查项目，再生成**带付费墙的 Next.js 副本**，原工程保持不变。你也可以在 [VS Code](packages/vscode) 里完成预检和生成。后端可选 [Python SDK](packages/python)、[Express 或 Fetch 路由](packages/sdk/README.md#express-和-fetch-路由接入)或 REST API。
 
 | 想怎么试 | 免费次数用完后 | 支持的模拟渠道 |
 | --- | --- | --- |
@@ -69,11 +71,24 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 | --- | --- |
 | **支付演练** | 先用完免费额度，再通过项目启用的渠道模拟付款。逐步查看 402、下单、付款、任务重试和扣次。重复请求不会再扣一次。 |
 | **API 调试** | 查询当前项目配置、客户余额和最近订单，切换请求与响应视图。浏览器使用登录会话，无需粘贴密钥。 |
-| **接入应用** | 选择 AI 助手、命令行或 Node.js SDK。根据当前项目的编号和报价生成配置及示例。 |
+| **接入应用** | 选择 AI 助手、VS Code、命令行、Node.js SDK 或 Python SDK。根据当前项目的编号和报价生成配置及示例。 |
 
 演练在独立的临时账本中运行。下图里模拟支付 $4.99 买入 20 次，同一个任务重试后还剩 **19 次**。商户订单、余额和佣金都保持原样。
 
 [![OnePay 接入向导演示。七步请求记录显示额度不足、付款和重复任务，右侧展示剩余 19 次的 JSON 响应。](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+
+### 在 VS Code 或 Python 应用里试用
+
+| 你的项目 | 第一步 | 怎样验证 |
+| --- | --- | --- |
+| 已有 Next.js App Router 和 TypeScript 项目 | [从源码打包并安装 VS Code 扩展](packages/vscode)，运行 **OnePay: 一句话接入模拟收费** | 粘贴报价，检查路由和渠道。确认后只生成一个新目录，原工程保持不变 |
+| Python 3.9+ 后端 | 在仓库根目录运行 `python3 -m pip install ./packages/python` | 打开[接入应用](https://onepay-beta.firmsaffron7.chatgpt.site/developer)，选择 **Python SDK**。在服务端运行示例，核对项目编号、余额和近 7 天用量 |
+
+[![Python 接入示例，左侧为服务端配置模板，右侧是安装命令和只读查询](docs/images/developer-python.png)](packages/python)
+
+Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites 项目还可以查用量、查询或取消月订阅。查看[完整示例](packages/python/README.md)。扩展与 SDK 均提供源码安装方式。
+
+需要测试微信支付接口时，请看[微信付款码仿真验收](SANDBOX.md#微信付款码仿真验收)。[微信官方验收指引](https://pay.wechatpay.cn/doc/v2/merchant/4011984810)限定了仿真系统支持的接口。公网收银台继续使用 OnePay 模拟，官方付款码用例仅在本机单独运行。
 
 ### 商户绑定店铺，运营员核对佣金
 
@@ -84,6 +99,8 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 | 买家 | 通过收银台链接确认或取消模拟订单，无需商户账号。 |
 
 公网版只读核验 Creem 测试商品和店铺标识，不保存测试密钥。**审核通过后仍然模拟支付。** 一笔 $4.99 的订单按 1% 试算，佣金为 $0.05。模拟收讫后若整单退款，重新对账会产生 $0.05 美元抵扣。
+
+运营员可以把范围从 **已加载** 切换到 **筛选结果**，按待对账、待收讫或有抵扣筛选项目。人民币和美元分别列示。导出 CSV 时只包含当前筛选的项目，每个项目两行。
 
 [查看店铺绑定和运营指南](deploy/sites/public-beta.md#绑定测试店铺)
 

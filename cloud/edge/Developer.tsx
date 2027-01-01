@@ -7,6 +7,7 @@ import {
   mcpConfig,
   offerText,
   projectId,
+  pythonSample,
   sdkSample,
   validBuyer,
   type Project,
@@ -432,7 +433,7 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
 }
 
 function Connect({ project }: { project: Project }) {
-  const [kind, setKind] = useState<'agent' | 'cli' | 'sdk'>('agent');
+  const [kind, setKind] = useState<'agent' | 'cli' | 'sdk' | 'python' | 'vscode'>('agent');
   const [paths, setPaths] = useState(initialPaths);
   const prompt = agentPrompt(project.offer, project);
   const config = mcpConfig(location.origin, project.id, paths);
@@ -452,15 +453,36 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
       <section className="card dc-setup">
         <Options
           label="接入方式"
-          choices={{ agent: 'AI 助手', cli: '命令行', sdk: 'Node.js SDK' }}
+          choices={{
+            agent: 'AI 助手',
+            vscode: 'VS Code',
+            cli: '命令行',
+            sdk: 'Node.js SDK',
+            python: 'Python SDK',
+          }}
           selected={kind}
           onChange={setKind}
         />
-        <h2>先配置服务端</h2>
-        <p>
-          使用 Node.js 22.13 或更高版本。把下面的变量保存到仓库和应用目录外的专用文件，限制为本人可读。
-        </p>
-        <Snippet title="onepay.env 模板" value={env} />
+        {kind === 'vscode' ? (
+          <>
+            <h2>绑定云端测试项目</h2>
+            <p>
+              在扩展里使用以下两项设置。项目密钥请在 VS Code
+              的保密输入框中单独输入，由编辑器的密钥存储保管。
+            </p>
+            <Snippet title="服务地址" value={location.origin} />
+            <Snippet title="项目编号" value={project.id} />
+          </>
+        ) : (
+          <>
+            <h2>先配置服务端</h2>
+            <p>
+              {kind === 'python' ? '使用 Python 3.9 或更高版本。' : '使用 Node.js 22.13 或更高版本。'}
+              把下面的变量保存到仓库和应用目录外的专用文件，限制为本人可读。运行示例前将变量注入服务端进程。
+            </p>
+            <Snippet title="onepay.env 模板" value={env} />
+          </>
+        )}
         <p>
           密钥只在创建项目时显示一次。若已遗失，可返回工作台轮换，旧密钥将失效。不要把密钥粘贴给 AI
           或填到本页。
@@ -518,6 +540,49 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
               核对返回的 route、offer 和
               verified。生成后请审阅新副本，确认代码和依赖可信再启动。工具不会自动安装或执行项目。
             </p>
+          </>
+        ) : kind === 'vscode' ? (
+          <>
+            <h2>在 VS Code 里预检并生成副本</h2>
+            <ol className="dc-guide">
+              <li>
+                按
+                <a href={repo + '/tree/main/packages/vscode'} target="_blank" rel="noreferrer">
+                  扩展安装说明
+                </a>
+                安装 VSIX。打开可信的 Next.js App Router 项目，需使用 TypeScript。
+              </li>
+              <li>
+                在命令面板运行 <b>OnePay: 配置接入工具</b>，选择已安装依赖的 OnePay 仓库和 Node.js 22.13
+                以上版本。
+              </li>
+              <li>
+                运行 <b>OnePay: 保存云端测试项目</b>，核对服务地址和项目编号，按提示输入项目测试密钥。
+              </li>
+              <li>
+                运行 <b>OnePay: 一句话接入模拟收费</b>，选择云端测试并使用下面的项目报价。
+              </li>
+            </ol>
+            <div className="dc-instruction">
+              <p>{offerText(project.offer, project)}</p>
+              <Copy value={offerText(project.offer, project)} label="复制项目报价" />
+            </div>
+            <p>
+              核对预检结果中的接口、渠道、周期和价格。确认后才会生成新副本，原工程保持不变。运行前请先审阅副本。
+            </p>
+          </>
+        ) : kind === 'python' ? (
+          <>
+            <h2>用 Python 查询余额和用量</h2>
+            <p>在已克隆的 OnePay 仓库根目录使用虚拟环境安装。以下命令从本地源码安装 SDK。</p>
+            <Snippet title="安装 Python SDK" value="python3 -m pip install ./packages/python" />
+            <Snippet title="Python · 只读查询" value={pythonSample(project.id)} />
+            <p>
+              确认可用次数与 API 调试中的 demo-buyer 一致。近 7 天的任务数来自整个项目，按 UTC 日期统计。
+            </p>
+            <a href={repo + '/tree/main/packages/python'} target="_blank" rel="noreferrer">
+              查看预留、扣次与模拟下单示例
+            </a>
           </>
         ) : kind === 'cli' ? (
           <>

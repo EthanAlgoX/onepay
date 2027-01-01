@@ -7,6 +7,7 @@ import {
   agentPrompt,
   initialPaths,
   mcpConfig,
+  pythonSample,
   sdkSample,
   validBuyer,
 } from '../cloud/edge/onboarding.ts';
@@ -90,6 +91,18 @@ test('wizard pins both service origin and project, omitting keys and credentials
     mcpConfig(origin, id, { ...initialPaths, project: 'C:\\example\\app', output: 'C:\\example\\copy' }),
   );
 });
+test('Python example only embeds a validated project ID and runs read-only calls', () => {
+  const sample = pythonSample(id);
+  assert.equal(pythonSample(id + '" or True'), '');
+  assert.equal(pythonSample('op_test_' + randomBytes(32).toString('hex')), '');
+  assert.ok(sample.includes(id));
+  assert.ok(sample.includes('os.environ["ONEPAY_CLOUD_KEY"]'));
+  assert.deepEqual(
+    [...sample.matchAll(/client\.(\w+)\(/g)].map((m) => m[1]),
+    ['project', 'balance', 'usage'],
+  );
+});
+
 test('invalid paths, unexpected origins and leaked checkout or recovery tokens do not generate usable snippets', () => {
   for (const origin of [
     'not a url',

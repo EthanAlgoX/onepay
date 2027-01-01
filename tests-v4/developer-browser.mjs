@@ -158,7 +158,24 @@ try {
   await click('Node.js SDK');
   await fits();
   assert.ok((await page.locator('.dc-recipe').innerText()).includes(pid));
+  stage = 'Python SDK and VS Code';
+  await click('Python SDK');
+  await show('用 Python 查询余额和用量');
+  const python = await page.locator('.dc-recipe').innerText();
+  assert.ok(
+    python.includes(pid) && python.includes('client.usage()') && python.includes('client.balance('),
+  );
+  await fits();
+  await click('VS Code');
+  await show('绑定云端测试项目');
+  assert.deepEqual(await page.locator('.dc-setup pre').allTextContents(), [base, pid]);
+  const quote = await page.locator('.dc-instruction p').innerText();
+  assert.ok(prompt.endsWith(quote) && !quote.includes(pid));
+  assert.equal(await page.locator('.dc-connect input').count(), 0);
+  await fits();
   await width(1100);
+  await click('Python SDK');
+  await sample('developer-python');
   await click('AI 助手');
   stage = 'ledger invariance';
   assert.deepEqual(before, await snapshot());
@@ -195,7 +212,7 @@ try {
   assert.ok(logout.ok());
   assert.equal((await page.request.get(base + '/console/projects')).status(), 401);
   console.log(
-    'PASS developer guide, both isolated flows, 3 read-only queries, API examples, project-bound MCP configuration, unchanged ledger, signed out',
+    'PASS developer guide, both isolated flows, 3 read-only queries, Node, Python, VS Code, project-bound MCP configuration, unchanged ledger, signed out',
   );
 } catch (e) {
   console.error(

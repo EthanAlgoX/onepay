@@ -1,0 +1,137 @@
+"""Typed response dictionaries. Field names match the OnePay JSON API."""
+
+from typing import Literal, Optional, TypedDict
+
+
+Channel = Literal["alipay", "wechat", "creem"]
+
+
+class Offer(TypedDict):
+    free: int
+    pack: int
+    cny: int
+    usd: int
+
+
+class _Plan(TypedDict, total=False):
+    billing: Literal["monthly"]
+
+
+class Project(_Plan):
+    id: str
+    name: str
+    offer: Offer
+    channels: list[Channel]
+    feeBps: int
+    enabled: bool
+    mode: Literal["test"]
+
+
+class Subscription(TypedDict):
+    status: Literal["none", "active", "cancelled", "expired"]
+    periodStart: Optional[str]
+    periodEnd: Optional[str]
+    remaining: int
+    orderId: Optional[str]
+    channel: Optional[Channel]
+
+
+class _BalanceExtras(TypedDict, total=False):
+    wechat: int
+    subscription: Subscription
+
+
+class Balance(_BalanceExtras):
+    customerId: str
+    free: int
+    alipay: int
+    creem: int
+    available: int
+    reserved: int
+
+
+class _Period(_Plan, total=False):
+    periodStart: Optional[str]
+    periodEnd: Optional[str]
+
+
+class Order(_Period):
+    id: str
+    customerId: str
+    channel: Channel
+    amount: int
+    currency: Literal["CNY", "USD"]
+    pack: int
+    remaining: int
+    status: Literal["pending", "paid", "refunded", "cancelled"]
+    checkoutUrl: str
+    createdAt: str
+    fee: int
+    net: int
+
+
+class OrderPage(TypedDict):
+    items: list[Order]
+    nextCursor: Optional[str]
+
+
+class Reservation(TypedDict):
+    id: str
+    customerId: str
+    taskId: str
+    status: Literal["reserved", "committed", "released", "expired"]
+    source: Literal["free", "alipay", "wechat", "creem"]
+    expiresAt: str
+    createdAt: str
+
+
+class SettlementBucket(TypedDict):
+    sales: int
+    refunds: int
+    gross: int
+    reversed: int
+    fee: int
+    net: int
+
+
+class SettlementTotals(TypedDict):
+    CNY: SettlementBucket
+    USD: SettlementBucket
+
+
+class SettlementBatch(TypedDict):
+    id: str
+    createdAt: str
+    totals: SettlementTotals
+
+
+class SettlementReport(TypedDict):
+    pending: SettlementTotals
+    batches: list[SettlementBatch]
+
+
+class UsageCounters(TypedDict):
+    committed: int
+    customers: int
+    free: int
+    paid: int
+    alipay: int
+    wechat: int
+    creem: int
+    monthly: int
+    reserved: int
+    released: int
+    expired: int
+
+
+class DailyUsage(UsageCounters):
+    date: str
+
+
+UsageTotals = TypedDict("UsageTotals", {"7": UsageCounters, "30": UsageCounters})
+
+
+class UsageReport(TypedDict):
+    asOf: str
+    totals: UsageTotals
+    days: list[DailyUsage]
