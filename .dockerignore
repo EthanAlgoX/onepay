@@ -1,0 +1,8 @@
+**
+!cloud/
+cloud/**
+!cloud/start.mjs
+!cloud/ledger.mjs
+!cloud/server.mjs
+!cloud/pages.mjs
+!cloud/openapi.json

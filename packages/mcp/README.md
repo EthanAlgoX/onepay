@@ -1,0 +1,80 @@
+# OnePay MCP Server
+
+通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 5 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付宝或 Creem 发起付款。
+
+## 接入客户端
+
+1. 安装 Node.js 22.13 或更新版本，准备可用的 [OnePay 服务](../../README.md) 和项目测试密钥。保持服务运行。
+2. 在仓库根目录运行以下命令。此服务直接引用仓库中的 [Node.js SDK](../sdk)，请保留两个目录。
+
+   ```sh
+   npm --prefix packages/mcp ci --ignore-scripts
+   npm --prefix packages/mcp test
+   ```
+
+3. 配置客户端以子进程方式启动服务。把路径换成当前仓库的绝对路径。此例假设客户端通过环境变量安全地向子进程传入项目测试密钥。
+
+   ```json
+   {
+     "mcpServers": {
+       "onepay": {
+         "command": "node",
+         "args": ["/absolute/path/to/onepay/packages/mcp/index.js"],
+         "env": {
+           "ONEPAY_BASE_URL": "http://127.0.0.1:8787"
+         }
+       }
+     }
+   }
+   ```
+
+4. 使用客户端的密钥管理功能或环境变量转发功能，把 `ONEPAY_API_KEY` 注入 **MCP 子进程**。有些客户端不会自动继承终端变量。不要把真实值写在对话、命令行参数或版本库里。重启客户端后请求列出工具，确认只看到下表的查询工具。
+
+| 环境变量 | 说明 |
+| --- | --- |
+| `ONEPAY_API_KEY` | 必填。使用服务端签发的项目测试密钥，前缀为 `op_test_`。不接受管理密钥 |
+| `ONEPAY_BASE_URL` | 默认 `http://127.0.0.1:8787`。远程服务使用 HTTPS，填写源站地址，不加 `/v1` |
+| `ONEPAY_MCP_ALLOW_WRITES` | 默认为关闭。仅值 `1` 注册写入工具，改动后重启子进程 |
+
+请直接使用 `node packages/mcp/index.js` 启动，避免包管理器的额外输出干扰 JSON-RPC。程序等待客户端通过标准输入发送消息，标准输出保留给协议。它不会监听公网端口。
+
+## 工具
+
+| 默认查询工具 | 参数 | 返回的数据 |
+| --- | --- | --- |
+| `onepay_project` | `{}` | 项目、可用渠道、免费次数、次数包与费率 |
+| `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数 |
+| `onepay_get_order` | `orderId` | 单笔模拟订单及余额 |
+| `onepay_list_orders` | 可选 `customerId`、`limit`、`cursor` | 项目订单，单页 1 至 100 条。把 `nextCursor` 用作下一页的 `cursor` |
+| `onepay_get_reservation` | `reservationId` | 查询预留状态和过期时间 |
+
+| 可选写入工具 | 参数 | 使用时机 |
+| --- | --- | --- |
+| `onepay_create_checkout` | `customerId`、`channel`、`idempotencyKey` | 经用户同意创建模拟订单。渠道填 `alipay` 或 `creem`。重试同一订单时沿用原幂等键 |
+| `onepay_reserve` | `customerId`、`taskId` | 执行任务前预留 1 次。重试同一任务时沿用原任务号 |
+| `onepay_commit` | `reservationId` | 原任务成功后确认消耗 1 次 |
+| `onepay_release` | `reservationId` | 原任务失败或用户取消时归还预留次数 |
+
+金额单位为分或美分，`feeBps` 单位为基点。客户号、任务号、幂等键最长 128 个字符，首字符是英文字母或数字，其余可以包含 `_ . : -`。为每位客户提供不含个人信息的稳定 ID。
+
+工具调用成功时，`structuredContent` 包含结果，同时提供 JSON 文本。OnePay API 返回错误时，`isError` 为真，`structuredContent.error.code` 包含错误码。参数不合法时，MCP 客户端或服务端可能在发出 HTTP 请求之前直接拒绝调用。
+
+## 可以交给助手的指令
+
+> 查询当前 OnePay 项目的次数包价格和客户 demo-user 的剩余额度。只查询，不创建订单。
+
+启用写入后，可用下面的例子验证预留和归还。
+
+> 为客户 demo-user 的任务 rewrite-42 预留 1 次，查询本次预留的状态。如果状态为 reserved，模拟任务失败并释放预留，再核对余额。如果额度不足，停止并告诉我。
+
+只有状态为 `reserved` 的预留可供执行。收到 `committed` 时不要再次执行原任务。收到 `released` 或 `expired` 时，需要为新的执行分配新的任务号。网络中断时先查原预留或订单，避免重复操作。
+
+如果返回 `402 insufficient_credits`，经用户确认后才能创建结账链接。由买家在浏览器中自行确认模拟付款，再由助手查询订单状态。只有创建订单工具会返回私有链接，查询工具不会返回该字段。服务没有确认支付、退款或管理密钥的工具。
+
+## 使用边界
+
+- 单个 MCP 进程可查看整个项目的测试订单和客户余额，仅供受信任的项目开发者使用。不要把它直接开放给终端买家。
+- 只读限制控制此 MCP 进程暴露的工具，底层项目密钥仍有 API 写权限。请将它隔离在受信任的进程里。
+- 测试通过官方 MCP Client 启动真实 stdio 子进程，使用临时本机 HTTP 服务和随机测试密钥，无需支付账号。
+
+参考 [MCP TypeScript SDK 的 stdio 接入文档](https://github.com/modelcontextprotocol/typescript-sdk/blob/v1.x/docs/server.md)。

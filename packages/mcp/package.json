@@ -1,0 +1,27 @@
+{
+  "name": "@onepay-dev/mcp",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "OnePay billing tools for trusted MCP clients over stdio",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EthanAlgoX/onepay.git",
+    "directory": "packages/mcp"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "onepay-mcp": "./index.js"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  }
+}

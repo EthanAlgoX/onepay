@@ -1,0 +1,103 @@
+export interface OnePayOptions {
+  /** Server origin only, e.g. https://billing.example.com. HTTP is allowed for loopback. */
+  baseUrl: string;
+  /** Secret project test key, never a browser credential. */
+  apiKey: string;
+  fetch?: typeof globalThis.fetch;
+  /** Per-request deadline, in milliseconds. Defaults to 10000. */
+  timeoutMs?: number;
+}
+
+export type Channel = 'alipay' | 'creem';
+export interface Project {
+  id: string;
+  name: string;
+  /** Prices in fen (CNY) and cents (USD). */
+  offer: { free: number; pack: number; cny: number; usd: number };
+  channels: Channel[];
+  feeBps: number;
+  enabled: boolean;
+  mode: 'test';
+}
+
+export interface Balance {
+  customerId: string;
+  free: number;
+  alipay: number;
+  creem: number;
+  available: number;
+  reserved: number;
+}
+
+export interface CreateCheckoutInput {
+  customerId: string;
+  channel: Channel;
+  /** Reuse only for retries of the same purchase. */
+  idempotencyKey: string;
+}
+
+export interface Order {
+  id: string;
+  customerId: string;
+  channel: Channel;
+  /** Amount, fee and net are denominated in the currency's minor units. */
+  amount: number;
+  currency: 'CNY' | 'USD';
+  pack: number;
+  remaining: number;
+  status: 'pending' | 'paid' | 'refunded' | 'cancelled';
+  checkoutUrl: string;
+  createdAt: string;
+  fee: number;
+  net: number;
+}
+
+export interface OrderQuery {
+  customerId?: string;
+  /** Page size, from 1 to 100. Defaults to 20. */
+  limit?: number;
+  cursor?: string | null;
+}
+
+export interface OrderPage {
+  items: Order[];
+  nextCursor: string | null;
+}
+
+export interface ReserveInput {
+  customerId: string;
+  /** An application-defined ID for one logical task. */
+  taskId: string;
+}
+
+export interface Reservation {
+  id: string;
+  customerId: string;
+  taskId: string;
+  status: 'reserved' | 'committed' | 'released' | 'expired';
+  source: 'free' | Channel;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export class OnePayError extends Error {
+  constructor(status: number, code: string, message: string, requestId?: string);
+  /** HTTP status or zero for transport failures. */
+  readonly status: number;
+  readonly code: string;
+  readonly requestId?: string;
+}
+
+export class OnePay {
+  constructor(options: OnePayOptions);
+  project(): Promise<Project>;
+  balance(customerId: string): Promise<Balance>;
+  createCheckout(input: CreateCheckoutInput): Promise<Order>;
+  getOrder(orderId: string): Promise<Order>;
+  listOrders(query?: OrderQuery): Promise<OrderPage>;
+  refund(orderId: string): Promise<Order>;
+  reserve(input: ReserveInput): Promise<Reservation>;
+  getReservation(id: string): Promise<Reservation>;
+  commit(id: string): Promise<Reservation>;
+  release(id: string): Promise<Reservation>;
+}

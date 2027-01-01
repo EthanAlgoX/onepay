@@ -1,0 +1,32 @@
+{
+  "name": "@onepay-dev/sdk",
+  "version": "0.4.0",
+  "description": "Server-side Node.js client for the OnePay test billing API",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EthanAlgoX/onepay.git",
+    "directory": "packages/sdk"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -1,0 +1,259 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OnePay Cloud",
+    "version": "0.4.0",
+    "description": "仅模拟交易。服务端使用项目密钥访问 /v1，管理接口单独使用管理密钥。金额均为整数分或美分。请勿将密钥或订单链接写入公开日志。"
+  },
+  "servers": [{ "url": "/" }],
+  "security": [{ "ProjectKey": [] }],
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "health", "tags": ["服务"], "summary": "检查服务状态", "security": [],
+        "responses": {
+          "200": { "description": "服务正常，直接返回状态", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["ok", "version", "mode"],
+            "properties": { "ok": { "const": true }, "version": { "const": "0.4.0" }, "mode": { "const": "test" } }
+          } } } }
+        }
+      }
+    },
+    "/v1/project": {
+      "get": {
+        "operationId": "project", "tags": ["项目"], "summary": "读取当前项目、渠道和报价",
+        "responses": { "200": { "$ref": "#/components/responses/Project" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/customers/{customerId}/balance": {
+      "get": {
+        "operationId": "balance", "tags": ["额度"], "summary": "读取用户可用和预留次数",
+        "parameters": [{ "in": "path", "name": "customerId", "required": true, "schema": { "$ref": "#/components/schemas/Identifier" } }],
+        "responses": {
+          "200": { "description": "可用次数已扣除临时预留", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/Balance" } }
+          } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/checkouts": {
+      "post": {
+        "operationId": "createCheckout", "tags": ["订单"], "summary": "创建模拟订单，返回订单及收银台 URL",
+        "description": "金额和次数由服务端决定。相同项目下，同一个幂等键搭配相同用户和渠道返回原订单。更换参数返回 409。请向买家展示 checkoutUrl，再通过订单接口核对状态。",
+        "parameters": [{ "in": "header", "name": "Idempotency-Key", "required": true, "description": "每笔新购买使用新的键，重试须复用原键。", "schema": { "$ref": "#/components/schemas/Identifier" } }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["customerId", "channel"],
+          "properties": { "customerId": { "$ref": "#/components/schemas/Identifier" }, "channel": { "$ref": "#/components/schemas/Channel" } }
+        }, "example": { "customerId": "demo-user", "channel": "creem" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Order" }, "409": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/orders": {
+      "get": {
+        "operationId": "listOrders", "tags": ["订单"], "summary": "按创建顺序倒序分页查询项目订单",
+        "parameters": [
+          { "in": "query", "name": "customerId", "schema": { "$ref": "#/components/schemas/Identifier" } },
+          { "in": "query", "name": "limit", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+          { "in": "query", "name": "cursor", "description": "传入上一页的 nextCursor，沿用原筛选条件。", "schema": { "$ref": "#/components/schemas/OrderId" } }
+        ],
+        "responses": {
+          "200": { "description": "下一页游标为 null 时已到末页", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["data"], "properties": { "data": {
+              "type": "object", "required": ["items", "nextCursor"],
+              "properties": {
+                "items": { "type": "array", "items": { "$ref": "#/components/schemas/Order" } },
+                "nextCursor": { "oneOf": [{ "$ref": "#/components/schemas/OrderId" }, { "type": "null" }] }
+              }
+            } }
+          } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/orders/{orderId}": {
+      "get": {
+        "operationId": "getOrder", "tags": ["订单"], "summary": "按订单号查询支付状态和余量",
+        "parameters": [{ "$ref": "#/components/parameters/OrderId" }],
+        "responses": { "200": { "$ref": "#/components/responses/Order" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/orders/{orderId}/refund": {
+      "post": {
+        "operationId": "refund", "tags": ["订单"], "summary": "模拟整单退款，收回该订单的未用次数",
+        "description": "重复退款返回原结果。非已付订单或仍有活动预留时返回 409。",
+        "parameters": [{ "$ref": "#/components/parameters/OrderId" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": { "200": { "$ref": "#/components/responses/Order" }, "409": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/reservations": {
+      "post": {
+        "operationId": "reserve", "tags": ["额度"], "summary": "预留本次任务的 1 次额度",
+        "description": "同一项目、用户和 taskId 只会产生一条预留。重试返回现有状态，已释放或过期不会重新预留。额度不足返回 402。成功后应及时确认或释放，默认预留 300 秒。",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["customerId", "taskId"],
+          "properties": { "customerId": { "$ref": "#/components/schemas/Identifier" }, "taskId": { "$ref": "#/components/schemas/Identifier" } }
+        }, "example": { "customerId": "demo-user", "taskId": "rewrite-001" } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Reservation" }, "402": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/reservations/{reservationId}": {
+      "get": {
+        "operationId": "getReservation", "tags": ["额度"], "summary": "查询本次预留状态",
+        "parameters": [{ "$ref": "#/components/parameters/ReservationId" }],
+        "responses": { "200": { "$ref": "#/components/responses/Reservation" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/reservations/{reservationId}/commit": {
+      "post": {
+        "operationId": "commit", "tags": ["额度"], "summary": "任务成功后确认扣次，重复确认不再扣次",
+        "parameters": [{ "$ref": "#/components/parameters/ReservationId" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": { "200": { "$ref": "#/components/responses/Reservation" }, "409": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/reservations/{reservationId}/release": {
+      "post": {
+        "operationId": "release", "tags": ["额度"], "summary": "任务失败时释放预留，重复释放不再返还",
+        "parameters": [{ "$ref": "#/components/parameters/ReservationId" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": { "200": { "$ref": "#/components/responses/Reservation" }, "409": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/admin/projects": {
+      "post": {
+        "operationId": "createProject", "tags": ["管理"], "summary": "创建独立项目并签发测试密钥", "security": [{ "AdminKey": [] }],
+        "requestBody": { "required": true, "content": { "application/json": {
+          "schema": { "$ref": "#/components/schemas/ProjectInput" },
+          "example": { "name": "CopyLab", "offer": { "free": 1, "pack": 20, "cny": 1990, "usd": 499 } }
+        } } },
+        "responses": { "200": { "$ref": "#/components/responses/IssuedKey" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/admin/projects/{id}/rotate": {
+      "post": {
+        "operationId": "rotateKey", "tags": ["管理"], "summary": "更换项目密钥，旧密钥立即失效", "security": [{ "AdminKey": [] }],
+        "description": "默认项目由服务环境变量管理，尝试轮换会返回 409。请更新 ONEPAY_API_KEY 并重启服务。",
+        "parameters": [{ "$ref": "#/components/parameters/ProjectId" }],
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": { "200": { "$ref": "#/components/responses/IssuedKey" }, "409": { "$ref": "#/components/responses/Error" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/admin/projects/{id}/status": {
+      "post": {
+        "operationId": "setProjectStatus", "tags": ["管理"], "summary": "启用或暂停项目", "security": [{ "AdminKey": [] }],
+        "description": "暂停后禁止新下单、付款和新预留。已存在的预留可以结算。",
+        "parameters": [{ "$ref": "#/components/parameters/ProjectId" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "additionalProperties": false, "required": ["enabled"], "properties": { "enabled": { "type": "boolean" } }
+        } } } },
+        "responses": { "200": { "$ref": "#/components/responses/Project" }, "default": { "$ref": "#/components/responses/Error" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ProjectKey": { "type": "http", "scheme": "bearer", "description": "服务端项目密钥 ONEPAY_API_KEY，前缀 op_test_。" },
+      "AdminKey": { "type": "http", "scheme": "bearer", "description": "独立的管理密钥 ONEPAY_ADMIN_KEY，前缀 op_admin_。不得下发给 SDK 用户或 MCP 客户端。" }
+    },
+    "parameters": {
+      "ProjectId": { "name": "id", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ProjectId" } },
+      "OrderId": { "name": "orderId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/OrderId" } },
+      "ReservationId": { "name": "reservationId", "in": "path", "required": true, "schema": { "$ref": "#/components/schemas/ReservationId" } }
+    },
+    "requestBodies": {
+      "Empty": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false }, "example": {} } } }
+    },
+    "responses": {
+      "Project": { "description": "项目信息", "content": { "application/json": { "schema": {
+        "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/Project" } }
+      } } } },
+      "IssuedKey": { "description": "仅本次响应提供密钥，请保存在服务端", "content": { "application/json": { "schema": {
+        "type": "object", "required": ["data"], "properties": { "data": {
+          "type": "object", "required": ["project", "apiKey"], "properties": {
+            "project": { "$ref": "#/components/schemas/Project" }, "apiKey": { "type": "string", "pattern": "^op_test_[a-f0-9]{64}$" }
+          }
+        } }
+      } } } },
+      "Order": { "description": "模拟订单", "content": { "application/json": { "schema": {
+        "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/Order" } }
+      } } } },
+      "Reservation": { "description": "预留记录", "content": { "application/json": { "schema": {
+        "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/Reservation" } }
+      } } } },
+      "Error": { "description": "请求失败。使用 requestId 排查问题，按 error.code 处理重试。", "content": { "application/json": { "schema": {
+        "type": "object", "required": ["error", "requestId"],
+        "properties": {
+          "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } },
+          "requestId": { "type": "string" }
+        }
+      } } } }
+    },
+    "schemas": {
+      "Identifier": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$", "minLength": 1, "maxLength": 128 },
+      "OrderId": { "type": "string", "pattern": "^ord_[a-f0-9]{32}$" },
+      "ProjectId": { "type": "string", "pattern": "^prj_(default|[a-f0-9]{32})$" },
+      "ReservationId": { "type": "string", "pattern": "^rsv_[a-f0-9]{32}$" },
+      "Channel": { "type": "string", "enum": ["alipay", "creem"] },
+      "Count": { "type": "integer", "minimum": 0 },
+      "Price": { "type": "integer", "minimum": 1, "maximum": 99999999, "description": "整数分或美分" },
+      "Offer": {
+        "type": "object", "additionalProperties": false, "required": ["free", "pack", "cny", "usd"],
+        "properties": {
+          "free": { "type": "integer", "minimum": 0, "maximum": 100000 },
+          "pack": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "cny": { "$ref": "#/components/schemas/Price" }, "usd": { "$ref": "#/components/schemas/Price" }
+        }
+      },
+      "ProjectInput": {
+        "type": "object", "additionalProperties": false, "required": ["name", "offer"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^(?=.*\\S)[^\\u0000-\\u001f]+$" },
+          "offer": { "$ref": "#/components/schemas/Offer" },
+          "channels": { "type": "array", "items": { "$ref": "#/components/schemas/Channel" }, "uniqueItems": true, "minItems": 1, "maxItems": 2, "default": ["alipay", "creem"] },
+          "feeBps": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 100, "description": "服务费率，100 表示 1%" }
+        }
+      },
+      "Project": {
+        "type": "object", "required": ["id", "name", "offer", "channels", "feeBps", "enabled", "mode"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/ProjectId" }, "name": { "type": "string" }, "offer": { "$ref": "#/components/schemas/Offer" },
+          "channels": { "type": "array", "items": { "$ref": "#/components/schemas/Channel" } }, "feeBps": { "type": "integer" },
+          "enabled": { "type": "boolean" }, "mode": { "const": "test" }
+        }
+      },
+      "Balance": {
+        "type": "object", "required": ["customerId", "free", "alipay", "creem", "available", "reserved"],
+        "properties": {
+          "customerId": { "$ref": "#/components/schemas/Identifier" }, "free": { "$ref": "#/components/schemas/Count" },
+          "alipay": { "$ref": "#/components/schemas/Count" }, "creem": { "$ref": "#/components/schemas/Count" },
+          "available": { "$ref": "#/components/schemas/Count", "description": "免费及两渠道可用次数合计" },
+          "reserved": { "$ref": "#/components/schemas/Count" }
+        }
+      },
+      "Order": {
+        "type": "object", "required": ["id", "customerId", "channel", "currency", "amount", "pack", "remaining", "status", "fee", "net", "createdAt", "checkoutUrl"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/OrderId" }, "customerId": { "$ref": "#/components/schemas/Identifier" },
+          "channel": { "$ref": "#/components/schemas/Channel" }, "currency": { "type": "string", "enum": ["CNY", "USD"] },
+          "amount": { "$ref": "#/components/schemas/Price" }, "pack": { "type": "integer", "minimum": 1 },
+          "remaining": { "$ref": "#/components/schemas/Count" },
+          "status": { "type": "string", "enum": ["pending", "paid", "cancelled", "refunded"] },
+          "fee": { "type": "integer", "minimum": 0, "description": "已支付订单的试算服务费，其他状态为 0" },
+          "net": { "type": "integer", "minimum": 0, "description": "已支付金额减服务费，其他状态为 0" },
+          "createdAt": { "type": "string", "format": "date-time" }, "checkoutUrl": { "type": "string", "format": "uri" }
+        }
+      },
+      "Reservation": {
+        "type": "object", "required": ["id", "customerId", "taskId", "source", "status", "createdAt", "expiresAt"],
+        "properties": {
+          "id": { "$ref": "#/components/schemas/ReservationId" }, "customerId": { "$ref": "#/components/schemas/Identifier" },
+          "taskId": { "$ref": "#/components/schemas/Identifier" }, "source": { "type": "string", "enum": ["free", "alipay", "creem"] },
+          "status": { "type": "string", "enum": ["reserved", "committed", "released", "expired"] },
+          "createdAt": { "type": "string", "format": "date-time" }, "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

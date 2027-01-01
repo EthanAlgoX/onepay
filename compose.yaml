@@ -1,0 +1,17 @@
+services:
+  api:
+    build: .
+    environment:
+      ONEPAY_PUBLIC_URL: ${ONEPAY_PUBLIC_URL:-http://127.0.0.1:8787}
+      ONEPAY_API_KEY: ${ONEPAY_API_KEY:?Use docker compose --env-file .data/cloud.env}
+      ONEPAY_ADMIN_KEY: ${ONEPAY_ADMIN_KEY:-}
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - onepay-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+volumes:
+  onepay-data:

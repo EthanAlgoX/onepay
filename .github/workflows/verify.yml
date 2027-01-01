@@ -1,0 +1,57 @@
+name: Verify OnePay
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  ONEPAY_ALLOW_SANDBOX: '0'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install pinned dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix packages/mcp ci --no-audit --no-fund
+      - name: Cloud API, SDK and MCP
+        run: |
+          npm run test:v4
+          npm pack ./packages/sdk --dry-run
+      - name: Run a simulated purchase in Docker and restart against the same volume
+        run: |
+          npm run cloud:init
+          compose() { docker compose --env-file .data/cloud.env "$@"; }
+          trap 'compose down -v' EXIT
+          compose up -d --build --wait --wait-timeout 90
+          npm run cloud:demo
+          compose down
+          compose up -d --wait --wait-timeout 90
+          node --env-file=.data/cloud.env --input-type=module <<'JS'
+          import { OnePay } from './packages/sdk/index.js';
+          const api=new OnePay({baseUrl:process.env.ONEPAY_BASE_URL,apiKey:process.env.ONEPAY_API_KEY});
+          if((await api.listOrders()).items[0]?.remaining!==19)throw Error('Persistence test failed');
+          JS
+      - name: Next.js workbench and generated application
+        run: |
+          npm run check
+          npm test
+          npm run build
+          npm run showcase > /tmp/onepay-showcase.log 2>&1 &
+          runner=$!
+          trap 'kill "$runner" || true' EXIT
+          curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3192/ -o /dev/null || { tail -50 /tmp/onepay-showcase.log; exit 1; }
+          npm run verify

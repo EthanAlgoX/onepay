@@ -1,0 +1,212 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { test } from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+const entry = fileURLToPath(new URL('../index.js', import.meta.url));
+const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+const customerId = 'test.customer';
+const orderId = 'ord_' + 'a'.repeat(32);
+const reservationId = 'rsv_' + 'b'.repeat(32);
+const createdAt = '2027-01-01T04:30:00.000Z';
+const project = {
+  id: 'example',
+  name: 'Demo',
+  mode: 'test',
+  enabled: true,
+  feeBps: 100,
+  offer: { free: 1, pack: 20, cny: 1990, usd: 499 },
+  channels: ['creem', 'alipay'],
+};
+const balance = { customerId, available: 1, reserved: 0, free: 1, alipay: 0, creem: 0 };
+
+async function fixture(t, writes = false) {
+  const calls = [];
+  const http = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    function ok(data) {
+      res.end(JSON.stringify({ data }));
+    }
+    function error(status, code) {
+      res.writeHead(status);
+      res.end(
+        JSON.stringify({
+          error: { code, message: 'sensitive diagnostic ' + apiKey },
+          requestId: 'req_1',
+        }),
+      );
+    }
+    if (req.headers.authorization !== 'Bearer ' + apiKey) return error(401, 'unauthorized');
+    const url = new URL(req.url, baseUrl);
+    let raw = '';
+    for await (const data of req) raw += data;
+    const body = raw ? JSON.parse(raw) : {};
+    const route = req.method + ' ' + url.pathname;
+    calls.push({
+      route,
+      body,
+      query: Object.fromEntries(url.searchParams),
+      key: req.headers['idempotency-key'],
+    });
+    const order = {
+      id: orderId,
+      customerId,
+      channel: 'creem',
+      amount: 499,
+      currency: 'USD',
+      pack: 20,
+      remaining: 0,
+      status: 'pending',
+      checkoutUrl: baseUrl + '/checkout/private-link',
+      createdAt,
+      fee: 0,
+      net: 0,
+    };
+    const hold = {
+      id: reservationId,
+      customerId,
+      taskId: 'rewrite-1',
+      source: 'free',
+      status: 'reserved',
+      createdAt,
+      expiresAt: '2027-01-01T04:35:00.000Z',
+    };
+    switch (route) {
+      case 'GET /v1/project':
+        return ok({ ...project, apiKey });
+      case 'GET /v1/customers/' + customerId + '/balance':
+        return ok(balance);
+      case 'GET /v1/customers/bad-reply/balance':
+        return ok({ invalid: apiKey });
+      case 'GET /v1/orders/' + orderId:
+        return ok(order);
+      case 'GET /v1/orders':
+        return ok({ items: [order], nextCursor: orderId });
+      case 'GET /v1/reservations/' + reservationId:
+        return ok(hold);
+      case 'POST /v1/checkouts':
+        return ok(order);
+      case 'POST /v1/reservations':
+        if (body.taskId === 'no-credit') return error(402, 'insufficient_credits');
+        return ok(hold);
+      case 'POST /v1/reservations/' + reservationId + '/commit':
+        return ok({ ...hold, status: 'committed' });
+      case 'POST /v1/reservations/' + reservationId + '/release':
+        return ok({ ...hold, status: 'released' });
+      default:
+        return error(404, 'not_found');
+    }
+  });
+  http.listen(0, '127.0.0.1');
+  await once(http, 'listening');
+  const baseUrl = 'http://127.0.0.1:' + http.address().port;
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [entry],
+    stderr: 'pipe',
+    env: {
+      ONEPAY_API_KEY: apiKey,
+      ONEPAY_BASE_URL: baseUrl,
+      ...(writes && { ONEPAY_MCP_ALLOW_WRITES: '1' }),
+    },
+  });
+  const client = new Client({ name: 'onepay-mcp-test', version: '0.4.0' });
+  let stderr = '';
+  transport.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  t.after(async () => {
+    await client.close();
+    http.close();
+    http.closeAllConnections();
+    assert.equal(stderr.includes(apiKey), false);
+  });
+  await client.connect(transport);
+  const { tools } = await client.listTools();
+  const call = async (name, args = {}) => {
+    const response = await client.callTool({ name: 'onepay_' + name, arguments: args });
+    assert.equal(JSON.stringify(response).includes(apiKey), false);
+    if (response.structuredContent) {
+      assert.deepEqual(JSON.parse(response.content[0].text), response.structuredContent);
+    }
+    return response;
+  };
+  return { tools, call, calls, baseUrl };
+}
+
+test('read-only stdio advertises five tools, strips private URLs, and fetches through the SDK', async (t) => {
+  const { tools, call, calls } = await fixture(t);
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'onepay_balance',
+    'onepay_get_order',
+    'onepay_get_reservation',
+    'onepay_list_orders',
+    'onepay_project',
+  ]);
+  assert.ok(tools.every((t) => t.annotations.readOnlyHint));
+  assert.deepEqual((await call('project')).structuredContent, project);
+  assert.deepEqual((await call('balance', { customerId })).structuredContent, balance);
+  const order = (await call('get_order', { orderId })).structuredContent;
+  assert.equal(order.id, orderId);
+  assert.equal('checkoutUrl' in order, false);
+  const listing = await call('list_orders', { customerId, cursor: orderId, limit: 1 });
+  assert.equal(JSON.stringify(listing).includes('private-link'), false);
+  assert.deepEqual(listing.structuredContent, { items: [order], nextCursor: orderId });
+  assert.deepEqual(calls.at(-1).query, { customerId, cursor: orderId, limit: '1' });
+  assert.equal((await call('get_reservation', { reservationId })).structuredContent.status, 'reserved');
+  assert.equal((await call('reserve', { customerId, taskId: 'rewrite-1' })).isError, true);
+  assert.equal((await call('list_orders', { limit: 101 })).isError, true);
+  assert.equal(
+    (await call('balance', { customerId, baseUrl: 'https://example.invalid' })).isError,
+    true,
+  );
+  assert.equal(calls.length, 5);
+  assert.equal((await call('balance', { customerId: 'bad-reply' })).isError, true);
+});
+
+test('write opt-in enables checkout, reservation and resolution without payment or refund tools', async (t) => {
+  const { tools, call, calls, baseUrl } = await fixture(t, true);
+  assert.equal(tools.length, 9);
+  assert.deepEqual(
+    tools
+      .filter((t) => !t.annotations.readOnlyHint)
+      .map((t) => t.name)
+      .sort(),
+    ['onepay_commit', 'onepay_create_checkout', 'onepay_release', 'onepay_reserve'],
+  );
+  const input = { customerId, channel: 'creem', idempotencyKey: 'intent-1' };
+  assert.equal((await call('create_checkout', { ...input, amount: 1 })).isError, true);
+  assert.equal((await call('create_checkout', { ...input, idempotencyKey: '' })).isError, true);
+  assert.equal((await call('reserve', { customerId: '../other', taskId: 'task' })).isError, true);
+  assert.equal((await call('commit', { reservationId: 'not-an-id' })).isError, true);
+  assert.equal(calls.length, 0);
+  const order = (await call('create_checkout', input)).structuredContent;
+  assert.equal(order.checkoutUrl, baseUrl + '/checkout/private-link');
+  assert.deepEqual(calls[0].body, { customerId, channel: 'creem' });
+  assert.equal(calls[0].key, 'intent-1');
+  const task = { customerId, taskId: 'rewrite-1' };
+  assert.equal((await call('reserve', task)).structuredContent.id, reservationId);
+  assert.deepEqual(calls.at(-1).body, task);
+  assert.equal((await call('commit', { reservationId })).structuredContent.status, 'committed');
+  assert.equal((await call('release', { reservationId })).structuredContent.status, 'released');
+  const failure = await call('reserve', { customerId, taskId: 'no-credit' });
+  assert.equal(failure.isError, true);
+  assert.equal(failure.structuredContent.error.code, 'insufficient_credits');
+  assert.equal(failure.structuredContent.error.status, 402);
+  assert.equal(JSON.stringify(failure).includes('sensitive diagnostic'), false);
+});
+
+test('invalid startup settings fail closed and never print credentials or corrupt stdout', () => {
+  for (const env of [{}, { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: 'http://untrusted.invalid' }]) {
+    const r = spawnSync(process.execPath, [entry], { env, timeout: 8000, encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.equal(r.stderr.includes(apiKey), false);
+    assert.match(r.stderr, /OnePay MCP startup failed/);
+  }
+});
