@@ -52,7 +52,7 @@ try {
     const res = await ctx.request.get(origin + '/console/projects', { maxRedirects: 0 });
     assert.equal(res.status(), 401);
   };
-  await page.goto(origin + '/');
+  await page.goto(origin + (publicBeta ? '/demo' : '/'));
   if (publicBeta) {
     // The anonymous home is server rendered before the interactive preview hydrates.
     await page.waitForLoadState('networkidle');
@@ -287,7 +287,8 @@ try {
   await assert.rejects(sdk.project(), (e) => e.status === 401);
   if (publicBeta) {
     await page.getByRole('link', { name: '退出登录' }).click();
-    await show('收银台预览');
+    await page.waitForURL(origin + '/');
+    await page.locator('a[href="/demo"]').first().waitFor();
     await expectSignedOut();
     console.log(
       'Passed anonymous preview, signup handoff, local sign-in, merchant preset, read-only fees and sign-out.',

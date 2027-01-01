@@ -36,6 +36,9 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.match(read('onepay/cloud/edge/onboarding.ts'), /onepay_check_connect/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
+  for (const slug of ['demo', 'pricing', 'integrations', 'referrals'])
+    assert.throws(() => read('app/' + slug + '/page.tsx'), { code: 'ENOENT' });
+  assert.doesNotMatch(read('db/schema.ts'), /merchant_referrals/);
   assert.match(read('app/page.tsx'), /requireChatGPTUser\('\/'\)/);
   assert.throws(() => sync('--service-grants'));
   assert.throws(() => sync('--public-beta', '--unknown'));
@@ -45,7 +48,15 @@ test('a public Site requires login at the merchant route and provisions only on 
   const route = sync('--public-beta');
   assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
   assert.match(read('app/signup/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
-  assert.match(read('app/page.tsx'), /merchantEmail/);
+  for (const page of ['app/page.tsx', 'app/pricing/page.tsx', 'app/integrations/page.tsx']) {
+    assert.doesNotMatch(read(page), /merchantEmail|requireChatGPTUser|redirect\(/);
+  }
+  assert.match(read('app/page.tsx'), /<Marketing\/>/);
+  assert.match(read('app/pricing/page.tsx'), /<Marketing pricing\/>/);
+  assert.match(read('app/integrations/page.tsx'), /<Integrations\/>/);
+  assert.match(read('app/demo/page.tsx'), /merchantEmail/);
+  assert.match(read('app/referrals/page.tsx'), /login\?next=referrals/);
+  assert.match(read('db/schema.ts'), /referral_settlements/);
   assert.match(route, /ONEPAY_OPS_HASH/);
   assert.match(route, /mailKey:runtime.ONEPAY_RESEND_KEY/);
   assert.match(route, /mailFrom:runtime.ONEPAY_MAIL_FROM/);

@@ -1,0 +1,25 @@
+import { index as referralIndex } from "drizzle-orm/sqlite-core";
+
+export const referralCodes = sqliteTable('referral_codes', {
+  owner: text('owner').primaryKey(),
+  code: text('code').notNull().unique(),
+  created: integer('created').notNull(),
+});
+
+export const merchantReferrals = sqliteTable('merchant_referrals', {
+  id: text('id').primaryKey(),
+  inviter: text('inviter').notNull().references(() => referralCodes.owner),
+  invitee: text('invitee').notNull().unique(),
+  bps: integer('bps').notNull(),
+  created: integer('created').notNull(),
+}, t => [referralIndex('referral_inviter').on(t.inviter, t.created)]);
+
+export const referralSettlements = sqliteTable('referral_settlements', {
+  referral: text('referral').primaryKey().references(() => merchantReferrals.id),
+  planOrder: text('plan_order').notNull().unique().references(() => merchantPlanOrders.id),
+  amount: integer('amount').notNull(),
+  settled: integer('settled').notNull(),
+  operator: text('operator').notNull(),
+  recovered: integer('recovered'),
+  recoveredBy: text('recovered_by'),
+});

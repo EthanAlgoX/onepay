@@ -22,7 +22,14 @@ async function fixture(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   sql.exec('PRAGMA foreign_keys=ON');
-  for (const schema of ['schema', 'email-schema', 'store-schema', 'ops-schema', 'plan-schema']) {
+  for (const schema of [
+    'schema',
+    'email-schema',
+    'store-schema',
+    'ops-schema',
+    'plan-schema',
+    'referral-schema',
+  ]) {
     sql.exec(readFileSync(new URL('../cloud/edge/' + schema + '.sql', import.meta.url), 'utf8'));
   }
   const prepare = (statement, args = []) => ({
@@ -111,6 +118,171 @@ async function fixture(t) {
   };
   return { api, sql, cookie, secret, login, merchant, ops, summary, pay, pid, create, apiKey };
 }
+
+const refs = '/console/referrals',
+  opsRefs = '/ops-api/referrals';
+const referee = () => ({ email: 'qa-' + randomUUID() + '@example.test', password: hex() });
+const signup = '/account/signup';
+const receipt = { amount: 198, confirm: true };
+async function referred(t) {
+  const f = await fixture(t);
+  const { api } = f;
+  const report = async () => (await api(refs, undefined, { who: owner })).data;
+  const {
+    data: { code },
+  } = await api(refs, {}, { who: owner });
+  const account = referee();
+  const registered = await api(signup, { ...account, referralCode: code.toLowerCase() });
+  assert.equal(registered.status, 200);
+  const id = (await report()).items[0].id;
+  const buyer = registered.cookie.split(';')[0];
+  const plan = (action, body) => api('/console/plan/' + action, body, { cookie: buyer });
+  const first = await startPlan(plan);
+  return { ...f, plan, report, id, first, buyer, account, code };
+}
+
+test('referrals require an authenticated merchant, trusted origin and new independent email signup', async (t) => {
+  const { api, sql, cookie } = await fixture(t);
+  assert.equal((await api(refs)).status, 401);
+  assert.equal((await api(refs, {}, { cookie })).status, 401);
+  assert.equal((await api(opsRefs, undefined, { who: owner })).status, 401);
+  assert.equal((await api(refs, {}, { who: owner, source: 'https://other.test' })).status, 403);
+  assert.equal((await api(refs, { code: 'bad' }, { who: owner })).status, 400);
+  assert.equal((await api(refs, undefined, { who: owner })).data.code, null);
+  const codes = await Promise.all(Array.from({ length: 5 }, () => api(refs, {}, { who: owner })));
+  const code = codes[0].data.code;
+  assert.match(code, /^[0-9A-F]{16}$/);
+  assert.ok(codes.every((r) => r.data.code === code));
+  assert.equal((await api(refs + '?cursor=bad', undefined, { who: owner })).status, 400);
+  const account = referee();
+  for (const referralCode of ['', 'bad', 'Z'.repeat(16), null, 1, code + 'a', '0000000000000000']) {
+    assert.equal((await api(signup, { ...account, referralCode })).status, 400);
+  }
+  assert.equal((await api(signup, { ...account, referralCode: code }, { who: owner })).status, 403);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_accounts').get().n, 0);
+  const email = await api(signup, account);
+  assert.equal(email.status, 200);
+  const asEmail = { cookie: email.cookie.split(';')[0] };
+  const ownCode = (await api(refs, {}, asEmail)).data.code;
+  assert.notEqual(ownCode, code);
+  assert.equal((await api(signup, { ...referee(), referralCode: ownCode }, asEmail)).status, 403);
+  assert.equal((await api(signup, { ...account, referralCode: code })).status, 409);
+  assert.equal((await api('/account/login', { ...account, referralCode: code })).status, 400);
+  assert.equal((await api(refs, undefined, asEmail)).data.totals.invited, 0);
+  assert.equal((await api(refs, undefined, { who: owner })).data.totals.invited, 0);
+});
+
+test('failed referral attribution rolls back registration and duplicate requests never rebind the invitee', async (t) => {
+  const { api, sql } = await fixture(t);
+  const account = referee();
+  const {
+    data: { code },
+  } = await api(refs, {}, { who: owner });
+  sql.exec(
+    "CREATE TRIGGER interrupt BEFORE INSERT ON merchant_referrals BEGIN SELECT RAISE(ABORT,'rollback'); END;",
+  );
+  const body = { ...account, referralCode: code };
+  assert.equal((await api(signup, body)).status, 503);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_accounts').get().n, 0);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_sessions').get().n, 0);
+  sql.exec('DROP TRIGGER interrupt');
+  const other = (await api(refs, {}, { who: 'other' })).data.code;
+  const race = await Promise.all([api(signup, body), api(signup, { ...body, referralCode: other })]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_referrals').get().n, 1);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_sessions').get().n, 1);
+});
+
+test('only the first successful upgrade earns a referral, paid once and recovered once on refund', async (t) => {
+  const { api, sql, cookie, plan, first, buyer, report, id, code, account } = await referred(t);
+  assert.equal((await report()).items[0].status, 'registered');
+  assert.equal((await plan('cancel', first)).status, 200);
+  const draft = await startPlan(plan);
+  const settle = opsRefs + '/' + id + '/settle',
+    recover = opsRefs + '/' + id + '/recover';
+  assert.equal((await api(settle, receipt, { cookie })).status, 409);
+  for (let i = 0; i < 2; i++) assert.equal((await plan('pay', draft)).status, 200);
+  const after = await report();
+  assert.deepEqual(after.totals, {
+    invited: 1,
+    converted: 1,
+    pending: 198,
+    settled: 0,
+    clawback: 0,
+    reversed: 0,
+    recovered: 0,
+  });
+  assert.equal(after.items[0].status, 'pending');
+  assert.equal(after.items[0].merchantId, undefined);
+  assert.equal((await api(refs, undefined, { cookie: buyer })).data.items.length, 0);
+  const operator = (await api(opsRefs, undefined, { cookie })).data;
+  assert.match(operator.items[0].merchantId, /^m_[a-f0-9]{16}$/);
+  for (const priv of [account.email, code, draft.orderId, buyer.split('=')[1]])
+    assert.ok(!JSON.stringify(operator).includes(priv));
+  assert.equal((await api(settle, receipt, { cookie: buyer })).status, 401);
+  assert.equal((await api(settle, receipt, { cookie, who: owner })).status, 409);
+  assert.equal((await api(settle, receipt, { cookie: cookie + '; ' + buyer })).status, 409);
+  assert.equal((await api(settle, receipt, { cookie, source: 'https://other.test' })).status, 403);
+  assert.equal((await api(settle, { amount: 198 }, { cookie })).status, 400);
+  assert.equal((await api(settle, { ...receipt, amount: 199 }, { cookie })).status, 409);
+  const twice = async (path) => {
+    const results = await Promise.all([api(path, receipt, { cookie }), api(path, receipt, { cookie })]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  };
+  await twice(settle);
+  assert.equal((await report()).totals.settled, 198);
+  assert.equal((await api(recover, receipt, { cookie })).status, 409);
+  await plan('refund', draft);
+  const refunded = await report();
+  assert.equal(refunded.totals.clawback, 198);
+  assert.equal(refunded.totals.settled, 0);
+  assert.equal(refunded.items[0].status, 'clawback');
+  await twice(recover);
+  assert.equal((await report()).totals.recovered, 198);
+  const next = await startPlan(plan);
+  await plan('pay', next);
+  assert.equal((await report()).items[0].status, 'recovered');
+  assert.equal((await api(settle, receipt, { cookie })).status, 409);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM referral_settlements').get().n, 1);
+});
+
+test('refunds before settlement void a reward even on repurchase and prevent a stale payout', async (t) => {
+  const { api, cookie, plan, first, report, id } = await referred(t);
+  await plan('pay', first);
+  await plan('refund', first);
+  await plan('pay', await startPlan(plan));
+  const r = await report();
+  assert.equal(r.totals.reversed, 198);
+  assert.equal(r.items[0].status, 'reversed');
+  assert.equal(r.totals.pending, 0);
+  assert.equal((await api(opsRefs + '/' + id + '/settle', receipt, { cookie })).status, 409);
+});
+
+test('referral pagination keeps inviter-bound cursors, stable pages and global operator totals', async (t) => {
+  const { api, cookie, sql } = await fixture(t);
+  for (const who of [owner, 'extra']) {
+    const {
+      data: { code },
+    } = await api(refs, {}, { who });
+    const insert = sql.prepare(
+      'INSERT INTO merchant_referrals(id,inviter,invitee,bps,created) SELECT ?,owner,?,2000,1 FROM referral_codes WHERE code=?',
+    );
+    for (let i = 0; i < 55; i++) insert.run('ref_' + hex().slice(0, 32), hex(), code);
+  }
+  const a = (await api(refs, undefined, { who: owner })).data;
+  assert.equal(a.items.length, 50);
+  const b = (await api(refs + '?cursor=' + a.nextCursor, undefined, { who: owner })).data;
+  assert.equal(b.items.length, 5);
+  assert.equal(b.nextCursor, null);
+  assert.equal(b.totals.invited, 55);
+  assert.equal(new Set([...a.items, ...b.items].map((r) => r.id)).size, 55);
+  assert.equal(
+    (await api(refs + '?cursor=' + a.nextCursor, undefined, { who: 'extra' })).data.items.length,
+    0,
+  );
+  assert.equal((await api(opsRefs, undefined, { cookie })).data.totals.invited, 110);
+  assert.equal((await api(opsRefs + '?cursor=invalid', undefined, { cookie })).status, 400);
+});
 
 function planApi(api, who = owner) {
   return (action = '', body, options = {}) =>

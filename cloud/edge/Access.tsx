@@ -8,6 +8,7 @@ export default function Access({
   usageChat,
   plansChat,
   analyticsChat,
+  referralsChat,
 }: {
   signup: boolean;
   chat: string;
@@ -15,8 +16,10 @@ export default function Access({
   usageChat?: string;
   plansChat?: string;
   analyticsChat?: string;
+  referralsChat?: string;
 }) {
   const [next, setNext] = useState('/merchant');
+  const [referralCode, setReferralCode] = useState('');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -32,11 +35,15 @@ export default function Access({
       else if (params.get('next') === 'usage') setNext('/usage');
       else if (params.get('next') === 'plans') setNext('/plans');
       else if (params.get('next') === 'analytics') setNext('/analytics');
+      else if (params.get('next') === 'referrals') setNext('/referrals');
       if (status === 'reset' || status === 'password')
         setNotice('密码已更新。请重新登录，在「账号安全」生成新恢复码。');
       if (status === 'logout') setNotice('此邮箱账号已在所有设备退出。ChatGPT 登录不受影响。');
       return;
     }
+    const codes = new URLSearchParams(location.search).getAll('ref');
+    if (codes.length === 1 && /^[0-9a-f]{16}$/i.test(codes[0])) setReferralCode(codes[0].toUpperCase());
+    else if (codes.length) setNotice('链接里的邀请码无效。请填写正确的邀请码，或留空注册。');
     const ctrl = new AbortController();
     void fetch('/account/options', {
       method: 'POST',
@@ -73,7 +80,11 @@ export default function Access({
         credentials: 'same-origin',
         cache: 'no-store',
         redirect: 'error',
-        body: JSON.stringify({ email: data.get('email'), password: data.get('password') }),
+        body: JSON.stringify({
+          email: data.get('email'),
+          password: data.get('password'),
+          ...(signup && referralCode.trim() ? { referralCode: referralCode.trim().toUpperCase() } : {}),
+        }),
       });
       const result = (await response.json()) as {
         data?: { userId: string };
@@ -168,6 +179,28 @@ export default function Access({
                 忘记密码？
               </a>
             )}
+            {signup && (
+              <label>
+                邀请码（选填）
+                <input
+                  name="referralCode"
+                  placeholder="16 位邀请码"
+                  value={referralCode}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setReferralCode(e.target.value.trim().toUpperCase())}
+                  maxLength={32}
+                  pattern="[A-Fa-f0-9]{16}"
+                  title="请输入 16 位邀请码，或留空注册"
+                />
+                {referralCode && (
+                  <span className="sub">
+                    仅限本次邮箱注册。首次模拟升级 Pro 后，邀请人可获 20% 模拟返佣。可清空邀请码。用
+                    ChatGPT 登录不参与本次邀请。
+                  </span>
+                )}
+              </label>
+            )}
             {error && (
               <p className="alert" role="alert">
                 {error}
@@ -187,6 +220,7 @@ export default function Access({
                   '/usage': usageChat,
                   '/plans': plansChat,
                   '/analytics': analyticsChat,
+                  '/referrals': referralsChat,
                 } as Record<string, string | undefined>
               )[next] ?? chat
             }

@@ -39,6 +39,10 @@ for (const file of [
   ...(publicBeta
     ? [
         'cloud/edge/PublicHome.tsx',
+        'cloud/edge/Marketing.tsx',
+        'cloud/edge/Integrations.tsx',
+        'cloud/edge/Referrals.tsx',
+        'cloud/edge/referrals.mjs',
         'cloud/edge/Developer.tsx',
         'cloud/edge/Usage.tsx',
         'cloud/edge/Analytics.tsx',
@@ -77,6 +81,9 @@ const styles = [
   ...(publicBeta
     ? [
         'public-home.css',
+        'marketing.css',
+        'integrations.css',
+        'referrals.css',
         'access.css',
         'operations.css',
         'security.css',
@@ -95,7 +102,9 @@ await emit(
 );
 const schemas = [
   'schema',
-  ...(publicBeta ? ['email-schema', 'store-schema', 'ops-schema', 'plan-schema'] : []),
+  ...(publicBeta
+    ? ['email-schema', 'store-schema', 'ops-schema', 'plan-schema', 'referral-schema']
+    : []),
 ];
 await emit(
   'db/schema.ts',
@@ -161,7 +170,7 @@ export default async function UsagePage(){
 }
 `,
   );
-  for (const page of ['Plans', 'Analytics']) {
+  for (const page of ['Plans', 'Analytics', 'Referrals']) {
     const slug = page.toLowerCase();
     await emit(
       'app/' + slug + '/page.tsx',
@@ -177,13 +186,40 @@ export default async function MerchantPage(){
 `,
     );
   }
+  await emit(
+    'app/demo/page.tsx',
+    `import {getChatGPTUser} from '../chatgpt-auth';
+import {merchantEmail} from '../identity';
+import PublicHome from '../../onepay/cloud/edge/PublicHome';
+export const dynamic='force-dynamic';
+export const metadata={title:'交互演示 · OnePay',description:'写下一句定价规则，模拟购买次数包和月订阅。'};
+export default async function Demo(){
+  const signedIn=await merchantEmail()||await getChatGPTUser();
+  return <PublicHome signIn={signedIn?'/merchant':'/login'} signUp={signedIn?'/merchant':'/signup'}/>;
+}
+`,
+  );
+  await emit(
+    'app/pricing/page.tsx',
+    `import Marketing from '../../onepay/cloud/edge/Marketing';
+export const metadata={title:'公开定价 · OnePay',description:'比较 Free 和 Pro，试算支付宝、微信支付和 Creem 的模拟服务费和净额。',robots:{index:true,follow:true}};
+export default function Pricing(){return <Marketing pricing/>;}
+`,
+  );
+  await emit(
+    'app/integrations/page.tsx',
+    `import Integrations from '../../onepay/cloud/edge/Integrations';
+export const metadata={title:'AI 开发工具接入 · OnePay',description:'为 Cursor、Claude Code、Codex CLI 和 Gemini CLI 配置本地 OnePay MCP 工具。',robots:{index:true,follow:true}};
+export default function Tools(){return <Integrations/>;}
+`,
+  );
   for (const intent of ['signup', 'login']) {
     await emit(
       'app/' + intent + '/page.tsx',
       `import {chatGPTSignInPath} from '../chatgpt-auth';
 import Access from '../../onepay/cloud/edge/Access';
 export const dynamic='force-dynamic';
-export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')} plansChat={chatGPTSignInPath('/plans')} analyticsChat={chatGPTSignInPath('/analytics')}/>;}
+export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')} plansChat={chatGPTSignInPath('/plans')} analyticsChat={chatGPTSignInPath('/analytics')} referralsChat={chatGPTSignInPath('/referrals')}/>;}
 `,
     );
   }
@@ -217,14 +253,9 @@ export default function Ops(){return <Operations/>;}
 await emit(
   'app/page.tsx',
   publicBeta
-    ? `import {getChatGPTUser} from './chatgpt-auth';
-import {merchantEmail} from './identity';
-import PublicHome from '../onepay/cloud/edge/PublicHome';
-export const dynamic='force-dynamic';
-export default async function Home(){
-  const signedIn=await merchantEmail()||await getChatGPTUser();
-  return <PublicHome signIn={signedIn?'/merchant':'/login'} signUp={signedIn?'/merchant':'/signup'}/>;
-}
+    ? `import Marketing from '../onepay/cloud/edge/Marketing';
+export const metadata={title:'OnePay · 一句话给 AI 应用接入收费',description:'开源支付接入工具，帮开发者为已有应用添加免费试用、次数包和月订阅，模拟支付宝、微信支付和 Creem 收费。',robots:{index:true,follow:true}};
+export default function Home(){return <Marketing/>;}
 `
     : `import {requireChatGPTUser} from './chatgpt-auth';
 import Workspace from '../onepay/cloud/edge/Workspace';
@@ -249,7 +280,7 @@ import {rewrite} from '../../onepay/rewrite';
 export const dynamic='force-dynamic';
 async function dispatch(req:Request) {
   const path=new URL(req.url).pathname;
-  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/') ? (await getChatGPTUser())?.userId : undefined;
+  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
   ${call}
 }
 export const GET=dispatch;

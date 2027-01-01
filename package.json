@@ -49,6 +49,7 @@
     "test:mcp": "npm --prefix packages/mcp test",
     "test:v4": "npm run test:cloud-stack",
     "test:cloud-stack": "npm run test:cloud && npm run test:sdk && npm run test:mcp && node --experimental-strip-types --test tests-v4/*.test.mjs",
+    "ai": "node packages/mcp/ai.js",
     "mcp:connect": "node packages/mcp/connect.js",
     "mcp": "node packages/mcp/index.js"
   },

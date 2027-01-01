@@ -17,6 +17,7 @@ import {
   sessionToken,
   cookie,
 } from './account-common.mjs';
+import { invitation } from './referrals.mjs';
 import { securityAction, securityRoutes } from './account-security.mjs';
 
 export async function emailUser(request, db) {
@@ -81,7 +82,9 @@ export async function emailRoute(request, db, config = {}) {
     const now = Date.now();
     const ip = request.headers.get('cf-connecting-ip');
     await charge(db, 'ip:' + (ip || 'shared'), ip ? 30 : 100, 1, now);
-    const { email, password } = credentials(data, signup);
+    const { referralCode, ...login } = data;
+    if (!signup && referralCode !== undefined) invalid();
+    const { email, password } = credentials(login, signup);
     if (signup) await charge(db, 'signup:' + (ip || 'shared'), ip ? 10 : 50, 10, now);
     else await charge(db, 'login:' + email, 8, 5, now);
     await db.prepare('DELETE FROM merchant_attempts WHERE expires<=?').bind(now).run();
@@ -127,6 +130,11 @@ export async function emailRoute(request, db, config = {}) {
           result.value,
         ),
     );
+    if (signup && referralCode !== undefined) {
+      ops.push(
+        await invitation(db, referralCode, userId, await emailUser(request, db), config.hostedId, now),
+      );
+    }
     if (prior)
       ops.push(
         db

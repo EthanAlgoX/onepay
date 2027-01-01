@@ -496,6 +496,10 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
           <>
             <h2>让 AI 先检查，再生成副本</h2>
             <p>
+              只体验本地模拟？前往<a href="/integrations">AI 工具接入</a>，一条命令配置 Cursor、Claude
+              Code、Codex CLI 或 Gemini CLI。以下步骤用于绑定当前云端项目。
+            </p>
+            <p>
               在克隆的 OnePay
               仓库根目录运行安装命令。准备好可信的原项目和全新的输出目录，输出目录的上级目录须已存在。
             </p>

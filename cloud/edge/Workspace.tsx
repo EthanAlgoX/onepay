@@ -226,8 +226,8 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
       </ol>
       {shared ? (
         <p className="sub">
-          每个账号对应一个独立商户。分享<a href="/">首页</a>
-          即可邀请其他开发者试用，请勿分享项目密钥。
+          其他开发者可以在<a href="/">首页</a>体验模拟支付。要记录新商户的邀请关系，请分享
+          <a href="/referrals">专属邀请链接</a>，请勿分享项目密钥。
         </p>
       ) : (
         <p className="sub">
@@ -617,6 +617,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               )}
               <a href="/plans">开发者套餐</a>
               <a href="/analytics">经营分析</a>
+              <a href="/referrals">邀请返佣</a>
             </div>
           </div>
         )}

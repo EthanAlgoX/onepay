@@ -1,0 +1,350 @@
+.ai-tools {
+  min-height: 100vh;
+  background: radial-gradient(ellipse 75% 48% at 48% 0%, #eeeaff, transparent), #f8f9fd;
+  color: #181938;
+}
+.ai-tools main {
+  width: min(1100px, 90%);
+  margin: auto;
+  padding: 54px 0 60px;
+}
+.ai-title {
+  text-align: center;
+  margin-bottom: 34px;
+}
+.ai-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: #4f3cd7;
+  background: #fff;
+  border: 1px solid #e4e1fd;
+  border-radius: 50px;
+  padding: 5px 13px;
+}
+.ai-title i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #13ad87;
+}
+.ai-title h1 {
+  font-size: clamp(2rem, 4.25vw, 3.4rem);
+  line-height: 1.23;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  margin: 16px 0;
+}
+.ai-title em {
+  color: var(--brand);
+  font-style: normal;
+}
+.ai-title p {
+  font-size: 1.04rem;
+  color: #585972;
+}
+.ai-select,
+.ai-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.ai-select button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 1rem;
+  font-weight: 680;
+  padding: 18px;
+  background: #fff;
+  border-color: #dfdfed;
+  box-shadow: 0 3px 10px #20205d06;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.ai-select button span {
+  margin-left: auto;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #cacadd;
+  border-radius: 50%;
+  background: #fff;
+}
+.ai-select button[aria-pressed='true'] {
+  color: #533bd9;
+  background: #f3f1ff;
+  border-color: #6451f4;
+  box-shadow: inset 0 0 0 1px #6451f4;
+}
+.ai-select button[aria-pressed='true'] span {
+  border: 4px solid var(--brand);
+}
+.ai-select button:nth-child(2) svg {
+  color: #c35c39;
+}
+.ai-select button:nth-child(3) svg {
+  color: #08786b;
+}
+.ai-select button:nth-child(4) svg {
+  color: #4272ce;
+}
+.ai-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin: 20px 0;
+}
+.ai-box,
+.ai-extra {
+  background: white;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  box-shadow: 0 6px 24px #2d316107;
+}
+.ai-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(20px, 2.6vw, 32px);
+  gap: 16px;
+}
+.ai-box h2 {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 1.24rem;
+  letter-spacing: -0.02em;
+}
+.ai-box h2 b {
+  color: #5844eb;
+  border-radius: 9px;
+  background: #eeebff;
+  font-size: 0.85rem;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}
+.ai-box p,
+.ai-extra p,
+.ai-more {
+  color: #595c74;
+  font-size: 0.95rem;
+  line-height: 1.7;
+}
+.ai-inputs,
+.ai-inputs div,
+.ai-inputs label,
+.ai-folder,
+.ai-snippet button {
+  display: flex;
+  align-items: center;
+}
+.ai-inputs {
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ai-inputs div {
+  background: #f0f1f8;
+  border-radius: 10px;
+  padding: 4px;
+}
+.ai-inputs button {
+  min-height: 35px;
+  padding: 6px 14px;
+  color: #525572;
+  font-size: 0.88rem;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+}
+.ai-inputs button[aria-pressed='true'] {
+  background: white;
+  color: var(--brand);
+  box-shadow: 0 1px 5px #1112311c;
+}
+.ai-inputs label {
+  gap: 7px;
+  color: #4f536e;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.ai-inputs input {
+  accent-color: var(--brand);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.ai-folder {
+  color: #5444c7;
+  gap: 9px;
+  min-height: 43px;
+  background: #f5f4ff;
+  border-radius: 10px;
+  padding: 6px 14px;
+  font-weight: 600;
+}
+.ai-folder svg {
+  flex-shrink: 0;
+}
+.ai-tools code {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ai-snippet {
+  padding: 17px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  background: #f6f6fd;
+  border-radius: 13px;
+}
+.ai-box .ai-snippet {
+  flex: 1;
+  justify-content: space-between;
+}
+.ai-snippet code {
+  font-size: 0.94rem;
+  line-height: 1.65;
+}
+.ai-snippet button {
+  color: var(--brand);
+  border-color: #d4cffb;
+  gap: 7px;
+  min-height: 39px;
+  font-size: 0.86rem;
+  padding: 8px 14px;
+}
+.ai-snippet button svg {
+  width: 16px;
+  height: 16px;
+}
+.ai-install .ai-snippet {
+  background: linear-gradient(130deg, #1a1a37, #27264c);
+  color: #f3f1ff;
+}
+.ai-install .ai-snippet button {
+  background: #6954ff;
+  color: #fff;
+  border-color: transparent;
+}
+.ai-install .ai-snippet button:hover:not(:disabled) {
+  background: #523ee1;
+}
+.ai-prompt .ai-snippet code {
+  font-family: inherit;
+}
+.ai-box .ai-memo,
+.ai-box .ai-memo code {
+  font-size: 0.84rem;
+  color: #666982;
+}
+.ai-extra {
+  padding: 18px 24px;
+  border-radius: 13px;
+}
+.ai-extra summary {
+  font-size: 0.96rem;
+}
+.ai-extra p,
+.ai-extra .ai-snippet {
+  margin-top: 14px;
+}
+.ai-extra code {
+  color: #4734bb;
+}
+.ai-more {
+  margin-top: 23px;
+  text-align: center;
+}
+@media (max-width: 880px) {
+  .ai-select button {
+    padding: 13px 10px;
+    gap: 8px;
+    font-size: 0.91rem;
+  }
+  .ai-select button span {
+    display: none;
+  }
+  .ai-select {
+    gap: 9px;
+  }
+  .ai-select button {
+    justify-content: center;
+  }
+}
+@media (max-width: 740px) {
+  .ai-tools main {
+    width: calc(100% - 40px);
+    padding: 32px 0;
+  }
+  .ai-title {
+    margin-bottom: 22px;
+  }
+  .ai-title h1 {
+    font-size: 2.12rem;
+  }
+  .ai-title p {
+    font-size: 0.94rem;
+  }
+  .ai-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .ai-select {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ai-inputs button {
+    padding: 7px 11px;
+  }
+  .ai-extra,
+  .ai-box {
+    padding: 18px;
+  }
+  .ai-box {
+    gap: 14px;
+  }
+  .ai-box h2 {
+    font-size: 1.12rem;
+  }
+  .ai-snippet code {
+    font-size: 0.89rem;
+  }
+}
+@media (max-width: 540px) {
+  .ai-title em {
+    display: block;
+  }
+  .ai-select button {
+    font-size: 0.89rem;
+    gap: 7px;
+  }
+  .ai-select button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .ai-inputs button {
+    padding: 7px 10px;
+    font-size: 0.82rem;
+  }
+  .ai-inputs label {
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 359px) {
+  .ai-select button {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .ai-select button svg {
+    display: none;
+  }
+}

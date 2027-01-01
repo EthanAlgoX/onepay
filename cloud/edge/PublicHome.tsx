@@ -40,8 +40,6 @@ function stageOffer(offer?: Offer) {
 }
 
 const icons = {
-  forward: 'M4 12h16m-6-6 6 6-6 6',
-  external: 'M6 18 18 6M7 6h11v11',
   chevron: 'm9 6 6 6-6 6',
   reset: 'M3 4v6h6M3.5 10a8.5 8.5 0 1 1 .8 6.4',
   lock: 'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',
@@ -176,12 +174,12 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
     <div className="onepay-home">
       <header>
         <nav className="op-width op-line">
-          <div className="op-logo">
+          <a className="op-logo" href="/" style={{ color: 'inherit' }}>
             <img src="/favicon.svg" width="34" height="34" alt="" />
             OnePay
-          </div>
+          </a>
           <a className="op-login" href={signIn} target="_top" onClick={() => stageOffer()}>
-            登录控制台 <Icon name="forward" />
+            登录控制台
           </a>
         </nav>
       </header>
@@ -214,7 +212,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
                   {label}
                 </button>
               ))}
-              <a href="#op-preview">预览 ↓</a>
+              <a href="#op-preview">预览</a>
             </div>
           </div>
           {typeof offer === 'string' && (
@@ -229,7 +227,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
               aria-describedby={typeof offer === 'string' ? 'op-hint' : undefined}
               onClick={() => stageOffer(typeof offer === 'string' ? undefined : offer)}
             >
-              免费创建项目 <Icon name="forward" />
+              免费创建项目
             </a>
             <span>
               {typeof offer === 'string' ? '请先修正上方定价' : '用邮箱或 ChatGPT 创建独立项目'}
@@ -261,10 +259,10 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
           <a href="/usage">用量统计</a>
           <a href="/ops">运营后台</a>
           <a href={docs + 'sdk'} target="_blank" rel="noopener noreferrer">
-            Node.js SDK <Icon name="external" />
+            Node.js SDK
           </a>
           <a href={docs + 'mcp'} target="_blank" rel="noopener noreferrer">
-            MCP Server <Icon name="external" />
+            MCP Server
           </a>
         </div>
       </footer>

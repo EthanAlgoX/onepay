@@ -108,7 +108,7 @@ try {
   };
 
   stage = 'home monthly preset';
-  await page.goto(base + '/', { waitUntil: 'networkidle' });
+  await page.goto(base + '/demo', { waitUntil: 'networkidle' });
   await click('月订阅');
   await page.getByRole('button', { name: '月订阅', pressed: true }).waitFor();
   await fits();

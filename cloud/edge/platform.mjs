@@ -17,6 +17,7 @@ import {
 } from './api.mjs';
 import { EdgeError } from './book.mjs';
 import { merchantPlan } from './plan-orders.mjs';
+import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
 import { explore } from './explorer.mjs';
@@ -179,6 +180,13 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  if (request.method === 'GET' && url.pathname === '/ops-api/referrals')
+    return operatorReferrals(db, url, principal, actor);
+  const referralAction = url.pathname.match(
+    /^\/ops-api\/referrals\/(ref_[a-f0-9]{32})\/(settle|recover)$/,
+  );
+  if (request.method === 'POST' && referralAction)
+    return operatorReferrals(db, url, principal, actor, referralAction, await body(request));
   if (request.method === 'GET' && url.pathname === '/ops-api/projects') {
     const cursor = url.searchParams.get('cursor') || '';
     check(!url.search || (url.searchParams.size === 1 && /^prj_[0-9a-f]{32}$/.test(cursor)));
@@ -223,12 +231,16 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
-    if (path.startsWith('/account/')) return await emailRoute(request, db, config);
+    if (path.startsWith('/account/')) return await emailRoute(request, db, { ...config, hostedId });
     if (!path.startsWith('/console/') && !path.startsWith('/ops-api/'))
       return await handle(request, db, undefined, parsePrompt, rewrite, config.serviceGrants);
     const post = request.method === 'POST';
     if (!post && request.method !== 'GET') missing();
-    if (url.search && (post || path !== '/ops-api/projects')) check(false);
+    if (
+      url.search &&
+      (post || !['/ops-api/projects', '/ops-api/referrals', '/console/referrals'].includes(path))
+    )
+      check(false);
     if (post) originCheck(request, url.origin);
     const email = await emailUser(request, db);
     const user = email ? 'email-account/' + email.userId : hostedId;
@@ -237,6 +249,8 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await operations(request, db, url, headers, config.operatorHash, actor));
     }
     const owner = await ownerHash(user);
+    if (path === '/console/referrals')
+      return json(await merchantReferrals(db, owner, url, post ? await body(request) : undefined));
     const plan = path.match(/^\/console\/plan(?:\/(checkout|pay|cancel|refund))?$/);
     if (plan) {
       if (post !== !!plan[1]) fail(405, 'method_not_allowed', '不支持的套餐操作。');

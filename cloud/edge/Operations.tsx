@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReferralPanel } from './Referrals';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
 
 const units = ['CNY', 'USD'] as const;
@@ -441,6 +442,7 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
 
 export default function Operations() {
   const [page, setPage] = useState<Page | null>();
+  const [referrals, setReferrals] = useState(false);
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -463,7 +465,8 @@ export default function Operations() {
     )
     .sort((a, b) => compareProjects(a, b, sort));
   const active = visible.find((p) => p.id === selected) ?? visible[0];
-  function reset() {
+  const reset = useCallback(() => {
+    setReferrals(false);
     setPage(null);
     select('');
     setFilter('all');
@@ -471,7 +474,7 @@ export default function Operations() {
     setSort('priority');
     setScope('loaded');
     setNote('');
-  }
+  }, []);
   async function work(task: () => Promise<void>, initial = false) {
     if (running.current) return;
     running.current = true;
@@ -625,6 +628,13 @@ export default function Operations() {
               {busy ? '正在登录…' : '登录运营后台'}
             </button>
           </form>
+        ) : referrals ? (
+          <>
+            <button type="button" className="link" onClick={() => setReferrals(false)}>
+              返回运营概览
+            </button>
+            <ReferralPanel onExpired={reset} />
+          </>
         ) : (
           <>
             <div className="kicker">
@@ -634,6 +644,16 @@ export default function Operations() {
             <div className="between head">
               <h1>运营概览</h1>
               <div className="actions">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setNote('');
+                    setWarning('');
+                    setReferrals(true);
+                  }}
+                >
+                  邀请返佣
+                </button>
                 <button disabled={busy} onClick={() => work(() => load())}>
                   刷新列表
                 </button>

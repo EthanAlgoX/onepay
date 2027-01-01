@@ -4,7 +4,11 @@
 
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/">公网测试站</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/">产品官网</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/demo">交互演示</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/pricing">公开定价</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/integrations">AI 工具接入</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/referrals">邀请返佣</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/signup">邮箱注册</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/developer">接入向导与 API 调试</a> ·
@@ -30,6 +34,8 @@
   <a href="LICENSE">MIT</a>
 </p>
 
+[![OnePay 官网，可以直接切换支付宝、微信支付和 Creem 体验模拟收银台](docs/images/onepay-home.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+
 [![验证状态](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml)
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
@@ -43,17 +49,42 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 
 **默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。运营者可以按已核验的直连订单出服务费账单。OnePay 不自动扣佣或转账。
 
+## 用 AI 开发工具接入已有项目
+
+打开[工具接入页](https://onepay-beta.firmsaffron7.chatgpt.site/integrations)，选择开发工具和「我的项目」，复制安装命令。需要 Node.js 22.13 或更高版本和一个本地 TypeScript Next.js App Router 项目。也可先用内置 CopyLab 示例。
+
+[![四种开发工具的安装命令、工作区和可复制的收费指令](docs/images/ai-integrations.png)](https://onepay-beta.firmsaffron7.chatgpt.site/integrations)
+
+在新下载的 OnePay 源码根目录运行下面的命令。前两行只在首次安装依赖时需要。以 Cursor 为例，最后一行会询问项目路径，启动本地 MCP 服务做预检，再生成工具配置。
+
+```sh
+npm ci
+npm --prefix packages/mcp ci --ignore-scripts
+npm run ai -- cursor --ask
+```
+
+| 选择工具 | 已安装依赖后的命令 | 在工具中打开的目录 |
+| --- | --- | --- |
+| [Cursor](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#cursor) | `npm run ai -- cursor --ask` | `build/onepay-cursor` |
+| [Claude Code](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#claude) | `npm run ai -- claude --ask` | `build/onepay-claude` |
+| [Codex CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#codex) | `npm run ai -- codex --ask` | `build/onepay-codex` |
+| [Gemini CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#gemini) | `npm run ai -- gemini --ask` | `build/onepay-gemini` |
+
+核对生成的配置，在信任的工作区允许 `onepay-connect`，把工具页的指令发给 AI。确认生成后，带付费墙的应用副本保存在 `build/paid-工具名`，例如 `build/paid-cursor`。原项目和全局工具配置不变。省略 `--ask` 可试内置示例。移除配置用 `npm run ai -- cursor --remove`，副本会保留。
+
+这条本地路径只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)，或用[云端接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)测试微信支付和月订阅。
+
 ## 在线试用多商户服务
 
-**[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
+**[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/demo)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
 
-1. 在首页修改报价，或点 **月订阅** 试用下方示例。点 **使用 1 次**，再选择支付方式。首页预览只在浏览器里运行。
+1. 在演示页修改报价，或点 **月订阅** 试用下方示例。点 **使用 1 次**，再选择支付方式。演示页预览只在浏览器里运行。
 2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。免费账号可建 10 个项目，[模拟升级 Pro](https://onepay-beta.firmsaffron7.chatgpt.site/plans) 后可建 30 个。
 3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
 
 > 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
 
-[![月订阅报价预览。支付宝和微信支付共用人民币价格，Creem 使用美元。](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+[![月订阅报价预览。支付宝和微信支付共用人民币价格，Creem 使用美元。](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/demo)
 
 ### 试一次月订阅，再看用量
 
@@ -73,13 +104,27 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 
 图表按 UTC 下单日归组，退款回计到原订单日期。切换人民币和美元可分别查看渠道占比和项目排名。**导出 CSV** 会保留所选项目与时间范围内的两种币种，金额单位为分或美分。
 
-### 需要第 11 个项目时
+### 公开定价和开发者套餐
+
+[![Free 可创建 10 个测试项目，Pro 一次性模拟升级至 30 个](docs/images/onepay-pricing.png)](https://onepay-beta.firmsaffron7.chatgpt.site/pricing)
+
+在[公开定价页](https://onepay-beta.firmsaffron7.chatgpt.site/pricing)无需登录即可对比权益，切换人民币或美元，输入订单单价、数量和费率。试算器按每笔订单取整。例如 100 笔 ¥19.90 的订单按 1% 试算，每笔服务费 ¥0.20，模拟净额合计 **¥1,970.00**。
 
 在[开发者套餐](https://onepay-beta.firmsaffron7.chatgpt.site/plans)点 **升级到 Pro → 确认模拟开通**，即可把当前账号的项目上限从 **10 个**提高到 **30 个**。一次性模拟价格为 **US$9.90**，不扣款、不续费。可以取消待付订单，也可以在开通后申请模拟退款。
 
 [![开发者套餐页显示免费额度、一次性模拟升级价格和套餐订单](docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
 
 退款后上限恢复为 10 个。原有项目仍可使用，达到或超过上限时无法新建。套餐订单单独记录，客户购买的次数、订阅和项目费率都不受影响。这里的额度适用于公网测试站，下文的自托管门户有独立配置。
+
+### 邀请开发者，跟踪第一笔返佣
+
+1. 登录[邀请返佣](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)，点 **生成邀请链接**。复制链接或 16 位邀请码，自行分享给开发者。
+2. 对方用新邮箱注册，首次模拟开通 Pro 后，返佣记录从 **已注册** 变为 **待发放**。一次性模拟价格 US$9.90，按 20% 计算为 **US$1.98**。
+3. [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops)确认模拟发放。发放前退款会自动撤销，发放后退款会标记为 **待冲回**，运营员确认后显示 **已冲回**。同一受邀账号再次开通不会重复计佣。
+
+[![邀请商户的模拟返佣统计与记录。示例中的邀请码和记录编号已遮挡](docs/images/merchant-referrals.png)](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
+
+返佣只计算受邀商户的首次 Pro 升级。买家的项目订单和佣金单独核算。这里没有发信、转账或提现。详见[邀请规则与运营步骤](deploy/sites/public-beta.md#邀请返佣)。
 
 ### 用一个测试项目跑通接入
 
