@@ -4,19 +4,17 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Give users a free trial, then offer a pack of credits when they run out.** OnePay 0.4 lets you test usage-based billing with a self-hosted API, a Node.js SDK and an MCP server for coding agents. For an existing Next.js app, the generator adds a checkout dialog, a server-side balance check and an order page to a separate copy of your project.
+**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.5 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
 
-**All payments in the billing service are simulated.** Try Alipay in CNY or Creem in USD without a merchant account or card. You run the service on your own machine or server. This repository provides no hosted SaaS endpoint, live payments, payouts or commission collection.
+**All customer payments through the standalone API are simulated.** Try Alipay in CNY or Creem in USD without logging in to a provider or entering a card. Only the operator’s Pro plan supports optional live Creem payments. OnePay runs on your machine or server and has no public SaaS endpoint.
 
-[Run the API](#run-the-api) · [Try the Next.js workbench](#try-the-nextjs-workbench) · [Connect a generated copy](#connect-a-generated-copy-to-the-billing-service) · [Supported projects](#supported-projects)
+[Start the portal](#start-the-portal) · [Run the API demo](#run-the-api-demo) · [SDK and MCP](#connect-your-tools) · [Next.js workbench](#try-the-nextjs-workbench) · [Supported projects](#supported-projects)
 
-![CopyLab opens checkout and resumes the pending rewrite after a simulated payment](docs/images/checkout.en.gif)
+[![OnePay developer portal with project pricing, simulated orders and separate CNY and USD totals](docs/images/portal.png)](docs/portal.md)
 
-[52-second walkthrough](docs/onepay-demo.mp4) · [Workbench guide in Chinese](docs/guide.md)
+## Start the portal
 
-## Run the API
-
-Use Node.js 22.13 or newer and npm. The standalone billing service, SDK and command-line demo use only Node.js built-ins. You can run them before installing the Next.js or MCP dependencies.
+Use Node.js 22.13 or newer and npm. The portal, API, SDK and command-line demo use only Node.js built-ins.
 
 ```sh
 git clone https://github.com/EthanAlgoX/onepay.git
@@ -25,27 +23,51 @@ npm run cloud:init
 npm run cloud
 ```
 
-`npm run cloud:init` generates local project and admin keys in `.data/cloud.env`. Keep that file private. Open the [service homepage](http://127.0.0.1:8787/) or [health check](http://127.0.0.1:8787/healthz). Keep the server running and open a second terminal in the repository root.
+Leave the [service](http://127.0.0.1:8787/) running. Keep `.data/cloud.env` private. It contains the default project key and the admin key.
+
+1. [Create a developer account](http://127.0.0.1:8787/portal/signup) on your local instance. Choose a username of 3–40 letters (A–Z or a–z), digits, underscores or hyphens and a unique password of 12–128 characters. The UI and pricing prompt are in Simplified Chinese.
+2. Name your project `CopyLab`, keep the sample offer and click **创建项目** (create project). Each user gets one free use and can buy 20 more for ¥19.90 or US$4.99.
+3. **Save the project key before leaving the page.** The portal shows it once. Store the two configuration lines in the [generated copy](#connect-a-generated-copy-to-the-billing-service) or a private secret store. Rotating the key immediately revokes the old one.
+4. Choose **模拟支付宝支付** or **模拟 Creem 支付**, then **确认模拟支付** in the new tab. Return to the [dashboard](http://127.0.0.1:8787/portal) and click **刷新订单** to see the 20-credit purchase. CNY and USD totals include separate fee estimates.
+5. Click **导出 CSV** to download the project’s orders. The dashboard shows the latest 20. CSV exports support up to 10,000 orders, with amounts in fen or cents. Use [API pagination](docs/cloud.md) for larger exports.
+
+### Try a Pro upgrade
+
+Free accounts can create **1 project**. Pro raises the limit to **10 projects** for a one-time **US$9.90** by default. In `mock` mode, select **模拟升级 Pro** → **打开模拟收银台** → **确认模拟升级**. Return to the portal and refresh to see the new limit. No money changes hands.
+
+| Platform plan mode | How the operator sells Pro |
+| --- | --- |
+| `mock` (default) | Local simulation with no provider calls |
+| `test` | Opt-in Creem test checkout with test credentials |
+| `live` | Real charges for Pro only. Requires explicit live enablement, HTTPS and live credentials. |
+
+Each mode tracks Pro access separately. The Pro adapter has been checked against Creem's test product and pending checkout APIs. Paid and refunded states are covered by offline fixtures. No live charges have been made. OnePay does not process payouts or collect commissions. See the [portal deployment and configuration guide in Chinese](docs/portal.md) for registration, credentials and webhooks.
+
+## Run the API demo
+
+Check [service health](http://127.0.0.1:8787/healthz), then run the demo in a second terminal at the repository root. It uses the local default project, whose orders are separate from your portal projects.
 
 ```sh
 npm run cloud:demo
 ```
 
-The demo spends a free credit, receives HTTP `402` on the next task, simulates a 20-credit Creem purchase and resumes the blocked task. It commits the same reservation twice. The expected final balance is **19 credits**. The script runs only against the local default test project on port 8787.
+The demo spends one free credit, receives HTTP `402`, simulates a 20-credit Creem purchase and resumes the blocked task. It commits the same reservation twice. The expected final balance is **19 credits**.
 
-**Try the billing service in your browser.** With the API running, use `npm ci` followed by `npm run cloud:showcase`. Open [CopyLab](http://127.0.0.1:3193/) and click **精简文案**, then **换个示例** and **精简文案** again. Choose a channel, open the simulator and click **确认模拟支付**. Return to CopyLab and click **查询付款结果**. The rewrite resumes and the [orders page](http://127.0.0.1:3193/onepay) shows 19 credits.
+**Try the same flow in a browser.** Run `npm ci` followed by `npm run cloud:showcase`. Open [CopyLab](http://127.0.0.1:3193/) and click **精简文案**, then **换个示例** and **精简文案** again. Choose a channel, open the simulator and click **确认模拟支付**. Return to CopyLab and click **查询付款结果**. The rewrite resumes and the [orders page](http://127.0.0.1:3193/onepay) shows 19 credits.
 
 ## Connect your tools
 
 ```mermaid
 flowchart LR
+    Developer["Developer"] --> Portal["Self-hosted portal"]
+    Portal --> DB[("SQLite")]
     App["Your backend"] --> SDK["Node.js SDK"]
     Agent["Coding agent"] -->|stdio| MCP["MCP server"]
     MCP --> SDK
     SDK --> API["OnePay REST API"]
     Client["Other server clients"] -->|HTTP| API
     Buyer["Buyer"] -->|Simulated checkout| API
-    API --> DB[("SQLite")]
+    API --> DB
 ```
 
 | If you want to… | Start here |
@@ -55,7 +77,9 @@ flowchart LR
 | Ask an agent about balances and orders | [MCP server](packages/mcp/README.md) with five read-only tools by default |
 | Self-host the simulator | [Deployment guide in Chinese](docs/cloud.md), [Dockerfile](Dockerfile) and [Compose](compose.yaml) |
 
-The developer API is server-to-server. Use a **project key** in your backend and keep the admin key separate. To check an example customer's balance with the SDK, run the following at the repository root in Bash or Zsh.
+Use **project keys** only on the server. Keep the admin key out of apps and agent configurations. To use a portal project with the SDK or MCP, map `ONEPAY_CLOUD_URL` to `ONEPAY_BASE_URL` and `ONEPAY_CLOUD_KEY` to `ONEPAY_API_KEY`.
+
+To check a balance on the default project, run this SDK example from the repository root in Bash or Zsh.
 
 ```sh
 node --env-file=.data/cloud.env --input-type=module <<'JS'
@@ -89,11 +113,15 @@ To use Docker locally, stop the Node.js service on port 8787, keep the generated
 docker compose --env-file .data/cloud.env up -d --build --wait
 ```
 
-Compose binds to loopback and stores the SQLite database in a named volume. It has a separate ledger from the direct Node.js process. For a remote installation, use HTTPS, set `ONEPAY_PUBLIC_URL` to the service origin, mount persistent storage at `/data` and run a single replica. Keep the Next.js workbench private.
+Compose binds to loopback and stores the SQLite database in a named volume. It has a separate ledger from the direct Node.js process. For remote hosting, use HTTPS, set `ONEPAY_PUBLIC_URL` to the service origin, configure `ONEPAY_REGISTRATION` explicitly and mount persistent storage at `/data`. Run a single replica. Keep the Next.js workbench private.
 
 ## Try the Next.js workbench
 
-From the repository root, install and build the workbench. It runs independently of the standalone API.
+![CopyLab opens checkout and resumes the pending rewrite after a simulated payment](docs/images/checkout.en.gif)
+
+[52-second walkthrough](docs/onepay-demo.mp4) · [Workbench guide in Chinese](docs/guide.md)
+
+The workbench runs independently of the standalone API. Install and build it from the repository root.
 
 ```sh
 npm ci
@@ -103,7 +131,7 @@ npm run showcase
 
 Wait for the workbench and CopyLab to start. The showcase disables provider sandboxes. Press Ctrl+C to stop it.
 
-The UI and pricing parser use Simplified Chinese. Try the bundled writing app without typing anything.
+Try the bundled writing app without typing anything.
 
 1. Open [CopyLab](http://127.0.0.1:3192/) and click **精简文案** (shorten text) to use your free credit.
 2. Click **换个示例** (another example), then **精简文案** again. Choose **支付宝** (Alipay) or **Creem** and click **确认模拟支付** (confirm simulated payment).
@@ -149,17 +177,19 @@ npx --no-install next dev --webpack -H 127.0.0.1 -p 3193
 
 ### Connect a generated copy to the billing service
 
-By default, the generated app stores credits locally. To use a dedicated project on your local OnePay service, keep `npm run cloud` running and execute this command from the OnePay repository root.
+The generated app stores credits locally by default. To see its orders in the [portal](http://127.0.0.1:8787/portal), keep `npm run cloud` running and use the two lines you saved when creating the portal project.
+
+1. Check that the free allowance, pack size and both prices match the generated copy.
+2. Copy `ONEPAY_CLOUD_KEY` and `ONEPAY_CLOUD_URL` into the copy’s `.env.local`. Keep these values on the server.
+3. Remove `ONEPAY_LOCAL_KEY` and disable provider sandbox mode before restarting the copy. Both settings are incompatible with cloud billing.
+
+**CLI alternative for operators.** To create a separate test project without a portal account, run this command at the OnePay repository root.
 
 ```sh
 npm run cloud:project -- CopyLab '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
 ```
 
-This creates an isolated test project and saves its configuration in `.data/<projectId>.env`. The command only works with the local service at `http://127.0.0.1:8787`.
-
-1. Check that the free allowance, pack size and both prices match the generated copy.
-2. Copy the two lines for `ONEPAY_CLOUD_KEY` and `ONEPAY_CLOUD_URL` into the copy's `.env.local`. Keep these values on the server.
-3. Remove `ONEPAY_LOCAL_KEY` and disable provider sandbox mode before restarting the copy. Both settings are incompatible with cloud billing.
+The command targets only `http://127.0.0.1:8787`. Use the two lines in `.data/<projectId>.env` for the same setup. Manage this project through the API.
 
 ## What happens at checkout?
 
@@ -179,7 +209,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 
 ## Supported projects
 
-| Area | OnePay 0.4 project generator |
+| Area | OnePay 0.5 project generator |
 | --- | --- |
 | Framework | Next.js App Router, TypeScript, Node.js runtime |
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |
@@ -191,17 +221,17 @@ Keep the workbench and generated demos on your machine. The local workbench stor
 
 ## Development
 
-Run the checks from the repository root after installing the workbench and MCP dependencies.
+Install dependencies and run the checks from the repository root.
 
 ```sh
 npm ci
 npm --prefix packages/mcp ci
-npm run test:v4
+npm run test:cloud-stack
 npm run check
 npm test
 npm run build
 ```
 
-With the showcase running, `npm run verify` exercises both simulated checkout paths in the bundled Briefly app. See the [verification workflow](.github/workflows/verify.yml) for the Docker restart and persistence check.
+The earlier `npm run test:v4` command remains available. With the showcase running, `npm run verify` exercises both simulated checkout paths in the bundled Briefly app. See the [verification workflow](.github/workflows/verify.yml) for the Docker restart and persistence check.
 
 [Contributing (Chinese)](CONTRIBUTING.md) · [Report an issue](https://github.com/EthanAlgoX/onepay/issues) · [MIT License](LICENSE)

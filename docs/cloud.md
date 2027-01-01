@@ -1,8 +1,8 @@
-# OnePay v0.4 自托管计费服务
+# OnePay v0.5 自托管计费服务
 
 给 AI 工具加上「每人免费 1 次，用完购买 20 次包」。开发者负责用户登录、执行业务和保存结果，OnePay 负责项目、余额、订单、预留和扣次。一个实例可以为多个项目分别记账。
 
-**仅用于测试。** 支付宝和 Creem 都在本站模拟。确认支付只会写入测试数据库。任何拿到完整收银台链接的人都能确认或取消这笔测试订单。请勿将测试额度用于真实付费交付。服务不处理资金、不调用官方支付接口，也不会代收佣金。
+**业务项目仅用于测试。** 支付宝和 Creem 订单都在本站模拟。确认支付只会写入测试数据库。任何拿到完整收银台链接的人都能确认或取消这笔测试订单。请勿将测试额度用于真实付费交付。业务订单不处理资金、不调用官方支付接口，也不会代收佣金。独立的[开发者门户](portal.md)允许平台运营者选择是否通过 Creem 销售 Pro 套餐。
 
 [回到首页](../README.md) · [OpenAPI 3.1](../cloud/openapi.json) · [Node.js SDK](../packages/sdk/README.md) · [MCP Server](../packages/mcp/README.md) · [生成副本](guide.md)
 
@@ -40,7 +40,7 @@ npm run cloud:showcase
 
 ## 一句话创建自己的项目
 
-在启动了本机服务的仓库中执行。每次成功运行都会新建一个隔离项目。
+推荐在 [开发者门户](portal.md) 注册并建项目，这样可以在控制台管理密钥和订单。下面的命令是运营者在本机通过管理密钥建项目的方式，每次都会新建一个隔离项目。管理员创建的项目不会自动归属某个门户账号。
 
 ```sh
 npm run cloud:project -- MyWriter '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
@@ -179,14 +179,14 @@ Compose 只向本机发布端口。数据保存在命名卷 `onepay-data`，与�
 
 将 [Dockerfile](../Dockerfile) 部署到自己的容器平台时，设置独立的测试密钥、准确的 HTTPS 源地址和持久卷。让容器中的 `node` 用户有权写入 `/data`。保持单实例，配置 `/healthz` 探活。仓库提供 [Railway 配置](../railway.json)，域名、环境变量和[持久卷](https://docs.railway.com/volumes/reference)需在自己的平台配置。[部署配置说明](https://docs.railway.com/reference/config-as-code)可用于核对参数。
 
-反向代理负责 TLS，限制管理路由的访问范围，屏蔽 `Authorization`、`/checkout/*`、请求体及响应中的私有字段。不要公开本地工作台或测试数据库。容器只包含计费 API 与模拟收银台，不含工作台、MCP、第三方支付 SDK 和本机配置。本仓库不提供长期托管地址。
+反向代理负责 TLS，限制管理路由的访问范围，屏蔽 `Authorization`、`/checkout/*`、请求体及响应中的私有字段。不要公开本地工作台或测试数据库。容器包含计费 API、开发者门户、模拟收银台及可选的 Creem 套餐适配器，不含工作台、MCP 和本机配置。公网的注册与套餐设置参阅[门户部署指南](portal.md)。本仓库不提供长期托管地址。
 
 ## 运行检查
 
 ```sh
 npm ci
 npm --prefix packages/mcp ci --ignore-scripts
-npm run test:v4
+npm run test:cloud-stack
 npm run check
 npm test
 npm run build

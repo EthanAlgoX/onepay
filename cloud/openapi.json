@@ -13,8 +13,8 @@
         "operationId": "health", "tags": ["服务"], "summary": "检查服务状态", "security": [],
         "responses": {
           "200": { "description": "服务正常，直接返回状态", "content": { "application/json": { "schema": {
-            "type": "object", "required": ["ok", "version", "mode"],
-            "properties": { "ok": { "const": true }, "version": { "const": "0.4.0" }, "mode": { "const": "test" } }
+            "type": "object", "required": ["ok", "version", "mode","planMode"],
+            "properties": { "ok": { "const": true }, "version": { "const": "0.5.0" }, "mode": { "const": "test" }, "planMode": { "enum": ["mock","test","live"] } }
           } } } }
         }
       }

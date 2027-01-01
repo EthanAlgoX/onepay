@@ -5,6 +5,7 @@
 <p align="center">
   <a href="README.en.md">English</a> ·
   <a href="#快速开始">快速开始</a> ·
+  <a href="docs/portal.md">开发者门户</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
   <a href="packages/sdk">SDK</a> ·
   <a href="packages/mcp">MCP</a> ·
@@ -17,11 +18,11 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.4 新增可自托管的计费服务。其他框架也能用 REST API 管理余额和订单，编程助手可以通过 MCP 查账。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.5 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
-**当前仅模拟交易。** 无需支付宝登录、Creem 账号、银行卡或模型密钥。服务费只做试算，不收款、不分账。以下动图展示本地工作台中的购买流程。
+**默认全程模拟。** 业务项目的支付宝和 Creem 订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
 
-[![CopyLab 实际操作。免费次数用尽后，用户选择 Creem 模拟购买 20 次。原任务自动完成，订单页剩余 19 次。](docs/images/checkout.gif)](docs/onepay-demo.mp4)
+[![OnePay 开发者控制台，显示 CopyLab 的报价、双渠道模拟订单、服务费和套餐](docs/images/portal.png)](docs/portal.md)
 
 ## 快速开始
 
@@ -34,7 +35,20 @@ npm run cloud:init
 npm run cloud
 ```
 
-打开 [OnePay 服务首页](http://127.0.0.1:8787/)。保持服务运行，另开终端进入同一个 `onepay` 目录。
+macOS 也可以双击 [启动开发者控制台.command](启动开发者控制台.command) 打开模拟门户。
+
+### 第一次接入
+
+1. 打开 [注册页](http://127.0.0.1:8787/portal/signup)，在自己的实例上创建开发者账号。
+2. 填写项目名，保留示例报价或用一句话改价格。点击 **创建项目**。
+3. 保存只显示一次的项目配置。可将两行配置放到[已生成的项目副本](docs/cloud.md#一句话创建自己的项目)的 `.env.local`，请勿粘贴到聊天里。
+4. 点击 **模拟支付宝支付** 或 **模拟 Creem 支付**，在新窗口确认。回到控制台点 **刷新订单**。可分别核对人民币和美元的成交额、试算服务费、预计净额，或导出 CSV。
+
+每个免费账号能创建 1 个项目。点击 **模拟升级 Pro**，在模拟收银台确认后返回查单，就可以创建最多 10 个项目。默认套餐价为一次性 US$9.90，可由运营者调整。详见 [套餐、密钥管理与部署](docs/portal.md)。
+
+### 在终端快速验证
+
+保持服务运行，另开终端进入同一个 `onepay` 目录。脚本使用默认的 CopyLab 项目，和你在控制台创建的项目分开记账。
 
 ```sh
 npm run cloud:demo
@@ -42,7 +56,7 @@ npm run cloud:demo
 
 脚本为新客户跑一次计费流程。**免费 1 次 → 第二次返回 402 → 模拟购买 20 次 → 重试原任务 → 剩 19 次**。重复确认同一任务，余额仍为 19 次。
 
-### 我想自己点一次支付
+### 在 AI 应用里体验付费墙
 
 保持服务运行，在第二个终端执行下面两条命令。
 
@@ -97,6 +111,8 @@ JS
 ```
 
 ## 本地工作台
+
+[![CopyLab 免费次数用尽后，用户选择 Creem 模拟购买 20 次。原任务自动完成，订单页剩余 19 次。](docs/images/checkout.gif)](docs/onepay-demo.mp4)
 
 想体验接入向导、控制台和动图里的内嵌模拟支付，使用下面的命令。这个模式有自己的本机账本，独立于 `8787` 上的计费服务。在仓库根目录运行。
 
@@ -162,7 +178,7 @@ npm run showcase
 
 ## 继续探索
 
-- [v0.4 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
+- [v0.5 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)

@@ -129,7 +129,12 @@ export function createCloud(options) {
         const url = new URL(req.url, origin);
         check(url.origin === origin, 'Invalid URL');
         if (req.method === 'GET' && url.pathname === '/healthz')
-          return json(200, { ok: true, version, mode: 'test' });
+          return json(200, {
+            ok: true,
+            version,
+            mode: 'test',
+            planMode: options.billing?.mode ?? 'mock',
+          });
         if (isLocal(publicURL.hostname) && req.headers.host !== publicURL.host)
           fail(403, 'invalid_host', 'Use the configured service origin');
         const now = Date.now(),
