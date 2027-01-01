@@ -1,9 +1,19 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
+import { feeSettings, validateBeta } from './runtime.mjs';
 import { createCloud } from './server.mjs';
 process.umask(0o077);
 if (existsSync('.data/cloud.env')) process.loadEnvFile('.data/cloud.env');
 if (existsSync('.data/operator.env')) process.loadEnvFile('.data/operator.env');
 const env = process.env;
+const betaProxy = validateBeta(env);
+const operatorId = betaProxy
+  ? (await import('./beta-init.mjs')).loadBetaOperator(
+      env.ONEPAY_DB,
+      env.ONEPAY_VAULT_KEY,
+      env.ONEPAY_API_KEY,
+      env.ONEPAY_PUBLIC_URL,
+    )
+  : env.ONEPAY_OPERATOR_ID;
 const host = env.ONEPAY_HOST || '127.0.0.1';
 const port = Number(env.PORT || 8787);
 const origin = env.ONEPAY_PUBLIC_URL || 'http://127.0.0.1:' + port;
@@ -27,7 +37,9 @@ const merchants = merchantSettings(env.ONEPAY_MERCHANTS_FILE);
 const server = createCloud({
   merchants,
   vaultKey: env.ONEPAY_VAULT_KEY,
-  operatorId: env.ONEPAY_OPERATOR_ID,
+  operatorId,
+  betaProxy,
+  feeTest: feeSettings(env),
   allowDirectLive: env.ONEPAY_DIRECT_ENABLE_LIVE === '1',
   registration:
     env.ONEPAY_REGISTRATION === 'invite'
@@ -50,7 +62,7 @@ const server = createCloud({
 });
 server.listen(port, host, () =>
   console.log(
-    'OnePay 0.7.0 / credit packs: simulated / direct: ' +
+    'OnePay 0.8.0 / credit packs: simulated / direct: ' +
       (merchants.some((m) => m.mode === 'live')
         ? 'LIVE'
         : merchants.length || env.ONEPAY_VAULT_KEY

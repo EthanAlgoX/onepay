@@ -98,14 +98,13 @@ export function createPortal(ledger, options) {
     return totals;
   }
 
-  async function handle({ req, res, url, read, html }) {
+  async function handle({ req, res, url, read, html, address = req.socket.remoteAddress }) {
     const path = url.pathname;
     const post = req.method === 'POST';
     const redirect = (location) => {
       res.writeHead(303, { Location: location });
       res.end();
     };
-    const address = req.socket.remoteAddress;
     const token = req.headers.cookie
       ?.split(';')
       .map((s) => s.trim())

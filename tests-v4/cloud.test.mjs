@@ -97,7 +97,7 @@ test('server credentials, invalid fields, trusted origin and rate limits', async
   const { apiKey, request, url } = await fixture(t, { requestsPerMinute: 8 });
   const health = await fetch(url + '/healthz').then((r) => r.json());
   const spec = await fetch(url + '/openapi.json').then((r) => r.json());
-  assert.deepEqual(health, { ok: true, version: '0.7.0', mode: 'test', planMode: 'mock' });
+  assert.deepEqual(health, { ok: true, version: '0.8.0', mode: 'test', planMode: 'mock' });
   assert.equal(spec.info.version, health.version);
   assert.equal(
     spec.paths['/healthz'].get.responses['200'].content['application/json'].schema.properties.version

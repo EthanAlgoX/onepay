@@ -226,5 +226,6 @@ export function createFees(ledger, { now = Date.now } = {}) {
     }
     return '\uFEFF' + records.join('\r\n') + '\r\n';
   }
-  return { report, issue, collect, csv };
+  const invoice = (projectId, binding, id) => view(find(projectId, binding, id));
+  return { report, issue, collect, csv, invoice };
 }

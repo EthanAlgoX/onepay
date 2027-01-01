@@ -4,6 +4,7 @@ RUN mkdir -p /data && chown node:node /data
 COPY cloud/container.mjs cloud/start.mjs cloud/ledger.mjs cloud/server.mjs cloud/pages.mjs cloud/openapi.json cloud/accounts.mjs cloud/portal.mjs cloud/portal-pages.mjs cloud/creem.mjs cloud/plans.mjs ./cloud/
 COPY cloud/direct.mjs cloud/invites.mjs cloud/invite.mjs cloud/statements.mjs cloud/settlements.mjs ./cloud/
 COPY cloud/merchant-setup.mjs cloud/business.mjs cloud/business-pages.mjs cloud/fees.mjs cloud/operator.mjs ./cloud/
+COPY cloud/fee-checkout.mjs cloud/beta-init.mjs cloud/runtime.mjs ./cloud/
 COPY lib/prompt.ts ./lib/
 USER node
 ENV NODE_ENV=production ONEPAY_HOST=0.0.0.0 PORT=8787 ONEPAY_DB=/data/cloud.sqlite

@@ -65,7 +65,9 @@ const normalizedRoute = (route: string) => {
   return value;
 };
 type Options = { project: string; route?: string; userModule?: string };
-type Prepare = Options & { prompt: string; output?: string };
+// connect pins a single billing target. Older apply copies choose their target at runtime.
+export type Binding = 'local' | { projectId: string; originHash: string };
+type Prepare = Options & { prompt: string; output?: string; binding?: Binding };
 
 function analyze(files: Files) {
   const pkg = jsonFile(files, 'package.json');
@@ -179,7 +181,7 @@ function chooseRoute(info: ReturnType<typeof analyze>, requested?: string) {
   return route;
 }
 
-function configuration(offer: Offer, route: string, userModule?: string) {
+function configuration(offer: Offer, route: string, userModule?: string, binding?: Binding | null) {
   const user = userModule
     ? "export { userFor } from '" + modulePath('onepay/config.ts', userModule) + "';"
     : 'export const userFor = undefined;';
@@ -187,12 +189,20 @@ function configuration(offer: Offer, route: string, userModule?: string) {
     '// Generated local integration. Amounts are in fen and USD cents.',
     'export const offer = ' + JSON.stringify(offer, null, 2) + ' as const;',
     'export const route = ' + JSON.stringify(route) + ';',
+    // Older manifests have no binding field. Reproduce their exact config for verify.
+    ...(binding === undefined
+      ? []
+      : [
+          "export const binding: 'local' | { projectId: string; originHash: string } | null = " +
+            JSON.stringify(binding) +
+            ';',
+        ]),
     user,
     '',
   ].join('\n');
 }
 
-function guide(route: string, layout: string, bridge: boolean, userModule?: string) {
+function guide(route: string, layout: string, bridge: boolean, userModule?: string, binding?: Binding) {
   return [
     '# OnePay · 接入说明',
     '',
@@ -217,10 +227,23 @@ function guide(route: string, layout: string, bridge: boolean, userModule?: stri
         ' 的服务端 userFor(req)，请验证未登录及跨账号场景，不能信任客户端自报的 ID。'
       : '- 当前使用浏览器演示身份，清除 Cookie 后会变化。要接入稳定登录，请在原项目添加服务端模块，导出 userFor(req: Request) 返回已认证的用户 ID 或 null，并以 --user-module 指定模块生成新副本。',
     '- 使用 Node.js 22.13+，先审阅保留的依赖和脚本，在副本内重新安装依赖更新锁文件，再按原项目方式启动。独立测试前补齐原业务所需的本机测试配置。不要从生产环境复制凭证。',
-    '- 可选同步模拟订单。在本机 http://127.0.0.1:3188/console 创建相同报价的项目，展开「连接独立应用」，把生成的 ONEPAY_LOCAL_KEY 配置行放进副本的 .env.local 并重启。同步时采用独立的项目账本，不上传原业务内容。请保持控制台服务运行。撤销后需更换密钥或移除该行并重启。控制台模拟退款在买家下次连接时冲销。',
-    '- 可选使用 OnePay 测试 API 作为账户账本。在副本 .env.local 同时配置 ONEPAY_CLOUD_URL（服务源地址，不含 /v1）和 ONEPAY_CLOUD_KEY（项目测试密钥），重启副本。请勿与 ONEPAY_LOCAL_KEY 或官方沙箱混用。报价必须匹配，地址使用 HTTPS 或本机 HTTP。订单与额度在服务端独立管理，原本地额度不会迁移。',
-    '- 仅连接私有 ChatGPT Site 时，还需在服务端设置 ONEPAY_SITES_TOKEN，并核对站点完整域名。浏览器访问私有模拟收银台需另有站点访问权限。不要在收银台链接、客户端代码或聊天中放令牌。',
-    '- 云端模式只模拟交易。在新窗口确认模拟支付后，回当前页面点击「查询付款结果」。成功后自动重试原请求。副本会将用户标识和任务号散列后提交，结果保存在副本本机 SQLite。每个副本仅运行一个实例，保留 .data 以便扣次确认中断后用原任务号重试。业务确定失败会释放预留，下一次独立尝试请使用新任务号。',
+    ...(binding === 'local'
+      ? [
+          '- 此副本锁定本地模拟。启动时请清除云端密钥、云端地址、本地同步密钥和站点令牌，并保持 ONEPAY_ALLOW_SANDBOX=0。改用云端测试时请用 connect --cloud 生成新副本。',
+        ]
+      : binding
+        ? [
+            '- 此副本锁定云端测试项目 ' +
+              binding.projectId +
+              '。仅在审阅并信任业务代码后，通过服务端运行环境注入连接时使用的 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY。私有站点还需 ONEPAY_SITES_TOKEN。请勿在安装依赖时提供密钥。',
+            '- 关闭沙箱并清除 ONEPAY_LOCAL_KEY。缺少配置或目标不匹配时会停止计费请求。付款在新窗口中模拟完成，回到应用查询付款结果。保留 .data 并只启动一个实例，便于用原任务号重试。',
+          ]
+        : [
+            '- 可选同步模拟订单。在本机 http://127.0.0.1:3188/console 创建相同报价的项目，展开「连接独立应用」，把生成的 ONEPAY_LOCAL_KEY 配置行放进副本的 .env.local 并重启。同步时采用独立的项目账本，不上传原业务内容。请保持控制台服务运行。撤销后需更换密钥或移除该行并重启。控制台模拟退款在买家下次连接时冲销。',
+            '- 可选使用 OnePay 测试 API 作为账户账本。在副本 .env.local 同时配置 ONEPAY_CLOUD_URL（服务源地址，不含 /v1）和 ONEPAY_CLOUD_KEY（项目测试密钥），重启副本。请勿与 ONEPAY_LOCAL_KEY 或官方沙箱混用。报价必须匹配，地址使用 HTTPS 或本机 HTTP。订单与额度在服务端独立管理，原本地额度不会迁移。',
+            '- 仅连接私有 ChatGPT Site 时，还需在服务端设置 ONEPAY_SITES_TOKEN，并核对站点完整域名。浏览器访问私有模拟收银台需另有站点访问权限。不要在收银台链接、客户端代码或聊天中放令牌。',
+            '- 云端模式只模拟交易。在新窗口确认模拟支付后，回当前页面点击「查询付款结果」。成功后自动重试原请求。副本会将用户标识和任务号散列后提交，结果保存在副本本机 SQLite。每个副本仅运行一个实例，保留 .data 以便扣次确认中断后用原任务号重试。业务确定失败会释放预留，下一次独立尝试请使用新任务号。',
+          ]),
     '- 验收时验证剩余免费次数、用尽触发 402、付款后继续、失败不扣和相同任务不复扣。verify 只能检查接入文件完整性，不代表真实业务已验证。',
     '- 仅复制常见源码和静态资源，忽略隐藏目录、密钥、数据库、链接等。源码若含未识别的敏感信息，也会留在本地副本中。请在分享前单独审阅。',
     '',
@@ -270,7 +293,7 @@ export function prepareProject(opts: Prepare) {
     true,
   );
   put(handler, guardRoute(handler, files.get(handler)!.toString()), true);
-  put('onepay/config.ts', configuration(offer, route, user));
+  put('onepay/config.ts', configuration(offer, route, user, opts.binding ?? null));
   for (const asset of assets) put(copyName(asset), readFileSync(resolve(ownRoot, asset), 'utf8'));
   put(page, "export { default } from '" + modulePath(page, 'onepay/PayPage') + "';\n");
   put(
@@ -279,11 +302,19 @@ export function prepareProject(opts: Prepare) {
       modulePath(api, 'onepay/runtime') +
       "';\n",
   );
-  put('onepay/README.md', guide(route, layout, !!bridge, user));
+  put('onepay/README.md', guide(route, layout, !!bridge, user, opts.binding));
   const track = changes.map((c) => c.path);
   if (user) track.push(user);
   const checks = Object.fromEntries(track.map((name) => [name, digest(files.get(name)!)]));
-  const details = { version: '0.4', app, route, offer, userModule: user || null, bridge: !!bridge };
+  const details = {
+    version: opts.binding ? '0.8' : '0.4',
+    app,
+    route,
+    offer,
+    userModule: user || null,
+    bridge: !!bridge,
+    binding: opts.binding ?? null,
+  };
   put(manifest, JSON.stringify({ ...details, checks }, null, 2) + '\n');
   if (opts.output) saveProject(root, opts.output, files);
   return {
@@ -299,7 +330,15 @@ export function verifyProject(project: string) {
   const { files } = readProject(project);
   const data = jsonFile(files, manifest);
   if (
-    !['0.3', '0.4'].includes(data.version) ||
+    !['0.3', '0.4', '0.8'].includes(data.version) ||
+    (data.version === '0.8' &&
+      data.binding !== 'local' &&
+      !(
+        typeof data.binding?.projectId === 'string' &&
+        /^prj_(?:default|[a-f0-9]{32})$/.test(data.binding.projectId) &&
+        typeof data.binding.originHash === 'string' &&
+        /^[a-f0-9]{64}$/.test(data.binding.originHash)
+      )) ||
     !['app', 'src/app'].includes(data.app) ||
     typeof data.route !== 'string' ||
     !routePattern.test(data.route) ||
@@ -325,7 +364,7 @@ export function verifyProject(project: string) {
     required.some((file) => !files.has(file) || digest(files.get(file)!) !== data.checks[file])
   )
     throw Error('接入文件缺失或与生成时不一致，请检查改动。');
-  const config = configuration(data.offer, route, data.userModule || undefined);
+  const config = configuration(data.offer, route, data.userModule || undefined, data.binding);
   if (
     files.get('onepay/config.ts')?.toString() !== config ||
     !files

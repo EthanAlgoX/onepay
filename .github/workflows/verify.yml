@@ -35,6 +35,20 @@ jobs:
         run: |
           npm run test:cloud-stack
           npm pack ./packages/sdk --dry-run
+      - name: Check the invite-only beta in an isolated Docker volume
+        run: |
+          node deploy/beta/configure.mjs billing.example.org
+          beta_compose() { docker compose --env-file .data/beta.env -f deploy/beta/compose.yaml "$@"; }
+          trap 'beta_compose down -v' EXIT
+          beta_compose config --quiet
+          beta_compose build api
+          beta_compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          beta_compose run --rm --no-deps -T api node cloud/beta-init.mjs < .data/beta-operator.json
+          beta_compose up -d --wait --wait-timeout 90 api
+          beta_compose exec -T api node --input-type=module -e '
+            const html = await fetch("http://127.0.0.1:8787/portal/signup").then(r => r.text());
+            if (!html.includes("name=\"invite\"")) throw Error("Missing beta invitation control");
+          '
       - name: Run a simulated purchase in Docker and restart against the same volume
         run: |
           npm run cloud:init
@@ -75,6 +89,7 @@ jobs:
           curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3193/ -o /dev/null || { tail -50 /tmp/onepay-cloud.log; exit 1; }
           npm run test:portal-browser -- --ci-container
           npm run test:saas-browser
+          npm run test:saas-browser -- --fee-checkout
           npm run test:browser || { tail -50 /tmp/onepay-cloud.log; exit 1; }
       - name: Next.js workbench and generated application
         run: |

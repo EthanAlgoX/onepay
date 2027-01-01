@@ -29,7 +29,7 @@ const product = {
 };
 const directKey = /op_direct_[a-f0-9]{64}/;
 
-async function fixture(t, { live = false } = {}) {
+async function fixture(t, { live = false, online = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'onepay-business-'));
   let time = Date.UTC(2026, 0, 1),
     server;
@@ -92,17 +92,17 @@ async function fixture(t, { live = false } = {}) {
     owner = await register(accounts, 'operator');
     operator = await register(accounts, 'second-account');
     config.operatorId = operator.id;
-    if (live) {
+    if (live || online) {
       createDirect(ledger, { origin, merchants: [], fetchImpl: config.directFetch });
       const fees = createFees(ledger, { now: config.now });
       for (const user of [owner, operator]) {
         const binding = {
           projectId: user.project,
           productId: 'prod_static',
-          mode: 'live',
+          mode: live ? 'live' : 'test',
           webhookSecret: random(),
           key: 'op_direct_' + random(),
-          apiKey: 'creem_live_' + random(),
+          apiKey: (live ? 'creem_live_' : 'creem_test_') + random(),
         };
         secrets.push(binding.webhookSecret, binding.apiKey, binding.key);
         config.merchants.push(binding);
@@ -382,4 +382,73 @@ test('static live-mode receipts require an independent operator and matching inv
   await request(operator, ops, 200);
   await request(owner, owner.path, 200);
   assert.deepEqual(calls, []);
+});
+
+test('test fee checkout is owner-only, rejects simulated payment and isolates the operator store', async (t) => {
+  const { config, owner, operator, request, restart, rows, secrets } = await fixture(t, {
+    online: true,
+  });
+  const feeTest = { apiKey: 'creem_test_' + random(), products: [{ amount: 5, productId: 'prod_fee' }] };
+  const paymentURL = 'https://creem.io/test/checkout/prod_fee/ch_one';
+  let count = 0;
+  const feeFetch = async (url, opts) => {
+    assert.ok(opts.headers['x-api-key'] === feeTest.apiKey);
+    if (url === 'https://test-api.creem.io/v1/products/prod_fee')
+      return Response.json({ ...product, id: 'prod_fee', price: 5 });
+    assert.equal(url, 'https://test-api.creem.io/v1/checkouts');
+    assert.equal(opts.method, 'POST');
+    count++;
+    return Response.json({
+      object: 'checkout',
+      mode: 'test',
+      status: 'pending',
+      id: 'ch_one',
+      product: 'prod_fee',
+      request_id: JSON.parse(opts.body).request_id,
+      checkout_url: paymentURL,
+    });
+  };
+  secrets.push(feeTest.apiKey);
+  assert.throws(
+    () => createCloud({ ...config, feeTest: { ...feeTest, apiKey: config.merchants[0].apiKey } }),
+    /distinct/,
+  );
+  assert.throws(
+    () => createCloud({ ...config, feeTest, billing: { apiKey: feeTest.apiKey } }),
+    /dedicated/,
+  );
+  await restart({ feeTest, feeFetch });
+  await request(operator, ops + '/issue', 303, { project: owner.project, revision: owner.revision });
+  const bill = rows('SELECT id FROM fee_invoices WHERE project=?', owner.project)[0].id;
+  const body = { bill, confirm: 'test' };
+  await request(operator, owner.path + '/checkout', 404, body);
+  await request(operator, operator.path + '/checkout', 404, body);
+  await request(owner, owner.path + '/checkout', 403, { ...body, csrf: operator.csrf });
+  await request(owner, owner.path + '/checkout', 403, { bill });
+  await request(owner, owner.path + '/pay', 403, { bill, confirm: 'simulate' });
+  assert.equal(count, 0);
+  await request(owner, owner.path + '/checkout', 303, body);
+  await request(owner, owner.path + '/checkout', 303, body);
+  assert.equal(count, 1);
+  assert.ok((await request(owner, owner.path, 200)).includes(paymentURL));
+  secrets.push(paymentURL);
+  await request(operator, ops, 200);
+  await request(null, '/v1/direct/fees', 200, undefined, { key: config.merchants[0].key });
+  await restart();
+  await request(owner, owner.path, 200);
+  await request(owner, owner.path + '/pay', 403, { bill, confirm: 'simulate' });
+  await request(owner, owner.path + '/sync', 403, { bill });
+  assert.equal(rows('SELECT paid FROM fee_invoices WHERE id=?', bill)[0].paid, null);
+});
+
+test('test fee credentials cannot be resubmitted as merchant credentials', async (t) => {
+  const { owner, request, restart, submit, secrets, calls } = await fixture(t);
+  const feeTest = {
+    apiKey: 'creem_test_' + random(),
+    products: [{ amount: 499, productId: 'prod_fee' }],
+  };
+  secrets.push(feeTest.apiKey);
+  await restart({ feeTest });
+  await request(owner, owner.path + '/submit', 409, { ...submit, apiKey: feeTest.apiKey });
+  assert.equal(calls.length, 0);
 });

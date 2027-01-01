@@ -1,4 +1,4 @@
-# OnePay v0.7.0 开发者控制台
+# OnePay v0.8.0 开发者控制台
 
 [中文首页](../README.md) · [自托管与开发者 API](cloud.md) · [SDK](../packages/sdk/README.md) · [MCP](../packages/mcp/README.md)
 

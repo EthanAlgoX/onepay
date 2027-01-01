@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { offer } from './config';
+import { binding, offer } from './config';
 import { ledgerDatabase } from './lib/ledger';
 import type { Channel, Order } from './lib/types';
 import { OnePay, OnePayError, type Order as CloudOrder } from './sdk/index.js';
@@ -19,17 +19,36 @@ export async function connectCloud(session: string) {
   const apiKey = process.env.ONEPAY_CLOUD_KEY;
   const baseUrl = process.env.ONEPAY_CLOUD_URL;
   const sitesToken = process.env.ONEPAY_SITES_TOKEN;
-  if (!apiKey && !baseUrl && !sitesToken) return;
-  if (!apiKey || !baseUrl || process.env.ONEPAY_LOCAL_KEY || process.env.ONEPAY_ALLOW_SANDBOX === '1')
+  const conflict = process.env.ONEPAY_LOCAL_KEY || process.env.ONEPAY_ALLOW_SANDBOX === '1';
+  if (binding === 'local') {
+    if (apiKey || baseUrl || sitesToken || conflict)
+      throw new Problem('此副本锁定本地模拟，请移除云端、本机同步和沙箱配置。', 503);
+    return;
+  }
+  if (!binding && !apiKey && !baseUrl && !sitesToken) return;
+  if (!apiKey || !baseUrl || conflict)
     throw new Problem('云端测试需要同时配置地址和项目密钥，不能混用控制台同步或官方沙箱。', 503);
   const client = new OnePay({ baseUrl, apiKey, sitesToken });
+  const origin = new URL(baseUrl).origin;
+  // Reject accidental host changes before sending any credential.
+  if (binding && binding.originHash !== hash(origin))
+    throw new Problem('云端服务地址与生成时的地址不一致。', 503);
   const project = await client.project();
+  if (
+    binding &&
+    (project.id !== binding.projectId ||
+      project.enabled !== true ||
+      !Array.isArray(project.channels) ||
+      project.channels.length !== 2 ||
+      !project.channels.includes('creem') ||
+      !project.channels.includes('alipay'))
+  )
+    throw new Problem('请检查云端测试项目编号及双渠道启用状态。', 503);
   if (
     project.mode !== 'test' ||
     Object.entries(offer).some(([k, v]) => project.offer[k as keyof typeof offer] !== v)
   )
     throw new Problem('请核对云端测试项目的免费次数、每包次数和两地价格。', 503);
-  const origin = new URL(baseUrl).origin;
   const customerId = hash(origin, project.id, session);
   return { client, project, origin, customerId };
 }

@@ -17,7 +17,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.7.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.8.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -102,7 +102,7 @@ if (current.status === 'paid') {
 
 ## 读取模拟对账单
 
-使用 OnePay v0.6 服务时，`client.settlements()` 可读取本项目尚未归入批次的模拟交易和最近 20 个已生成批次，无需参数。查询不会新建对账单、收取服务费或划转资金。
+使用 OnePay v0.6 或更新服务时，`client.settlements()` 可读取本项目尚未归入批次的模拟交易和最近 20 个已生成批次，无需参数。查询不会新建对账单、收取服务费或划转资金。
 
 ```js
 const { pending, batches } = await client.settlements();

@@ -363,7 +363,7 @@ test('edge batch includes a refund once, rejects stale or duplicate closes, and 
 test('private fee simulation requires confirmation and a current bill, with one receipt per currency', async (t) => {
   const f = fixture(t);
   const health = await (await f.dispatch('/healthz')).json();
-  assert.equal(health.version, '0.7.0');
+  assert.equal(health.version, '0.8.0');
   assert.equal(health.mode, 'test');
   const { project, client } = await f.create();
   const path = '/' + project.id;

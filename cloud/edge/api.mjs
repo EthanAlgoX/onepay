@@ -259,7 +259,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
     if (!db) fail(503, 'unavailable', '数据库暂不可用。');
     if (path === '/healthz' && !post) {
       await db.prepare('SELECT id FROM projects LIMIT 1').first();
-      return json({ ok: true, version: '0.7.0', mode: 'test', planMode: 'mock', storage: 'd1' });
+      return json({ ok: true, version: '0.8.0', mode: 'test', planMode: 'mock', storage: 'd1' });
     }
     const statementPath = path.match(
       /^\/console\/projects\/(prj_[a-f0-9]{32})\/settlements\/(stl_[a-f0-9]{32})\.csv$/,

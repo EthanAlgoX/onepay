@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+import { createFeeCheckout } from './fee-checkout.mjs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -9,7 +11,7 @@ import { createFees } from './fees.mjs';
 import { createDirect } from './direct.mjs';
 import { createPortal } from './portal.mjs';
 
-export const version = '0.7.0';
+export const version = '0.8.0';
 const isLocal = (host) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function serviceOrigin(input) {
   const url = new URL(input);
@@ -102,7 +104,15 @@ export function createCloud(options) {
   try {
     const staticMerchants = options.merchants ?? [];
     if (!Array.isArray(staticMerchants)) throw Error('Invalid direct merchant settings');
+    const platformSecrets = [
+      options.billing?.apiKey,
+      options.billing?.webhookSecret,
+      options.feeTest?.apiKey,
+    ].filter(Boolean);
+    if (new Set(platformSecrets).size !== platformSecrets.length)
+      throw Error('Use dedicated credentials for merchant fees and platform plans');
     const setup = createMerchantSetup(ledger, {
+      feeTest: options.feeTest,
       vaultKey: options.vaultKey,
       fetchImpl: options.directFetch,
       now: options.now,
@@ -114,9 +124,7 @@ export function createCloud(options) {
     // key rotation. Never publish an in-memory view of uncommitted credentials.
     function buildDirect() {
       const merchants = [...staticMerchants, ...setup.bindings()];
-      const credentials = new Set(
-        [options.billing?.apiKey, options.billing?.webhookSecret].filter(Boolean),
-      );
+      const credentials = new Set(platformSecrets);
       for (const merchant of merchants) {
         for (const secret of [merchant?.key, merchant?.apiKey, merchant?.webhookSecret].filter(
           Boolean,
@@ -144,12 +152,20 @@ export function createCloud(options) {
     }
     ledger.transact(() => {
       direct = buildDirect();
+      const feeCheckout = createFeeCheckout(ledger, {
+        fees,
+        origin,
+        config: options.feeTest,
+        fetchImpl: options.feeFetch,
+        now: options.now,
+      });
       portal = createPortal(ledger, {
         ...options,
         origin,
         setup,
         fees,
         reconfigure,
+        feeCheckout,
         get direct() {
           return direct;
         },
@@ -195,8 +211,14 @@ export function createCloud(options) {
           });
         if (isLocal(publicURL.hostname) && req.headers.host !== publicURL.host)
           fail(403, 'invalid_host', 'Use the configured service origin');
-        const now = Date.now(),
-          address = req.socket.remoteAddress;
+        // Only the private beta network terminates at a proxy which overwrites
+        // X-Forwarded-For with one address. Ordinary deployments ignore it.
+        const via = req.headers['x-forwarded-for'];
+        const address =
+          options.betaProxy === true && typeof via === 'string' && isIP(via)
+            ? via
+            : req.socket.remoteAddress;
+        const now = Date.now();
         if (counters.size > 4096) for (const [k, v] of counters) if (v.until < now) counters.delete(k);
         const limit = options.requestsPerMinute ?? 600;
         let count = counters.get(address);
@@ -214,7 +236,7 @@ export function createCloud(options) {
         if (req.method === 'GET' && url.pathname === '/favicon.ico') return send(204, 'text/plain', '');
         if (url.pathname === '/portal' || url.pathname.startsWith('/portal/')) {
           browser = true;
-          return await portal.handle({ req, res, url, read, html });
+          return await portal.handle({ req, res, url, read, html, address });
         }
         if (req.method === 'GET' && url.pathname === '/direct/return')
           return html(

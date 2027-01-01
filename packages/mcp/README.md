@@ -1,5 +1,49 @@
 # OnePay MCP Server
 
+有两个独立的 stdio 入口。**Connect** 为指定项目生成带收费功能的副本。**账本服务**用于查账、创建模拟结账和管理额度。只需选择当前任务对应的入口。
+
+## 一句话改造已有项目
+
+先安装 Node.js 22.13+ 和仓库依赖。在 OnePay 根目录执行以下命令。
+
+```sh
+npm ci
+npm --prefix packages/mcp ci --ignore-scripts
+```
+
+在 AI 编程助手的 MCP 配置中添加下方服务，把三个路径都换成你电脑上的绝对路径。输出目录的父目录应已存在，输出目录本身必须不存在，而且应位于原工程外。请只使用你信任的源目录和输出父目录。
+
+```json
+{
+  "mcpServers": {
+    "onepay-connect": {
+      "command": "node",
+      "args": ["/absolute/path/to/onepay/packages/mcp/connect.js"],
+      "env": {
+        "ONEPAY_CONNECT_PROJECT": "/absolute/path/to/onepay/example/copylab",
+        "ONEPAY_CONNECT_OUT": "/absolute/path/to/copylab-paid"
+      }
+    }
+  }
+}
+```
+
+重启助手，确认工具列表中此服务仅有 `onepay_connect`。向助手发一句话即可。
+
+> 请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+
+工具只接受 `prompt`，可以传入上述整句。成功后检查 `verified`、`route`、`offer` 和 `identity`。复制的文件经过静态核对，运行前还需审阅项目和依赖。工具不会安装依赖、启动用户应用、下单或付款。对同一个输出目录的重复请求会被拒绝。下次接入请指定另一个未用目录并重启该 MCP 服务。
+
+| 可选环境变量 | 作用 |
+| --- | --- |
+| `ONEPAY_CONNECT_ROUTE` | 项目存在多个候选时预选一个静态 POST，例如 `/api/rewrite` |
+| `ONEPAY_CONNECT_USER_MODULE` | 复用服务端身份模块，填写项目内路径。省略时使用可重置的浏览器演示身份 |
+| `ONEPAY_CONNECT_CLOUD=1` | 生成前核对已有测试项目和报价。在客户端的私密环境中提供 `ONEPAY_CLOUD_URL`、`ONEPAY_CLOUD_KEY`，私有工作台还需 `ONEPAY_SITES_TOKEN`。不要发送给助手 |
+
+云端副本会锁定项目和服务地址。运行已审阅的副本时仍须在服务端单独注入相同环境变量。查看[命令行示例与限制](../../docs/connect.md)。工具不会把密钥写入副本。
+
+## 测试账本服务
+
 通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 6 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付宝或 Creem 发起付款。
 
 ## 接入客户端
@@ -8,6 +52,7 @@
 2. 在仓库根目录运行以下命令。此服务直接引用仓库中的 [Node.js SDK](../sdk)，请保留两个目录。
 
    ```sh
+   npm ci
    npm --prefix packages/mcp ci --ignore-scripts
    npm --prefix packages/mcp test
    ```
@@ -59,7 +104,7 @@
 | `onepay_commit` | `reservationId` | 原任务成功后确认消耗 1 次 |
 | `onepay_release` | `reservationId` | 原任务失败或用户取消时归还预留次数 |
 
-`onepay_settlements` 需要 OnePay v0.6 服务。返回的 `pending` 和 `batches[].totals` 均包含 `CNY`、`USD` 两组数据。每组包含成交与退款笔数 `sales`、`refunds`，成交额与退款额 `gross`、`reversed`，以及试算服务费 `fee` 和净额 `net`。跨批退款可以产生负服务费及负净额。查询不包含商户直连订单。
+`onepay_settlements` 需要 OnePay v0.6 或更新服务。返回的 `pending` 和 `batches[].totals` 均包含 `CNY`、`USD` 两组数据。每组包含成交与退款笔数 `sales`、`refunds`，成交额与退款额 `gross`、`reversed`，以及试算服务费 `fee` 和净额 `net`。跨批退款可以产生负服务费及负净额。查询不包含商户直连订单。
 
 金额单位为分或美分，`feeBps` 单位为基点。客户号、任务号、幂等键最长 128 个字符，首字符是英文字母或数字，其余可以包含 `_ . : -`。为每位客户提供不含个人信息的稳定 ID。
 

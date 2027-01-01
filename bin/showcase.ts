@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:f
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { spawn, spawnSync } from 'node:child_process';
+import { connectProject } from '../lib/connect';
 import { prepareProject, verifyProject } from '../lib/integration';
 
 // Only the bundled, source-controlled CopyLab sample can be started by this
@@ -23,6 +24,8 @@ delete env.ONEPAY_API_KEY;
 delete env.ONEPAY_ADMIN_KEY;
 delete env.ONEPAY_OPERATOR_ID;
 delete env.ONEPAY_VAULT_KEY;
+delete env.ONEPAY_FEE_TEST_API_KEY;
+delete env.ONEPAY_FEE_TEST_PRODUCTS;
 delete env.ONEPAY_SITES_TOKEN;
 for (const key of Object.keys(env)) {
   if (/^(?:CREEM_|ONEPAY_CREEM_|ONEPAY_DIRECT_|ONEPAY_MERCHANTS_FILE|ALIPAY_|ONEPAY_WEBHOOK_)/i.test(key)) delete env[key];
@@ -94,13 +97,18 @@ function start(cwd: string, port: number, opts: NodeJS.ProcessEnv) {
     stop(code ?? 1);
   });
 }
-prepareProject({
+const sample = {
   project: resolve('example/copylab'),
   prompt: '每人免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。',
   route: '/api/rewrite',
   output,
-});
-verifyProject(output);
+};
+// Exercise the same project binding as the agent CLI for the hosted demo.
+if (cloud) await connectProject({ ...sample, cloud: true }, demoEnv);
+else {
+  prepareProject(sample);
+  verifyProject(output);
+}
 const build = spawnSync(process.execPath, [next, 'build', '--webpack'], {
   cwd: output,
   env,

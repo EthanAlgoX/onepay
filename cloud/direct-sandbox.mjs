@@ -46,6 +46,8 @@ function prepare() {
       'ONEPAY_REGISTRATION=0',
       'ONEPAY_OPERATOR_ID=',
       'ONEPAY_VAULT_KEY=',
+      'ONEPAY_FEE_TEST_API_KEY=',
+      'ONEPAY_FEE_TEST_PRODUCTS=',
       'ONEPAY_MERCHANTS_FILE=.data/direct-test/merchants.json',
       'ONEPAY_DIRECT_ENABLE_LIVE=0',
       'ONEPAY_PLAN_MODE=mock',

@@ -16,6 +16,8 @@ const examples = [
   '基于这个原因，我们将会对这份文案进行优化，从而能够帮助大家理解。',
 ];
 const checkout = el('checkout');
+const copyHint = el('copy-status').textContent;
+let instruction = '';
 let session,
   sample = 0,
   preset = 0,
@@ -141,23 +143,12 @@ function apply(reset = false) {
   el('prompt').removeAttribute('aria-invalid');
   el('error').hidden = true;
   write('hint', '✓ 已应用');
-  const words =
-    '每人终身免费 ' +
-    offer.free +
-    ' 次，每包 ' +
-    offer.pack +
-    ' 次，国内支付宝 ' +
-    (offer.cny / 100).toFixed(2) +
-    ' 元，海外 Creem ' +
-    (offer.usd / 100).toFixed(2) +
-    ' 美元。';
-  write(
-    'instruction',
-    '用 $add-billing 给 example/copylab 的 POST /api/rewrite 接入按次收费。' +
-      words +
-      '生成独立副本，仅在本机模拟验收。',
-  );
-  write('copy', '复制指令');
+  // Only the four parsed, bounded integers enter the prompt. Never copy raw
+  // pricing input, business text, page URLs or text read back from the DOM.
+  instruction = `请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 ${offer.free} 次，每包 ${offer.pack} 次，国内支付宝 ${(offer.cny / 100).toFixed(2)} 元，海外 Creem ${(offer.usd / 100).toFixed(2)} 美元。`;
+  write('instruction', instruction);
+  write('copy-status', copyHint);
+  el('copy').disabled = false;
   if (same && !reset) return;
   session = createSession(offer, rewrite);
   el('summary').replaceChildren(
@@ -235,6 +226,7 @@ checkout.oncancel = (e) => {
 el('cancel').onclick = cancel;
 el('swap').onclick = next;
 function draft() {
+  write('copy-status', '定价尚未应用，复制的仍是上次生效的报价。');
   write('hint', '待应用');
   el('error').hidden = true;
   el('prompt').removeAttribute('aria-invalid');
@@ -252,11 +244,20 @@ el('reset').onclick = () => {
   apply(true);
 };
 el('copy').onclick = async () => {
+  const message = instruction;
+  if (!message || el('copy').disabled) return;
+  el('copy').disabled = true;
   try {
-    await navigator.clipboard.writeText(el('instruction').textContent);
-    write('copy', '已复制');
+    await navigator.clipboard.writeText(message);
+    if (message === instruction) write('copy-status', '已复制，可粘贴到编程助手。');
   } catch {
-    write('copy', '请手动复制上方文字');
+    if (message !== instruction) return;
+    const paragraph = el('instruction');
+    paragraph.focus();
+    window.getSelection()?.selectAllChildren(paragraph);
+    write('copy-status', '浏览器未允许复制，请手动复制上方指令。');
+  } finally {
+    el('copy').disabled = false;
   }
 };
 apply(true);

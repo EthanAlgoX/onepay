@@ -1036,7 +1036,7 @@ export default function Workspace({ standalone = false }: { standalone?: boolean
             {sandbox ? '官方测试环境 · 请勿使用正式账号或真实银行卡' : '仅限本地体验，不会产生真实扣款'}
           </span>
           <span>
-            OnePay <small>v0.7.0</small>
+            OnePay <small>v0.8.0</small>
           </span>
         </footer>
       </main>

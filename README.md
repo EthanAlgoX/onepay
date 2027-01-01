@@ -7,6 +7,8 @@
   <a href="https://ethanalgox.github.io/onepay/">在线体验</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
+  <a href="docs/connect.md">一句话接入</a> ·
+  <a href="deploy/beta/README.md">邀请制部署</a> ·
   <a href="docs/merchant-setup.md">商户入驻</a> ·
   <a href="docs/fees.md">佣金账单</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
@@ -22,12 +24,28 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.7.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.8.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
 **默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。运营者可以按已核验的直连订单出服务费账单。OnePay 不自动扣佣或转账。
 
-| v0.7 可以做什么 | 从这里开始 |
+## 让编程助手接入收费
+
+先在 [MCP 客户端配置](packages/mcp/README.md#一句话改造已有项目) 中指定现有 Next.js 项目和新目录。让助手调用 `onepay_connect`，把上面的定价指令发给它。工具会查找可接入的 POST 路由，生成带购买页和次数检查的副本，最后校验文件。**不必把支付密钥发给 AI。**
+
+也可以在 OnePay 仓库根目录直接试用。安装依赖后执行下面的命令。输出目录必须尚不存在。
+
+```sh
+npm ci
+npm run onepay -- connect '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元' \
+  --project example/copylab --out build/copylab-paid
+```
+
+接入后，第一次文案精简免费。再次使用时，应用返回 `402`，弹出两个模拟支付选项。确认后继续原任务，20 次的包还剩 **19 次**。需要跨设备记账时，使用 [`--cloud` 绑定已有测试项目](docs/connect.md)，工具会先匹配项目编号、渠道和报价。
+
+| v0.8 可以做什么 | 从这里开始 |
 | --- | --- |
+| 在自己的域名上开放邀请制内测 | [部署 HTTPS 入口、独立数据卷和运营账号](deploy/beta/README.md) |
+| 让开发者在线缴纳测试佣金 | [配置平台专用 Creem 测试商品并核验付款](docs/fee-checkout.md) |
 | 运营者邀请开发者、审核测试店铺 | [启用运营中心](docs/merchant-setup.md#运营员首次启用) · [开启邀请制](docs/invites.md) |
 | 开发者申请接入自己的 Creem 测试商品 | [核对价格、提交申请、领取独立密钥](docs/merchant-setup.md#开发者提交和接入) |
 | 查看直连佣金、导出账单、登记收款 | [了解抵扣规则](docs/fees.md) · [用 SDK 查账](packages/sdk/README.md) |
@@ -55,6 +73,13 @@ npm run cloud:saas-demo
 
 要使用自己的测试店铺，按[运营者配置](docs/merchant-setup.md)启用自助申请。正式店铺仍需单独配置。正式服务费只支持运营者核实外部收款后手动登记。
 
+### 从出账到缴费
+
+在安装上述浏览器依赖后运行 `npm run cloud:fees-demo`，可观看测试缴费订单从待付款到已核实，再复查退款。演示在本机拦截收银台和查单请求，使用临时数据。要连接官方测试环境，请使用[独立的 Creem 测试配置](docs/fee-checkout.md)。服务费金额必须与平台测试商品完全一致，开发者需要返回账单页主动查询。
+
+<a href="docs/images/fee-receipt.png"><img src="docs/images/fee-receipt.png" width="75%" align="top" alt="服务端复核后，测试账单标记为已缴"></a>
+<a href="docs/images/fee-checkout.png"><img src="docs/images/fee-checkout.png" width="19%" align="top" alt="手机打开测试收银台和查询结果"></a>
+
 ## 手机或电脑直接体验
 
 **[打开交互教程 ↗](https://ethanalgox.github.io/onepay/)**　无需安装或登录。可以直接试用，也可以改写收费指令，再点 **应用定价**。
@@ -62,6 +87,7 @@ npm run cloud:saas-demo
 1. 按默认报价，第一次点 **精简文案** 用掉免费次数。第二次点击时，文案任务暂停。
 2. 选 **支付宝** 或 **Creem**，确认模拟支付。原任务继续执行，20 次包还剩 **19 次**。
 3. 在「订单明细」里核对金额、服务费试算和剩余次数。点 **模拟退款** 收回未使用的次数。
+4. 在「让 AI 接入已有项目」点 **复制接入指令**。复制内容只包含已生效的定价和固定模板，粘贴到已配置 MCP 的编程助手中即可。
 
 这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。需要保留订单时，可以选择以下两种部署方式。
 
@@ -271,7 +297,7 @@ npm run showcase
 
 ## 继续探索
 
-- [v0.7.0 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
+- [v0.8.0 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)

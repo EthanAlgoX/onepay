@@ -18,6 +18,9 @@ cloud/**
 !cloud/business.mjs
 !cloud/business-pages.mjs
 !cloud/fees.mjs
+!cloud/fee-checkout.mjs
+!cloud/beta-init.mjs
+!cloud/runtime.mjs
 !cloud/merchant-setup.mjs
 !cloud/statements.mjs
 !cloud/settlements.mjs

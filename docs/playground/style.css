@@ -126,7 +126,7 @@ button:hover:not(:disabled),
   text-decoration: none;
 }
 button:focus-visible,
-summary:focus-visible,
+#instruction:focus-visible,
 a:focus-visible,
 textarea:focus {
   outline: 3px solid #b4adfc;
@@ -448,27 +448,29 @@ textarea {
 .status.paid {
   color: var(--positive);
 }
-.guide {
-  padding: 0 24px;
+.agent .spread {
+  flex-wrap: wrap;
+}
+#instruction {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  background: var(--soft);
+  padding: 15px 18px;
+  margin: 14px 0;
+  border-radius: 12px;
+  line-height: 1.75;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#copy-status,
+.agent .help {
+  color: var(--muted);
   font-size: 14px;
 }
-summary {
-  cursor: pointer;
-  font-weight: 650;
-  padding-block: 18px;
-}
-pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: #f6f7fc;
-  padding: 15px;
-  margin: 14px 0;
-  border-radius: 10px;
-  line-height: 1.7;
-}
-.guide .row {
-  gap: 16px;
-  margin-bottom: 14px;
+.agent .help {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge);
 }
 footer {
   padding: 22px 4px 42px;
@@ -558,9 +560,6 @@ dialog small {
   .paper {
     padding: 19px;
   }
-  .guide {
-    padding: 0 19px;
-  }
   #prompt {
     height: 69px;
   }
@@ -627,8 +626,11 @@ dialog small {
   .offer {
     padding: 10px 14px 14px;
   }
-  .guide {
-    padding: 0 16px;
+  #instruction {
+    padding: 12px 14px;
+  }
+  #copy {
+    width: 100%;
   }
   .promptline {
     margin: 5px 0 11px;

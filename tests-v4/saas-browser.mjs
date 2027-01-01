@@ -12,6 +12,7 @@ import { openLedger } from '../cloud/ledger.mjs';
 import { createCloud } from '../cloud/server.mjs';
 import { OnePayDirect } from '../packages/sdk/index.js';
 
+const online = process.argv.includes('--fee-checkout');
 const show = process.argv.includes('--show');
 const pictures = process.argv.includes('--screenshots');
 const directory = mkdtempSync(join(tmpdir(), 'onepay-saas-'));
@@ -83,6 +84,77 @@ async function directFetch(url, opts) {
   }
   throw Error('Unexpected request to offline test adapter');
 }
+// A distinct test catalog and API key for operator invoices. Even the hosted
+// page is intercepted locally. No browser request is sent to the provider.
+const feeKey = 'creem_test_' + random();
+const feeProduct = 'prod_platform_fee';
+const feeURL = 'https://creem.io/test/checkout/' + feeProduct + '/ch_fee';
+let feeSession,
+  feeConfirmed = false,
+  feeRefunded = false,
+  submitted = 0;
+async function feeFetch(url, opts) {
+  const u = new URL(url);
+  assert.equal(u.origin, 'https://test-api.creem.io');
+  assert.ok(opts.headers['x-api-key'] === feeKey);
+  const mode = 'test';
+  if (u.pathname === '/v1/products/' + feeProduct)
+    return Response.json({
+      id: feeProduct,
+      object: 'product',
+      mode,
+      status: 'active',
+      currency: 'USD',
+      price: 5,
+      billing_type: 'onetime',
+    });
+  if (opts.method === 'POST' && u.pathname === '/v1/checkouts') {
+    assert.equal(++submitted, 1);
+    const body = JSON.parse(opts.body);
+    assert.equal(body.product_id, feeProduct);
+    assert.match(body.request_id, /^fc_[a-f0-9]{32}$/);
+    feeSession = {
+      mode,
+      id: 'ch_fee',
+      object: 'checkout',
+      product: feeProduct,
+      request_id: body.request_id,
+    };
+    return Response.json({ ...feeSession, status: 'pending', checkout_url: feeURL });
+  }
+  if (u.searchParams.get('checkout_id') === 'ch_fee') {
+    if (!feeConfirmed) return Response.json({ ...feeSession, status: 'pending' });
+    return Response.json({
+      ...feeSession,
+      status: 'completed',
+      order: {
+        mode,
+        id: 'ord_fee',
+        object: 'order',
+        type: 'onetime',
+        product: feeProduct,
+        status: 'paid',
+        amount: 5,
+        amount_paid: 5,
+        transaction: 'tran_fee',
+        currency: 'USD',
+      },
+    });
+  }
+  if (u.searchParams.get('transaction_id') === 'tran_fee')
+    return Response.json({
+      mode,
+      id: 'tran_fee',
+      object: 'transaction',
+      type: 'payment',
+      order: 'ord_fee',
+      status: 'paid',
+      amount_paid: 5,
+      currency: 'USD',
+      refunded_amount: feeRefunded ? 5 : 0,
+    });
+  throw Error('Unexpected offline fee request');
+}
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click();
 const link = (page, name) => page.getByRole('link', { name, exact: true }).click();
 const fill = (page, name, value) => page.locator('[name="' + name + '"]').fill(value);
@@ -114,6 +186,10 @@ try {
     vaultKey: random(),
     registration: 'invite',
     directFetch,
+    ...(online && {
+      feeTest: { apiKey: feeKey, products: [{ amount: 5, productId: feeProduct }] },
+      feeFetch,
+    }),
   });
   server.listen(18789, '127.0.0.1');
   await once(server, 'listening');
@@ -124,6 +200,13 @@ try {
     await context.route('**/*', (r) =>
       new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
     );
+    if (online)
+      await context.route(feeURL, (r) =>
+        r.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: '<h1>本机演示 · 仅测试服务费</h1><p>这是本机测试页面，未连接支付平台。</p>',
+        }),
+      );
     return context.newPage();
   };
   const admin = await profile(desktop);
@@ -145,7 +228,7 @@ try {
   await click(dev, '创建项目');
   await link(dev, '已保存，隐藏密钥');
   await link(dev, '商户接入与账单');
-  await picture(dev, 'merchant-setup');
+  if (!online) await picture(dev, 'merchant-setup');
   await dev.setViewportSize(phone);
   await fill(dev, 'productId', product);
   await fill(dev, 'apiKey', testKey);
@@ -174,18 +257,43 @@ try {
   assert.equal(report.invoices[0].amount, 5);
   await dev.reload();
   await visible(dev, '待缴费');
-  await picture(dev, 'merchant-mobile');
+  if (!online) await picture(dev, 'merchant-mobile');
   await admin.setViewportSize(phone);
   assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await admin.setViewportSize(desktop);
-  await picture(admin, 'operations');
+  if (!online) await picture(admin, 'operations');
   const [download] = await Promise.all([dev.waitForEvent('download'), link(dev, '下载账单明细 CSV')]);
   const content = readFileSync(await download.path(), 'utf8');
   assert.ok(content.includes(order.id + ',sale,499,100,5,'));
   assert.ok(!content.includes(key) && !content.includes('reader'));
-  await dev.getByRole('checkbox', { name: /仅模拟缴费/ }).check();
-  await click(dev, '模拟缴费');
-  await visible(dev, '已模拟缴费');
+  if (online) {
+    await dev.getByRole('checkbox', { name: /仅向平台测试店铺缴费/ }).check();
+    await click(dev, '创建测试缴费订单');
+    await visible(dev, '等待测试付款');
+    assert.equal((await client.fees()).invoices[0].status, 'open');
+    await click(dev, '查询缴费结果');
+    await visible(dev, '等待测试付款');
+    await picture(dev, 'fee-checkout');
+    assert.equal((await client.fees()).invoices[0].status, 'open');
+    await admin.reload();
+    assert.ok(!(await admin.content()).includes(feeURL));
+    const [receipt] = await Promise.all([
+      dev.context().waitForEvent('page'),
+      link(dev, '打开 Creem 测试收银台 ↗'),
+    ]);
+    await visible(receipt, '本机演示 · 仅测试服务费');
+    await receipt.close();
+    feeConfirmed = true;
+    await click(dev, '查询缴费结果');
+    await visible(dev, '测试缴费已核实');
+    assert.equal(submitted, 1);
+    await dev.setViewportSize(desktop);
+    await picture(dev, 'fee-receipt');
+  } else {
+    await dev.getByRole('checkbox', { name: /仅模拟缴费/ }).check();
+    await click(dev, '模拟缴费');
+    await visible(dev, '已模拟缴费');
+  }
   assert.equal((await client.fees()).invoices[0].status, 'paid');
   refunded = true;
   assert.equal((await client.sync(order.id)).status, 'refunded');
@@ -199,6 +307,16 @@ try {
     result.invoices.map((i) => i.status),
     ['credited', 'paid'],
   );
+  if (online) {
+    feeRefunded = true;
+    await click(dev, '复查测试缴费');
+    await visible(dev, '缴费已退回');
+    assert.equal((await client.fees()).invoices[1].status, 'open');
+    assert.equal((await client.fees()).credit, 5);
+    assert.equal(submitted, 1);
+    await admin.reload();
+    await visible(admin, '缴费已退回');
+  }
   console.log(
     'Passed invite, mobile onboarding, review, key, SDK checkout, USD fee, CSV, payment simulation and refund credit.',
   );

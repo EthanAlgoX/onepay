@@ -17,7 +17,7 @@ const messages = {
 
 export function createBusiness(ledger, options, accounts, projectFor) {
   const { db } = ledger;
-  const { operatorId, setup, fees, registration, now = Date.now } = options;
+  const { operatorId, setup, fees, feeCheckout, registration, now = Date.now } = options;
   if (setup?.enabled && !operatorId)
     throw Error('Set ONEPAY_OPERATOR_ID before enabling merchant applications');
   if (
@@ -32,13 +32,24 @@ export function createBusiness(ledger, options, accounts, projectFor) {
     UNIQUE(action,target)
   )`);
   const owner = db.prepare('SELECT developer FROM owned_projects WHERE project=?');
-  const projectInfo = (project) => {
+  const projectInfo = (project, operator = false) => {
     const binding = options.direct?.describe(project.id);
+    const report = binding ? fees.report(project.id, binding) : null;
+    const payments = new Map();
+    if (binding?.mode === 'test' && feeCheckout) {
+      for (const bill of report.invoices) {
+        if (!bill.amount) continue;
+        const item = feeCheckout.describe(project.id, binding, bill.id);
+        if (item) payments.set(bill.id, operator ? { status: item.status } : item);
+      }
+    }
     return {
       project,
+      payments,
+      online: !!feeCheckout?.enabled,
       binding,
       application: setup?.describe(project.id),
-      report: binding ? fees.report(project.id, binding) : null,
+      report,
     };
   };
   const overview = () => ({
@@ -49,7 +60,7 @@ export function createBusiness(ledger, options, accounts, projectFor) {
       LEFT JOIN developers d ON d.id=op.developer ORDER BY p.rowid DESC`,
       )
       .all()
-      .map((row) => ({ ...row, ...projectInfo(ledger.project(row.id)) }))
+      .map((row) => ({ ...row, ...projectInfo(ledger.project(row.id), true) }))
       .filter((row) => row.username || row.binding),
     invites: registration === 'invite' ? invites.list() : null,
     activity: db
@@ -72,7 +83,7 @@ export function createBusiness(ledger, options, accounts, projectFor) {
     const operator = user.id === operatorId;
     if (ops && !operator) forbidden();
     const route = path.match(
-      /^\/portal\/merchant\/(prj_[a-f0-9]{32})(?:\/(submit|rotate|pay|fee_[a-f0-9]{32}\.csv))?$/,
+      /^\/portal\/merchant\/(prj_[a-f0-9]{32})(?:\/(submit|rotate|pay|checkout|sync|fee_[a-f0-9]{32}\.csv))?$/,
     );
     if (!ops && !route) missing();
     const id = route?.[1];
@@ -130,12 +141,48 @@ export function createBusiness(ledger, options, accounts, projectFor) {
           const { key } = options.reconfigure(() => setup.rotate(id));
           return render(200, { key });
         }
+        if (route[2] === 'checkout' || route[2] === 'sync') {
+          const start = route[2] === 'checkout';
+          fields(data, start ? ['bill', 'confirm'] : ['bill']);
+          if (!invoice.test(data.bill) || (start && data.confirm !== 'test')) forbidden();
+          if (!feeCheckout?.enabled) fail(403, 'fee_disabled', '当前未配置在线测试缴费。');
+          const binding = options.direct.describe(id);
+          if (binding?.mode !== 'test') forbidden();
+          const guard = () => {
+            ensureSession();
+            const current = projectFor(user.id, id);
+            const actual = options.direct.describe(id);
+            if (actual?.mode !== 'test' || actual.productId !== binding.productId) forbidden();
+            if (start && !current.enabled) fail(403, 'project_paused', '当前项目已暂停。');
+          };
+          guard();
+          const result = await (start ? feeCheckout.start : feeCheckout.sync)(
+            id,
+            binding,
+            data.bill,
+            guard,
+          );
+          guard();
+          const event = {
+            pending: 'fee_start',
+            paid: 'fee_paid',
+            refunded: 'fee_refund',
+            cancelled: 'fee_cancel',
+          }[result.status];
+          if (event) record(event, data.bill);
+          return redirect('/portal/merchant/' + id + '#fees');
+        }
         if (route[2] === 'pay') {
           fields(data, ['bill', 'confirm']);
           if (data.confirm !== 'simulate' || !invoice.test(data.bill)) forbidden();
           ledger.transact(() => {
             const binding = options.direct.describe(id);
-            if (binding?.mode !== 'test') forbidden();
+            if (
+              binding?.mode !== 'test' ||
+              feeCheckout?.enabled ||
+              feeCheckout?.describe(id, binding, data.bill)
+            )
+              forbidden();
             fees.collect(id, binding, data.bill);
             record('simulate', data.bill);
           });

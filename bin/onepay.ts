@@ -2,10 +2,13 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { connectProject } from '../lib/connect';
 import { integrate, seed } from '../lib/project';
 import { inspectProject, prepareProject, verifyProject } from '../lib/integration';
 
 const guide = `OnePay · 本地接入工具
+npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海外 4.99 美元' --project example/copylab --out build/copylab-paid
+加 --cloud 以服务端环境 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY 核对已有测试项目，密钥不写入副本。
 npm run onepay -- inspect --project example/copylab
 npm run onepay -- plan '免费 3 次，每包 20 次，国内 19.90 元，海外 4.99 美元' --project example/copylab --route /api/rewrite
 npm run onepay -- apply '收费指令' --project 原项目 --route /api/rewrite --out 新副本
@@ -15,7 +18,7 @@ npm run onepay -- verify --project 新副本
 指令写成 - 可从标准输入读取。上述命令不执行用户脚本、不登录或付款。
 Briefly 兼容命令为 npm run onepay -- plan|apply '收费指令' [输出目录] [Briefly 目录]。`;
 
-function main() {
+async function main() {
   const { values, positionals } = parseArgs({
     args: process.argv.slice(2),
     allowPositionals: true,
@@ -27,6 +30,7 @@ function main() {
       out: { type: 'string' },
       'user-module': { type: 'string' },
       json: { type: 'boolean' },
+      cloud: { type: 'boolean' },
     },
   });
   const [cmd, arg, folder, from] = positionals;
@@ -34,7 +38,11 @@ function main() {
     console.log(guide);
     return;
   }
-  if (!['inspect', 'verify', 'plan', 'apply'].includes(cmd)) throw Error(guide);
+  if (
+    !['inspect', 'verify', 'plan', 'apply', 'connect'].includes(cmd) ||
+    (values.cloud && cmd !== 'connect')
+  )
+    throw Error(guide);
   const output = (data: unknown) => console.log(JSON.stringify(data, null, 2));
   if (cmd === 'inspect' || cmd === 'verify') {
     const path = values.project || arg;
@@ -53,6 +61,23 @@ function main() {
   }
   if (!arg || positionals.length > 4) throw Error(guide);
   const prompt = arg === '-' ? readFileSync(0, 'utf8').trim() : arg;
+  if (cmd === 'connect') {
+    if (positionals.length !== 2 || !values.project || !values.out) throw Error(guide);
+    const project = resolve(values.project);
+    const dest = resolve(values.out);
+    process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+    output(
+      await connectProject({
+        project,
+        output: dest,
+        prompt,
+        route: values.route,
+        userModule: values['user-module'],
+        cloud: values.cloud,
+      }),
+    );
+    return;
+  }
   if (
     values.project !== undefined ||
     values.route !== undefined ||
@@ -102,9 +127,7 @@ function main() {
       console.log('已生成独立工程 ' + dest + '\n在该目录执行 npm install && npm run dev');
   }
 }
-try {
-  main();
-} catch (err) {
+main().catch((err: unknown) => {
   const error = err as NodeJS.ErrnoException;
   console.error(
     error.code?.startsWith('ERR_PARSE_ARGS')
@@ -114,4 +137,4 @@ try {
         : error.message,
   );
   process.exitCode = 1;
-}
+});

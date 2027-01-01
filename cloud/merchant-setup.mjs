@@ -52,7 +52,14 @@ async function verifyProduct(fetchImpl, apiKey, productId, amount) {
 
 export function createMerchantSetup(
   ledger,
-  { vaultKey, fetchImpl = globalThis.fetch, now = Date.now, staticMerchants = [], billing } = {},
+  {
+    vaultKey,
+    fetchImpl = globalThis.fetch,
+    now = Date.now,
+    staticMerchants = [],
+    billing,
+    feeTest,
+  } = {},
 ) {
   const { db } = ledger;
   const enabled = vaultKey !== undefined && vaultKey !== null && vaultKey !== '';
@@ -64,7 +71,9 @@ export function createMerchantSetup(
   const fingerprint = (secret) => createHmac('sha256', indexKey).update(secret).digest('hex');
   const staticProjects = new Set(staticMerchants.map((m) => m?.projectId));
   const reserved = new Set(
-    [...staticMerchants, billing].flatMap((m) => [m?.apiKey, m?.webhookSecret, m?.key]).filter(Boolean),
+    [...staticMerchants, billing, feeTest]
+      .flatMap((m) => [m?.apiKey, m?.webhookSecret, m?.key])
+      .filter(Boolean),
   );
   db.exec(`
     CREATE TABLE IF NOT EXISTS merchant_requests (

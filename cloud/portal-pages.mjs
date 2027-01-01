@@ -508,6 +508,13 @@ function projectCard(p, csrf) {
       ${prices}
     </dl>
     ${
+      p.enabled && channels.length === 2
+        ? `<details><summary>让 AI 接入已有项目</summary>
+      <p class="small">将下方指令复制给已配置 <a href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md" rel="noreferrer">OnePay Connect</a> 的编程助手。无需粘贴密钥。</p>
+      <p class="msg" style="user-select:all">请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 ${Number(offer.free)} 次，每包 ${Number(offer.pack)} 次，国内支付宝 ${(offer.cny / 100).toFixed(2)} 元，海外 Creem ${(offer.usd / 100).toFixed(2)} 美元。</p></details>`
+        : ''
+    }
+    ${
       p.enabled
         ? `<div class="stack">
           ${post(path + '/demo', csrf, simulate, ' class="row" target="_blank" rel="noopener"')}

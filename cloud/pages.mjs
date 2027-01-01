@@ -89,7 +89,7 @@ export function landingPage() {
 <main class="shell">
   <section class="hero">
     <div>
-      <div class="eyebrow">ONEPAY CLOUD　/　V0.7.0</div>
+      <div class="eyebrow">ONEPAY CLOUD　/　V0.8.0</div>
       <h1>给 AI 应用接入<br><em>按次收费</em></h1>
       <p class="intro">用同一套接口管理免费额度、购买次数包和任务扣次。先模拟支付宝与 Creem 收银台，全程无需支付账号。</p>
       <div class="actions"><a class="btn primary" href="/portal">开发者控制台 →</a><a class="btn" href="${docs}">接入指南 ↗</a><a class="btn" href="/openapi.json">OpenAPI JSON</a></div>

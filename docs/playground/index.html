@@ -90,23 +90,31 @@
           <div id="orders"></div>
         </section>
       </section>
-      <details class="paper guide">
-        <summary>怎样用 AI 给自己的项目接入收费？</summary>
-        <p>
-          在支持项目技能的编程助手中打开 OnePay 仓库，粘贴以下指令。把示例路径和接口换成你的 Next.js
-          项目。生成器会创建一个独立副本。
-        </p>
-        <pre id="instruction"></pre>
-        <div class="row">
-          <button id="copy" class="link">复制指令</button>
+      <section class="paper agent" aria-labelledby="agent-title">
+        <div class="spread">
+          <h2 id="agent-title">让 AI 接入已有项目</h2>
           <a
+            href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md"
             target="_blank"
-            rel="noopener"
-            href="https://github.com/EthanAlgoX/onepay/blob/main/docs/guide.md"
-            >查看接入手册 ↗</a
+            rel="noreferrer"
+            >配置 MCP ↗</a
           >
         </div>
-      </details>
+        <p id="instruction" tabindex="0"></p>
+        <div class="spread">
+          <p id="copy-status" role="status">只复制已应用的报价和接入要求，不含输入的原文。</p>
+          <button id="copy" type="button" class="primary" disabled>复制接入指令</button>
+        </div>
+        <p class="help">
+          粘贴到已配置 onepay_connect 的编程助手，生成独立副本。
+          <a
+            href="https://github.com/EthanAlgoX/onepay/blob/main/docs/connect.md"
+            target="_blank"
+            rel="noreferrer"
+            >也可以使用命令行或 $add-billing 技能 ↗</a
+          >
+        </p>
+      </section>
       <footer>
         <p>
           OnePay

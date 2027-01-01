@@ -96,6 +96,73 @@ function Figures({ totals }: { totals: Totals }) {
   );
 }
 
+// Render only the four bounded numbers from the parsed offer. Project names,
+// original prompts, application text and credentials must never reach the agent.
+function agentPrompt({ free, pack, cny, usd }: Project['offer']) {
+  if (
+    ![free, pack, cny, usd].every(Number.isSafeInteger) ||
+    free < 0 ||
+    free > 100000 ||
+    pack < 1 ||
+    pack > 100000 ||
+    cny < 1 ||
+    cny > 99999999 ||
+    usd < 1 ||
+    usd > 99999999
+  )
+    return '';
+  return `请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 ${free} 次，每包 ${pack} 次，国内支付宝 ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
+}
+
+function AgentCard({ offer, busy }: { offer: Project['offer']; busy: boolean }) {
+  const message = agentPrompt(offer);
+  const text = useRef<HTMLParagraphElement>(null);
+  const [status, setStatus] = useState('');
+  const [writing, setWriting] = useState(false);
+  async function copy() {
+    if (!message || writing || busy) return;
+    setWriting(true);
+    try {
+      await navigator.clipboard.writeText(message);
+      setStatus('已复制，可粘贴到编程助手。');
+    } catch {
+      setStatus('浏览器未允许复制，请手动复制上方指令。');
+      const selection = window.getSelection();
+      if (selection && text.current) {
+        text.current.focus();
+        selection.selectAllChildren(text.current);
+      }
+    } finally {
+      setWriting(false);
+    }
+  }
+  return (
+    <section className="card agent" aria-labelledby="agent-heading">
+      <div className="between">
+        <h2 id="agent-heading">让 AI 接入已有项目</h2>
+        <a
+          href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md"
+          target="_blank"
+          rel="noreferrer"
+        >
+          配置 MCP ↗
+        </a>
+      </div>
+      <p ref={text} className="instruction" tabIndex={0}>
+        {message || '当前报价不完整，请刷新订单后再试。'}
+      </p>
+      <div className="between">
+        <p aria-live="polite" className={status ? 'note' : 'sub'}>
+          {status || '只复制接入要求和报价，不含项目名、地址或密钥。'}
+        </p>
+        <button type="button" className="primary" disabled={busy || writing || !message} onClick={copy}>
+          复制接入指令
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Guide({ detail }: { detail: Detail }) {
   const { statement, fees } = detail;
   const step = statement.revision
@@ -502,6 +569,7 @@ export default function Workspace() {
                   刷新订单
                 </button>
               </div>
+              <AgentCard key={id} offer={p.offer} busy={busy} />
               <Guide detail={detail} />
               <div className="grid">
                 <section className="card stack editor" id="demo">

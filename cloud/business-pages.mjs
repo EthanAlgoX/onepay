@@ -44,17 +44,58 @@ const frame = (user, title, back, error, body) =>
     `<main class="stack">${error ? `<div class="msg danger" role="alert">${esc(error)}</div>` : ''}${body}</main>`,
   );
 
-function billRows({ project, binding, report, user, developer }, ops) {
+function onlineAction(payment, bill, path, user, online) {
+  const field = hidden('bill', bill.id);
+  if (!payment)
+    return bill.status === 'open'
+      ? '<p class="msg warn">缺少同价的 Creem 测试商品，请联系运营者配置。</p>'
+      : '';
+  if (payment.status === 'refunded')
+    return '<p class="msg warn">测试缴费已退回，应收金额已恢复。请联系运营者核对，勿重复付款。</p>';
+  if (payment.status === 'creating')
+    return '<p class="msg warn">正在核对收银台创建结果。请刷新本页，若未更新请联系运营者，勿重复付款。</p>';
+  if (!online) return '<p>在线缴费已停用，原记录保留。</p>';
+  if (payment.status === 'paid')
+    return form(path + '/sync', user.csrf, field + '<button>复查测试缴费</button>');
+  if (payment.status === 'pending') {
+    const link =
+      payment.checkoutUrl &&
+      /^https:\/\/(?:www\.)?creem\.io\/test\/checkout\/prod_[\w-]+\/ch(?:k)?_[\w-]+$/.test(
+        payment.checkoutUrl,
+      )
+        ? `<a class="btn primary" href="${esc(payment.checkoutUrl)}" target="_blank" rel="noopener noreferrer">打开 Creem 测试收银台 ↗</a>`
+        : '<p>当前配置无法重开收银台，可复查已提交的付款。</p>';
+    return `<div class="stack"><p>请仅使用测试卡，完成测试后返回本页查询。回跳不会自动结清账单。</p>${link}
+      ${form(path + '/sync', user.csrf, field + '<button>查询缴费结果</button>')}</div>`;
+  }
+  return form(
+    path + '/checkout',
+    user.csrf,
+    field +
+      (payment.status === 'cancelled' ? '<p>上次测试订单已取消，可重新创建。</p>' : '') +
+      check('test', '仅向平台测试店铺缴费 ' + usd(bill.amount) + '，不会真实扣款') +
+      button('创建测试缴费订单'),
+  );
+}
+function billRows({ project, binding, report, user, developer, payments, online }, ops) {
   const test = binding.mode === 'test';
   const path = '/portal/merchant/' + project.id;
   return report.invoices
     .map((bill) => {
+      const payment = payments?.get(bill.id);
       const label =
-        bill.status === 'open'
-          ? badge('待缴费', 'warn')
-          : badge(bill.status === 'credited' ? '已抵扣' : test ? '已模拟缴费' : '已收款', 'ok');
+        payment?.status === 'paid'
+          ? badge('测试缴费已核实', 'ok')
+          : payment?.status === 'refunded'
+            ? badge('缴费已退回', 'warn')
+            : payment?.status === 'pending'
+              ? badge('等待测试付款', 'warn')
+              : bill.status === 'open'
+                ? badge('待缴费', 'warn')
+                : badge(bill.status === 'credited' ? '已抵扣' : test ? '已模拟缴费' : '已收款', 'ok');
       let action = '';
-      if (bill.status === 'open' && !ops && test)
+      if (!ops && test && (online || payment)) action = onlineAction(payment, bill, path, user, online);
+      else if (bill.status === 'open' && !ops && test)
         action = form(
           path + '/pay',
           user.csrf,
@@ -222,6 +263,10 @@ export function operationsPage({ user, projects, invites, activity, ticket, erro
     approve: '通过接入',
     reject: '拒绝接入',
     issue: '生成账单',
+    fee_start: '创建测试缴费订单',
+    fee_paid: '核实测试缴费',
+    fee_refund: '退回测试缴费',
+    fee_cancel: '取消测试缴费',
     simulate: '模拟缴费',
     collect: '登记收款',
   };

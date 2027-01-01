@@ -1,4 +1,4 @@
-# OnePay v0.7.0 自托管计费服务
+# OnePay v0.8.0 自托管计费服务
 
 给 AI 工具加上「每人免费 1 次，用完购买 20 次包」。开发者负责用户登录、执行业务和保存结果，OnePay 负责项目、余额、订单、预留和扣次。一个实例可以为多个项目分别记账。
 
@@ -7,6 +7,8 @@
 [回到首页](../README.md) · [OpenAPI 3.1](../cloud/openapi.json) · [Node.js SDK](../packages/sdk/README.md) · [MCP Server](../packages/mcp/README.md) · [生成副本](guide.md)
 
 v0.7 增加[运营中心与商户接入](merchant-setup.md)和[直连服务费账单](fees.md)。商户后端使用单独的直连密钥调用 `GET /v1/direct/fees` 或 `OnePayDirect.fees()`。项目密钥和 MCP 不具备运营权限。服务端只使用一个 Node.js 进程管理同一份 SQLite 数据库，审批和密钥轮换后会更新该进程的直连配置。
+
+在专用服务器开始[邀请制内测](../deploy/beta/README.md)时，先离线初始化运营账号，再启动 HTTPS 网关。开发者可用 [Connect](connect.md) 为已有应用生成副本。平台服务费支持[单独的 Creem 测试收银台](fee-checkout.md)，不需要打开正式模式。
 
 ## 选择运行环境
 

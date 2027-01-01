@@ -1,0 +1,51 @@
+name: onepay-beta
+services:
+  api:
+    build:
+      context: ../..
+    environment:
+      ONEPAY_BETA_DOMAIN: ${ONEPAY_BETA_DOMAIN:?Run node deploy/beta/configure.mjs with a domain}
+      ONEPAY_PUBLIC_URL: https://${ONEPAY_BETA_DOMAIN:?Missing domain}
+      ONEPAY_API_KEY: ${ONEPAY_API_KEY:?Missing project key}
+      ONEPAY_VAULT_KEY: ${ONEPAY_VAULT_KEY:?Missing merchant vault key}
+      ONEPAY_PUBLIC_BETA: '1'
+      ONEPAY_DB: /data/cloud.sqlite
+      ONEPAY_HOST: '0.0.0.0'
+      PORT: '8787'
+      ONEPAY_REGISTRATION: invite
+      ONEPAY_PLAN_MODE: mock
+      ONEPAY_ENABLE_LIVE: '0'
+      ONEPAY_DIRECT_ENABLE_LIVE: '0'
+      ONEPAY_FEE_TEST_API_KEY: ${ONEPAY_FEE_TEST_API_KEY:-}
+      ONEPAY_FEE_TEST_PRODUCTS: ${ONEPAY_FEE_TEST_PRODUCTS:-}
+    volumes:
+      - beta-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      ONEPAY_BETA_DOMAIN: ${ONEPAY_BETA_DOMAIN:?Missing domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+
+volumes:
+  beta-data:
+  caddy-data:
+  caddy-config:

@@ -4,12 +4,26 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.7.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
+**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.8.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
 
 **Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. Operators can issue service fee invoices against verified orders. OnePay never debits a merchant or transfers funds.
 
-| What you can do in 0.7 | How to try it |
+## Connect an existing app with one prompt
+
+[Configure the dedicated MCP server](packages/mcp/README.md#一句话改造已有项目) with a trusted Next.js project and a new output path. Ask your coding assistant to call `onepay_connect` with the Chinese pricing prompt below. Only the prompt goes to the tool. You can also run the same workflow from the OnePay repository.
+
+```sh
+npm ci
+npm run onepay -- connect '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元' \
+  --project example/copylab --out build/copylab-paid
+```
+
+This grants one free use, then offers 20 credits for CNY 19.90 or USD 4.99. Review the generated copy before starting it. [Cloud mode](docs/connect.md) pins the target test project and service origin. Keys stay in the server environment.
+
+| What you can do in 0.8 | How to try it |
 | --- | --- |
+| Host an invite-only beta | [Run the HTTPS gateway and initialize an independent operator account](deploy/beta/README.md) |
+| Pay a test invoice online | [Configure a dedicated Creem test catalog and verify receipts](docs/fee-checkout.md) |
 | Onboard a test merchant | [Set up a separate operator account](docs/merchant-setup.md), review a test product and let the developer generate a server key |
 | Invoice verified orders | [Check fees and refund credits](docs/fees.md), download CSV or call `OnePayDirect.fees()` |
 | Invite developers to a private beta | [Issue, expire or revoke a single-use invitation](docs/invites.md) |
@@ -39,9 +53,15 @@ Self-service applications accept Creem test products only. Live stores require s
 
 [![OnePay developer portal with project pricing, simulated orders and separate CNY and USD totals](docs/images/portal.png)](docs/portal.md)
 
+Run `npm run cloud:fees-demo` after installing the browser dependencies to test a hosted checkout with local fixtures, including a pending invoice and a refund. For an actual test store, the product price must match the amount due. Return to the invoice to request server-side verification.
+
+[![A verified test fee receipt in the merchant portal](docs/images/fee-receipt.png)](docs/fee-checkout.md)
+
 ## Try it on your phone
 
 Open the [interactive tutorial](https://ethanalgox.github.io/onepay/). Click **精简文案** twice. The first rewrite uses the free trial. The second pauses until you choose Alipay or Creem and click **确认模拟支付**. The rewrite resumes and the pack has **19 credits** left. Use **模拟退款** to revoke the unused credits.
+
+Click **复制接入指令** to copy an agent prompt using your applied prices. Paste it into a coding assistant with OnePay Connect configured. It contains only the pricing numbers and the fixed instructions.
 
 The [educational example](docs/playground) runs in your browser and clears all data on reload. It uses the project's pricing parser and CopyLab rewrite function. It has no login, payment gateway or server-side API. For a persistent ledger and the developer API, choose a deployment.
 
@@ -274,7 +294,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 
 ## Supported projects
 
-| Area | OnePay 0.7.0 project generator |
+| Area | OnePay 0.8.0 project generator |
 | --- | --- |
 | Framework | Next.js App Router, TypeScript, Node.js runtime |
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |

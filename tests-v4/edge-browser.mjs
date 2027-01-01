@@ -8,7 +8,7 @@ assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535);
 const origin = 'http://127.0.0.1:' + port;
 const health = await fetch(origin + '/healthz', { redirect: 'error' }).then((r) => r.json());
 assert.ok(health.ok && health.storage === 'd1' && health.mode === 'test');
-assert.equal(health.version, '0.7.0');
+assert.equal(health.version, '0.8.0');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });
 try {
   const ctx = await browser.newContext({
@@ -56,6 +56,11 @@ try {
     for (let i = 2; existing.includes(name); i++) name = 'CopyLab 轻写 ' + i;
   }
   await page.getByLabel('项目名').fill(name);
+  await page
+    .getByLabel('收费指令')
+    .fill(
+      '这段测试备注不应复制。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。',
+    );
   await click('创建项目');
   await show('保存项目密钥');
   const key = (await page.locator('pre').textContent()).match(
@@ -63,9 +68,49 @@ try {
   )?.[1];
   assert.ok(key);
   const sdk = new OnePay({ baseUrl: origin, apiKey: key });
-  assert.equal((await sdk.project()).name, name);
+  const current = await sdk.project();
+  assert.equal(current.name, name);
   await click('已保存，隐藏密钥');
   await show('经营概览');
+  const promptText = page.locator('.agent .instruction');
+  const safePrompt =
+    '请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
+  // Keep clipboard writes inside this page even on hosts with clipboard access.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        async writeText(value) {
+          if (window.copiedPrompt) throw new Error('Clipboard denied');
+          window.copiedPrompt = value;
+        },
+      },
+    });
+  });
+  assert.ok((await promptText.innerText()) === safePrompt);
+  await click('复制接入指令');
+  await show('已复制，可粘贴到编程助手。');
+  assert.ok(await page.evaluate((value) => window.copiedPrompt === value, safePrompt));
+  await click('复制接入指令');
+  await show('浏览器未允许复制，请手动复制上方指令。');
+  assert.ok(await page.evaluate((value) => getSelection()?.toString() === value, safePrompt));
+  await fits();
+  // Exercise a changed offer in a single response without writing a second project.
+  await page.route(
+    origin + '/console/projects/' + current.id,
+    async (route) => {
+      const response = await route.fetch();
+      const json = await response.json();
+      json.data.project.offer = { free: 0, pack: 31, cny: 2050, usd: 903 };
+      await route.fulfill({ response, json });
+    },
+    { times: 1 },
+  );
+  await click('刷新订单');
+  await promptText
+    .filter({ hasText: '每人终身免费 0 次，每包 31 次，国内支付宝 20.50 元，海外 Creem 9.03 美元。' })
+    .waitFor();
+  await click('刷新订单');
+  await show(safePrompt);
   const guide = page.locator('.onboarding summary');
   await guide.click();
   await show('自托管版');
@@ -162,7 +207,7 @@ try {
   await show('保存项目密钥');
   await assert.rejects(sdk.project(), (e) => e.status === 401);
   console.log(
-    'Passed mobile and desktop onboarding, checkout, refunds, fee confirmation, credits, receipts, SDK, pause and rotation.',
+    'Passed copy-safe agent prompt, manual selection, mobile and desktop onboarding, checkout, refunds, fee confirmation, credits, receipts, SDK, pause and rotation.',
   );
 } finally {
   await browser.close();
