@@ -164,7 +164,9 @@ export async function checkConnectProject(
       return {
         error: {
           code: 'invalid_pricing',
-          message: '请写明终身免费次数、每包次数、支付宝人民币价格及 Creem 美元价格。',
+          message: opts.cloud
+            ? '请写明终身免费次数、每包或每月次数、支付宝人民币价格及 Creem 美元价格。可选微信支付与支付宝同价。'
+            : '请写明终身免费次数、每包次数、支付宝人民币价格及 Creem 美元价格。',
         },
       };
     }

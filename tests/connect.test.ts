@@ -190,6 +190,63 @@ test('cloud preflight and generation both require the configured project even wh
   assert.ok(!existsSync(input.output));
 });
 
+test('cloud pricing is pinned through preflight, generation and application startup, even at identical prices', async (t) => {
+  const { project, output } = fixture(t);
+  const env = { ONEPAY_CLOUD_URL: 'https://example.test', ONEPAY_CLOUD_KEY: testKey() };
+  Object.assign(process.env, env);
+  const plans = [false, true].flatMap((monthly) =>
+    [false, true].map((wechat) => ({
+      monthly,
+      wechat,
+      prompt: prompt
+        .replace('每包', monthly ? '每月' : '每包')
+        .replace('支付宝', wechat ? '支付宝和微信支付' : '支付宝'),
+      remote: {
+        ...demo,
+        channels: wechat ? [...demo.channels, 'wechat'] : demo.channels,
+        ...(monthly && { billing: 'monthly' }),
+      },
+    })),
+  );
+  let current = plans[0].remote;
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), env.ONEPAY_CLOUD_URL + '/v1/project');
+    assert.equal(init?.method ?? 'GET', 'GET');
+    return Response.json({ data: current });
+  };
+  for (const expected of plans) {
+    const input = {
+      project,
+      output: output + plans.indexOf(expected),
+      prompt: expected.prompt,
+      cloud: true,
+    };
+    const others = plans.filter((p) => p !== expected);
+    for (const other of others) {
+      current = other.remote;
+      assert.equal((await checkConnectProject(input, env)).error?.code, 'plan_mismatch');
+      await assert.rejects(connectProject(input, env), /计费周期/);
+      assert.ok(!existsSync(input.output));
+    }
+    current = expected.remote;
+    const check = await checkConnectProject(input, env);
+    assert.ok('ready' in check && check.ready);
+    assert.ok(!existsSync(input.output));
+    const copy = await connectProject(input, env);
+    for (const result of [check, copy]) {
+      assert.deepEqual(result.offer, offer);
+      assert.equal(result.billing, expected.monthly ? 'monthly' : undefined);
+      assert.equal(result.wechat, expected.wechat || undefined);
+    }
+    const { connectCloud } = await generated(input.output);
+    assert.deepEqual((await connectCloud('viewer')).project, expected.remote);
+    for (const other of others) {
+      current = other.remote;
+      await assert.rejects(connectCloud('viewer'), /计费周期/);
+    }
+  }
+});
+
 test('connect CLI accepts one prompt over stdin, keeps scripts inert and locks the copy to local simulation', async (t) => {
   const { project, output } = fixture(t);
   const key = testKey();
