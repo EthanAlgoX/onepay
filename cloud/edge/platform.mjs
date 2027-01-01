@@ -16,6 +16,7 @@ import {
   missing,
 } from './api.mjs';
 import { EdgeError } from './book.mjs';
+import { explore } from './explorer.mjs';
 import { emailRoute, emailUser } from './email.mjs';
 import { getStore, bindStore, removeStore, reviewStore } from './store.mjs';
 
@@ -197,6 +198,11 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await operations(request, db, url, headers, config.operatorHash, actor));
     }
     const owner = await ownerHash(user);
+    const explorer = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/explore$/);
+    if (explorer) {
+      if (!post) fail(405, 'method_not_allowed', '请使用 POST 请求。');
+      return json(await explore(db, url.origin, owner, explorer[1], await body(request)));
+    }
     if (path.endsWith('/collect')) fail(403, 'operator_only', '仅运营员可以确认模拟收款。');
     const route = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/store(\/remove)?$/);
     if (route) {

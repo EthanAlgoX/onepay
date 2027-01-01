@@ -1,4 +1,6 @@
 import {
+  accessSync,
+  constants,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -6,6 +8,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -22,7 +25,7 @@ const source =
 const asset = /\.(?:ico|avif|svg|png|jpe?g|webp|gif|woff2?|ttf|otf|mp4|webm|mp3|wav)$/i;
 const creemSecret = /creem_(?:test|live|claim)_[\w-]{10,}/;
 const secretValue =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|op_invite_[\w-]{32}|(?:oplocal|op_test|op_admin|op_direct)_[0-9a-f]{64}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|op_invite_[\w-]{32}|(?:oplocal|op_test|op_admin|op_direct|op_service|op_ops|op_recovery)_[0-9a-f]{64}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
 const safeName = (name: string) =>
   !/[\\:\x00-\x1f\x7f]/.test(name) && name !== '..' && name !== '.' && name.normalize('NFKC') !== '..';
 
@@ -97,7 +100,9 @@ export function jsonFile(files: Files, name: string) {
   }
 }
 
-export function saveProject(root: string, output: string, files: Files) {
+// Shared by connect --check and the writer. Resolve existing ancestors without
+// creating a probe file or even the destination's missing parent directories.
+export function checkOutput(root: string, output: string) {
   const target = resolve(output);
   if (lstatSync(target, { throwIfNoEntry: false }))
     throw Error('输出目录已存在，请指定一个新目录，原文件未覆盖。');
@@ -106,9 +111,16 @@ export function saveProject(root: string, output: string, files: Files) {
     if (lstatSync(ancestor, { throwIfNoEntry: false })) throw Error('输出路径包含失效链接。');
     ancestor = dirname(ancestor);
   }
+  if (!statSync(ancestor).isDirectory()) throw Error('输出路径的上级必须是目录。');
   const actual = resolve(realpathSync(ancestor), relative(ancestor, target));
   const rel = relative(root, actual);
   if (!rel.startsWith('..' + sep)) throw Error('输出目录必须位于原项目之外。');
+  accessSync(ancestor, constants.W_OK | constants.X_OK);
+  return target;
+}
+
+export function saveProject(root: string, output: string, files: Files) {
+  const target = checkOutput(root, output);
   mkdirSync(dirname(target), { recursive: true });
   mkdirSync(target, { mode: 0o700 });
   try {

@@ -48,12 +48,47 @@ async function connect(t, env) {
   const { tools } = await client.listTools();
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['onepay_connect'],
+    ['onepay_connect', 'onepay_check_connect'],
   );
   assert.equal(tools[0].annotations.readOnlyHint, false);
-  assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['prompt']);
-  return (input) => client.callTool({ name: 'onepay_connect', arguments: input });
+  assert.equal(tools[1].annotations.readOnlyHint, true);
+  assert.equal(tools[1].annotations.idempotentHint, true);
+  assert.equal(tools[1].annotations.openWorldHint, env.ONEPAY_CONNECT_CLOUD === '1');
+  for (const tool of tools) assert.deepEqual(Object.keys(tool.inputSchema.properties), ['prompt']);
+  return (input, name = 'onepay_connect') => client.callTool({ name, arguments: input });
 }
+test('MCP preflight accepts only pricing and can be repeated before generating exactly one copy', async (t) => {
+  const env = setup(t);
+  const out = env.ONEPAY_CONNECT_OUT;
+  const call = await connect(t, env);
+  const check = (args) => call(args, 'onepay_check_connect');
+  assert.ok((await check({ prompt: pricing, output: '/tmp/other' })).isError);
+  const key = 'op_recovery_' + randomBytes(32).toString('hex');
+  const denied = await check({ prompt: pricing + key });
+  assert.ok(denied.isError);
+  assert.ok(!JSON.stringify(denied).includes(key));
+  const incomplete = await check({ prompt: '每人免费 1 次' });
+  assert.ok(incomplete.isError);
+  assert.equal(incomplete.structuredContent.error.code, 'invalid_pricing');
+  const first = await check({ prompt: pricing });
+  assert.ok(!first.isError);
+  assert.equal(first.structuredContent.ready, true);
+  assert.equal(first.structuredContent.mode, 'local');
+  assert.equal(first.structuredContent.route, '/api/rewrite');
+  assert.equal(first.structuredContent.identity, 'browser');
+  assert.equal(first.structuredContent.verified, undefined);
+  const second = await check({ prompt: pricing.replace('4.99', '6.99') });
+  assert.ok(second.structuredContent.ready);
+  assert.equal(second.structuredContent.offer.usd, 699);
+  assert.ok(!existsSync(out));
+  for (const value of [out, project, pricing, key])
+    assert.ok(!JSON.stringify([first, second, incomplete]).includes(value));
+  const applied = await call({ prompt: pricing });
+  assert.ok(applied.structuredContent.verified);
+  assert.deepEqual(applied.structuredContent.offer, first.structuredContent.offer);
+  assert.ok(existsSync(out));
+  assert.ok((await call({ prompt: pricing })).isError);
+});
 test('MCP accepts one pricing sentence only and leaves existing code alone', async (t) => {
   const env = setup(t);
   const out = env.ONEPAY_CONNECT_OUT;
@@ -86,12 +121,27 @@ test('MCP limits the cloud credential to a verified test project', async (t) => 
   await once(server, 'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + server.address().port;
-  const call = await connect(t, {
+  const settings = {
     ...env,
     ONEPAY_CONNECT_CLOUD: '1',
     ONEPAY_CLOUD_KEY: apiKey,
     ONEPAY_CLOUD_URL: base,
+    ONEPAY_CONNECT_PROJECT_ID: 'prj_default',
+  };
+  const mismatch = await connect(t, {
+    ...settings,
+    ONEPAY_CONNECT_PROJECT_ID: 'prj_' + randomBytes(16).toString('hex'),
   });
+  const refused = await mismatch({ prompt: pricing }, 'onepay_check_connect');
+  assert.equal(refused.structuredContent.error.code, 'project_mismatch');
+  assert.ok((await mismatch({ prompt: pricing })).isError);
+  const call = await connect(t, settings);
+  const change = await call({ prompt: pricing.replace('4.99', '6.99') }, 'onepay_check_connect');
+  assert.equal(change.structuredContent.error.code, 'offer_mismatch');
+  const preview = await call({ prompt: pricing }, 'onepay_check_connect');
+  assert.equal(preview.structuredContent.mode, 'cloud');
+  assert.ok(preview.structuredContent.ready);
+  assert.ok(!JSON.stringify(preview).includes('prj_default'));
   const wrong = await call({ prompt: pricing.replace('4.99', '6.99') });
   assert.ok(wrong.isError);
   assert.equal(existsSync(env.ONEPAY_CONNECT_OUT), false);
@@ -99,7 +149,7 @@ test('MCP limits the cloud credential to a verified test project', async (t) => 
   assert.equal(reply.structuredContent.mode, 'cloud');
   const source = readFileSync(join(env.ONEPAY_CONNECT_OUT, 'onepay/config.ts'), 'utf8');
   for (const value of [apiKey, base, env.ONEPAY_CONNECT_OUT])
-    assert.ok(!(source + JSON.stringify([wrong, reply])).includes(value));
+    assert.ok(!(source + JSON.stringify([refused, change, preview, wrong, reply])).includes(value));
   assert.equal(existsSync(join(env.ONEPAY_CONNECT_OUT, '.env.local')), false);
 });
 test('MCP refuses an occupied destination, links, and incomplete configuration on startup', (t) => {

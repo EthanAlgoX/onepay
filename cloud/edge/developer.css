@@ -1,0 +1,570 @@
+.op-dev-open {
+  padding: 7px 12px;
+  border: 1px solid #d9d3ff;
+  border-radius: 10px;
+  background: #fff;
+}
+.dc {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #eeeffc 0, #f6f7fc 270px);
+}
+.dc .brand {
+  color: #211e39;
+}
+.dc main,
+.dc .bar {
+  max-width: 1120px;
+}
+.dc main {
+  padding-top: 28px;
+}
+.dc main,
+.dc p,
+.dc .sub {
+  line-height: 1.65;
+}
+.dc-head select {
+  margin-left: 6px;
+  min-width: 162px;
+  max-width: 260px;
+}
+.dc-head label,
+.dc-caption,
+.dc .dc-field p,
+.dc-inspect > p,
+.dc-next,
+.dc-setup p,
+.dc-recipe > p,
+.dc-recipe details > p {
+  color: #555571;
+}
+.dc-head .pill {
+  background: #e4dfff;
+  color: #4931c4;
+  font-weight: 650;
+  border-radius: 20px;
+  padding: 4px 12px;
+}
+.dc-caption {
+  margin: 7px 0 14px;
+}
+.dc-nav {
+  display: flex;
+  gap: 28px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #dce0ef;
+  scroll-margin-top: 10px;
+}
+.dc-nav button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #5b5b75;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 14px 3px;
+  border-bottom: 3px solid transparent;
+  font-size: 1rem;
+}
+.dc-nav button:hover:not(:disabled) {
+  color: var(--brand);
+  background: none;
+}
+.dc-nav span,
+.dc-steps button span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  background: #e4e5f3;
+  color: #52526b;
+  border-radius: 50%;
+  font-size: 0.85rem;
+}
+.dc-nav [aria-current='step'] {
+  color: #4f38df;
+  border-color: var(--brand);
+}
+.dc-nav [aria-current] span,
+.dc-steps [aria-pressed='true'] span {
+  background: var(--brand);
+  color: #fff;
+}
+.dc-controls {
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 15px;
+  padding: 20px 24px;
+}
+.dc-field {
+  flex: 1 1 290px;
+}
+.dc-field p {
+  margin-top: 4px;
+  font-size: 0.94rem;
+}
+.dc-controls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dc-controls input {
+  width: 158px;
+  margin-top: 0;
+}
+.dc-controls input[name='limit'] {
+  width: 72px;
+}
+.dc-options {
+  display: flex;
+  gap: 4px;
+  background: #f1f1fb;
+  border-radius: 12px;
+  padding: 4px;
+}
+.dc-options button {
+  padding: 8px 13px;
+  font-size: 0.93rem;
+  background: none;
+  color: #595874;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  flex: auto;
+}
+.dc-options [aria-pressed='true'] {
+  background: white;
+  border-color: #e1defb;
+  color: #4e39d5;
+  box-shadow: 0 2px 4px #2e257f0c;
+}
+.dc-status:empty {
+  display: none;
+}
+.dc-status {
+  margin-top: 16px;
+  color: #14624b;
+  background: #ebf8f2;
+  border: 1px solid #c4ead9;
+  padding: 10px 20px;
+  border-radius: 13px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  font-size: 0.94rem;
+}
+.dc-status b {
+  margin-left: auto;
+}
+.dc-status strong:before {
+  content: '✓';
+  display: inline-grid;
+  place-items: center;
+  background: #098563;
+  color: white;
+  font-size: 0.8rem;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  margin-right: 9px;
+}
+.dc-grid,
+.dc-connect {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.43fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+.dc-grid .card,
+.dc-connect .card {
+  border-radius: 18px;
+  padding: 22px;
+}
+.dc-grid .dc-rail,
+.dc-steps,
+.dc-setup,
+.dc-recipe,
+.dc-paths,
+.dc-recipe details[open] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+.dc-rail .sub {
+  font-size: 0.88rem;
+}
+.dc-grid .dc-rail pre {
+  margin: 0;
+}
+.dc-steps {
+  gap: 4px;
+}
+.dc-steps button {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  gap: 10px;
+  min-height: 42px;
+  border-color: transparent;
+  font-weight: 550;
+  background: #fafaff;
+}
+.dc-steps button span {
+  width: 23px;
+  height: 23px;
+  background: #efeffa;
+}
+.dc-steps button[aria-pressed='true'] {
+  border-color: #d8d1ff;
+  background: #f1eeff;
+  color: #4831c6;
+}
+.dc-steps button:disabled {
+  opacity: 1;
+  color: #686986;
+  cursor: default;
+}
+.dc-steps b,
+.dc-path strong {
+  margin-left: auto;
+  background: #e1f6ee;
+  color: #036249;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font:
+    600 0.875rem/1.45 ui-monospace,
+    monospace;
+}
+.dc-steps b.dc-warning,
+.dc-path .dc-warning {
+  color: #944508;
+  background: #fff1ce;
+}
+.dc-steps button:disabled b {
+  background: transparent;
+  color: #9e9fb5;
+}
+.dc-view {
+  display: flex;
+  align-items: stretch;
+  min-height: 350px;
+}
+.dc-placeholder {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  width: 100%;
+  text-align: center;
+  padding: 32px 0;
+  background: radial-gradient(#d8d8ec77 1px, transparent 1px) center / 17px 17px;
+}
+.dc-placeholder p {
+  color: #555571;
+  max-width: 380px;
+}
+.dc-placeholder > div {
+  display: flex;
+  align-items: center;
+  margin-bottom: 15px;
+}
+.dc-placeholder > div span {
+  padding: 8px 14px;
+  background: #f0efff;
+  color: #4a33cb;
+  border: 1px solid #ddd7ff;
+  border-radius: 12px;
+  font:
+    700 1.15rem ui-monospace,
+    monospace;
+}
+.dc-placeholder > div span:last-child {
+  color: #01664a;
+  background: #e6f8f0;
+  border-color: #bfedd9;
+}
+.dc-placeholder i {
+  width: clamp(20px, 4vw, 68px);
+  border-top: 2px dashed #c2bdea;
+}
+.dc-inspect {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.dc-path {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dc-path b {
+  color: #5540cf;
+  font:
+    700 0.9rem ui-monospace,
+    monospace;
+}
+.dc-path code {
+  flex: 1;
+  min-width: 95px;
+  font-size: 0.95rem;
+}
+.dc-code,
+.dc-snippet {
+  color: #eaedff;
+  background: #1c1e36;
+  overflow: hidden;
+  border-radius: 13px;
+  min-width: 0;
+}
+.dc-code {
+  flex: 1;
+}
+.dc-code > .between,
+.dc-snippet > .between {
+  border-bottom: 1px solid #393b55;
+  padding: 8px 16px;
+  font:
+    500 0.9rem/1.5 ui-monospace,
+    monospace;
+  color: #d2d5ed;
+}
+.dc-code pre,
+.dc-snippet pre {
+  padding: 15px 19px;
+  max-height: 350px;
+  margin: 0;
+  overflow: auto;
+  user-select: text;
+  background: none;
+  color: #e1e8ff;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.dc-code .dc-options {
+  padding: 0;
+  background: none;
+}
+.dc-code .dc-options button,
+.dc-code .dc-copy,
+.dc-snippet .dc-copy {
+  min-height: 32px;
+  color: #dadeff;
+  background: none;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-size: 0.89rem;
+}
+.dc-code .dc-options [aria-pressed='true'],
+.dc-code button:hover:not(:disabled),
+.dc-snippet button:hover:not(:disabled) {
+  background: #393b60;
+  color: #fff;
+}
+.dc-code .dc-copy,
+.dc-snippet .dc-copy {
+  border-color: #555876;
+}
+.dc-request {
+  font-size: 0.82rem;
+}
+.dc-request code {
+  font-size: 0.82rem;
+}
+.dc-next {
+  margin: 19px 0;
+}
+.dc-rail .dc-snippet {
+  background: #f2f2fd;
+}
+.dc-rail .dc-snippet pre,
+.dc-rail .dc-snippet .between,
+.dc-rail .dc-snippet button {
+  color: #323258;
+  border-color: #d2d0eb;
+}
+.dc-rail .dc-snippet button:hover:not(:disabled) {
+  background: white;
+  color: var(--brand);
+}
+.dc-connect {
+  grid-template-columns: minmax(300px, 0.67fr) minmax(0, 1fr);
+  align-items: start;
+}
+.dc-setup .dc-options {
+  flex-wrap: wrap;
+}
+.dc-setup .dc-options button {
+  padding-inline: 8px;
+}
+.dc-recipe details {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 14px;
+}
+.dc-recipe summary {
+  color: var(--brand);
+}
+.dc-recipe details[open] summary {
+  margin-bottom: 12px;
+}
+.dc-paths {
+  margin: 15px 0;
+}
+.dc-instruction {
+  padding: 18px;
+  border-radius: 14px;
+  background: #f1efff;
+}
+.dc-instruction button {
+  margin-top: 12px;
+  color: var(--brand);
+  border-color: #d0cbfb;
+}
+@media (max-width: 880px) {
+  .dc-grid,
+  .dc-connect {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dc-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dc-controls .dc-field {
+    flex-basis: 100%;
+  }
+  .dc-controls > .primary {
+    margin-left: auto;
+  }
+  .dc-view {
+    min-height: 260px;
+  }
+  .dc-steps button {
+    gap: 5px;
+  }
+}
+@media (max-width: 570px) {
+  .dc .brand span {
+    display: none;
+  }
+  .dc .bar {
+    height: 62px;
+  }
+  .dc main {
+    padding-top: 18px;
+  }
+  .dc-head label,
+  .dc-head select {
+    min-width: 0;
+  }
+  .dc-head label {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    width: 100%;
+  }
+  .dc-head select {
+    flex: 1;
+    max-width: none;
+  }
+  .dc-caption {
+    font-size: 0.9rem;
+    line-height: 1.8;
+  }
+  .dc-nav {
+    gap: 4px;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .dc-nav button {
+    font-size: 0.91rem;
+    gap: 5px;
+    padding: 10px 1px;
+  }
+  .dc-controls,
+  .dc-grid .card,
+  .dc-connect .card {
+    padding: 15px;
+  }
+  .dc-controls {
+    gap: 12px;
+  }
+  .dc-controls .primary,
+  .dc-controls .dc-options,
+  .dc-controls label,
+  .dc-controls input,
+  .dc-controls select {
+    width: 100%;
+    max-width: none;
+  }
+  .dc-controls input {
+    flex: 1;
+  }
+  .dc-controls .dc-options button {
+    padding: 6px 4px;
+    font-size: 0.9rem;
+  }
+  .dc-grid,
+  .dc-connect {
+    margin-top: 12px;
+    gap: 12px;
+  }
+  .dc-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dc-steps button {
+    padding: 6px 4px;
+    font-size: 0.89rem;
+  }
+  .dc-steps button span {
+    width: 18px;
+    height: 18px;
+  }
+  .dc-steps b {
+    padding: 2px 4px;
+    font-size: 0.8rem;
+  }
+  .dc-status {
+    gap: 8px 12px;
+    padding: 10px 14px;
+  }
+  .dc-code pre,
+  .dc-snippet pre {
+    padding: 12px;
+  }
+  .dc-code > .between,
+  .dc-snippet > .between {
+    padding: 8px;
+  }
+  .dc-request code {
+    display: block;
+  }
+  .dc-next {
+    font-size: 0.92rem;
+  }
+}
+@media (max-width: 370px) {
+  .dc-nav button span,
+  .dc-steps button span {
+    display: none;
+  }
+  .dc-controls .dc-options {
+    flex-wrap: wrap;
+  }
+  .dc-code .dc-options button {
+    padding-inline: 5px;
+  }
+}

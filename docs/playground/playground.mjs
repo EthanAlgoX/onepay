@@ -145,7 +145,7 @@ function apply(reset = false) {
   write('hint', '✓ 已应用');
   // Only the four parsed, bounded integers enter the prompt. Never copy raw
   // pricing input, business text, page URLs or text read back from the DOM.
-  instruction = `请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 ${offer.free} 次，每包 ${offer.pack} 次，国内支付宝 ${(offer.cny / 100).toFixed(2)} 元，海外 Creem ${(offer.usd / 100).toFixed(2)} 美元。`;
+  instruction = `请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 ${offer.free} 次，每包 ${offer.pack} 次，国内支付宝 ${(offer.cny / 100).toFixed(2)} 元，海外 Creem ${(offer.usd / 100).toFixed(2)} 美元。`;
   write('instruction', instruction);
   write('copy-status', copyHint);
   el('copy').disabled = false;

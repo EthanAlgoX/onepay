@@ -166,7 +166,7 @@ async function verify(browser, site, viewport) {
     await click('apply');
     await remaining(3);
     const expected =
-      '请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 3 次，每包 5 次，国内支付宝 9.90 元，海外 Creem 1.99 美元。';
+      '请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 3 次，每包 5 次，国内支付宝 9.90 元，海外 Creem 1.99 美元。';
     assert.equal(await instruction.innerText(), expected);
     await page.locator('#source').fill('private sample text');
     await click('copy');

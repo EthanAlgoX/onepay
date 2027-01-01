@@ -1,6 +1,6 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
 这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和 1% 服务费试算。**支付宝和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
@@ -62,6 +62,14 @@
 
 ![示例项目的运营审核、分币种汇总与佣金账单](../../docs/images/merchant-operations.png)
 
+## 开发者接入向导
+
+选好项目后，点击工作台的 **接入向导与 API 调试**。也可以[直接进入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)。未登录时先登录，暂无项目时请返回工作台创建。
+
+- **支付演练** 使用独立的内存账本。两种支付渠道都能复现额度不足、购买、继续任务和重复请求。关闭页面后无需清理订单。
+- **API 调试** 只读查询当前商户所选项目的配置、余额和订单。调试器不会接收任意网址、API 路径或项目密钥。浏览器里的结果会去掉完整收银台链接。
+- **接入应用** 可生成当前项目的 MCP 配置、只读 CLI 预检命令和 SDK 查询代码。请把密钥留在自己的服务端，按[向导使用说明](../../docs/connect.md#使用公网接入向导)检查项目编号和定价。
+
 ## 接到自己的应用
 
 服务地址为 `https://onepay-beta.firmsaffron7.chatgpt.site`。请使用自己的 `op_test_` 项目密钥。公网版不需要 `ONEPAY_SITES_TOKEN`，不要将其他部署的凭据传给本站。
@@ -108,9 +116,14 @@ node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
+node tests-v4/developer-browser.mjs http://127.0.0.1:5185
+npm --prefix packages/mcp ci --ignore-scripts
+node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185
 ```
 
 账号测试脚本会创建一个虚构邮箱账号，验证双会话、恢复码单次使用、密码变更、退出所有设备与重新登录。脚本会阻止发信请求。仅在自己管理的 HTTPS 实例上验收时，替换为站点源地址并明确附加 `--hosted-test`。测试账号会保留，不创建支付订单。
+
+开发者浏览器测试会创建一个独立账号和测试项目，核对两渠道演练、只读查询、登录回跳和暂停状态。仅在自己的 HTTPS 测试站上额外使用 `--hosted-test`。Agent 联调脚本仅支持本机环回预览，通过 MCP 调用真实预检和生成工具，验证报价、项目绑定和重复写入保护。两个脚本均会留下一个暂停的测试项目，不向支付平台下单。
 
 新站点通过 Sites 发布后，将受众设为公开。已有站点按原受众发布。已有邮箱账号的版本升级时，应只给 `merchant_accounts` 增加 `epoch`、`recovery`、`verified` 三列，并新建 `merchant_challenges` 及索引。保留原有账号、会话、店铺与 `projects` 账本。`/healthz` 应显示 `mode=test`、`planMode=mock`、`storage=d1`。未登录时，`/merchant` 应跳转至 `/login`，`/console/projects` 与 `/v1/project` 应返回 401。
 

@@ -114,7 +114,7 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
   fail(409, 'busy', '项目更新较多，请稍后用同一任务号重试。');
 }
 
-function apiCall(book, project, path, post, data, key, query) {
+export function apiCall(book, project, path, post, data, key, query) {
   if (!post && path === '/v1/project') return project;
   if (!post && path === '/v1/settlements') return book.report();
   let found = path.match(/^\/v1\/customers\/([^/]+)\/balance$/);

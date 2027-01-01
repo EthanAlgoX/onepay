@@ -18,7 +18,7 @@ import type { AddressInfo } from 'node:net';
 import { join, resolve } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { connectProject } from '../lib/connect';
+import { checkConnectProject, connectProject } from '../lib/connect';
 import { verifyProject } from '../lib/integration';
 import { readProject } from '../lib/integration/files';
 
@@ -86,6 +86,109 @@ function checkCopy(out: string, ...secrets: string[]) {
         'unexpected private value in generated copy',
       );
 }
+
+test('connect --check inspects a synthetic project without exposing input or creating any output', async (t) => {
+  const { project, output } = fixture(t);
+  const nested = join(output, 'not-created', 'copy');
+  const marker = 'private-' + random();
+  writeFileSync(join(project, 'next.config.mjs'), "throw Error('" + marker + "')");
+  const before = readProject(project).files;
+  const result = await cli(project, nested, {}, '--check');
+  assert.equal(result.code, 0);
+  const data = JSON.parse(result.stdout);
+  assert.deepEqual(data.offer, offer);
+  assert.equal(data.ready, true);
+  assert.equal(data.route, '/api/rewrite');
+  assert.equal(data.mode, 'local');
+  assert.equal(data.identity, 'browser');
+  assert.equal(data.bridge, true);
+  assert.equal(data.verified, undefined);
+  assert.equal(data.output, undefined);
+  assert.equal(data.projectId, undefined);
+  assert.ok(data.nextStep.includes('尚未写入'));
+  for (const value of [marker, project, output, prompt])
+    assert.ok(!(result.stdout + result.stderr).includes(value));
+  assert.deepEqual(readProject(project).files, before);
+  assert.ok(!existsSync(output));
+  const blocked = await cli(project, join(project, 'copy'), {}, '--check');
+  assert.equal(blocked.code, 1);
+  assert.equal(blocked.stdout, '');
+  assert.equal(JSON.parse(blocked.stderr).error.code, 'invalid_output');
+  assert.ok(!blocked.stderr.includes(project));
+  assert.ok(!existsSync(join(project, 'copy')));
+});
+
+test('preflight rejects invalid, unsafe or ambiguous inputs and does not contact the service', async (t) => {
+  const input = { ...fixture(t), cloud: true };
+  const env = { ONEPAY_CLOUD_URL: 'https://example.test', ONEPAY_CLOUD_KEY: testKey() };
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    throw Error('network forbidden');
+  };
+  const check = async (change: Partial<typeof input>, expected: string) => {
+    const result = await checkConnectProject({ ...input, ...change }, env);
+    assert.equal(result.error?.code, expected);
+    assert.ok(!JSON.stringify(result).includes(input.project));
+    assert.ok(!existsSync(input.output));
+  };
+  const secret = 'op_recovery_' + random();
+  await check({ prompt: '每包 20 次' }, 'invalid_pricing');
+  await check({ prompt: prompt + secret }, 'credentials_found');
+  await check({ project: input.project + '-missing' }, 'invalid_source');
+  const invalidParent = join(input.project, '..', 'file.txt');
+  writeFileSync(invalidParent, 'not a directory');
+  await check({ output: join(invalidParent, 'new') }, 'invalid_output');
+  if (process.platform !== 'win32') {
+    const alias = input.project + '-link';
+    symlinkSync(input.project, alias, 'dir');
+    await check({ output: join(alias, 'new') }, 'invalid_output');
+  }
+  const source = join(input.project, 'app/api/rewrite');
+  cpSync(source, join(input.project, 'app/api/another'), { recursive: true });
+  await check({}, 'incompatible_project');
+  writeFileSync(join(input.project, 'accidental.ts'), 'export const x = "' + secret + '"');
+  const issue = await checkConnectProject({ ...input, route: '/api/rewrite' }, env);
+  assert.ok(issue.error);
+  assert.ok(!JSON.stringify(issue).includes(secret));
+  assert.equal(calls, 0);
+});
+
+test('cloud preflight and generation both require the configured project even when prices match', async (t) => {
+  const input = { ...fixture(t), cloud: true };
+  const env = {
+    ONEPAY_CLOUD_URL: 'https://example.test',
+    ONEPAY_CLOUD_KEY: testKey(),
+    ONEPAY_CONNECT_PROJECT_ID: 'prj_' + random().slice(0, 32),
+  };
+  let current = { ...demo, id: env.ONEPAY_CONNECT_PROJECT_ID };
+  let reads = 0;
+  globalThis.fetch = async (url, init) => {
+    reads++;
+    assert.equal(String(url), env.ONEPAY_CLOUD_URL + '/v1/project');
+    assert.equal(init?.method ?? 'GET', 'GET');
+    return Response.json({ data: current });
+  };
+  for (const wrong of ['', 'invalid']) {
+    const config = { ...env, ONEPAY_CONNECT_PROJECT_ID: wrong };
+    assert.equal((await checkConnectProject(input, config)).error?.code, 'invalid_config');
+    await assert.rejects(connectProject(input, config), /项目编号/);
+  }
+  await assert.rejects(connectProject({ ...input, cloud: false }, env), /云端模式/);
+  assert.equal(reads, 0);
+  const valid = await checkConnectProject(input, env);
+  assert.ok(valid.ready);
+  assert.ok(!JSON.stringify(valid).includes(current.id));
+  assert.equal(reads, 1);
+  current = demo;
+  const changed = { ...input, prompt: prompt + ' ONEPAY_CONNECT_PROJECT_ID=prj_default' };
+  const issue = await checkConnectProject(changed, env);
+  assert.equal(issue.error?.code, 'project_mismatch');
+  assert.ok(!JSON.stringify(issue).includes(current.id));
+  await assert.rejects(connectProject(changed, env), /项目编号/);
+  assert.equal(reads, 3);
+  assert.ok(!existsSync(input.output));
+});
 
 test('connect CLI accepts one prompt over stdin, keeps scripts inert and locks the copy to local simulation', async (t) => {
   const { project, output } = fixture(t);

@@ -18,6 +18,14 @@ Try the checkout in your browser without signing in. Click **免费创建项目*
 
 The hosted beta only simulates payments. Anyone with the full checkout link can confirm or cancel that test order. Use fictional data and never fulfill a real purchase based on a simulated payment.
 
+### Test an integration before you change your app
+
+[Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with either channel. Inspect each request and response from the initial 402 through the retry and balance check. Replaying the same task leaves 19 of 20 purchased credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
+
+Use **API 调试** to inspect your project's settings, a customer balance or recent orders. The browser uses your merchant session. **接入应用** provides MCP configuration, CLI commands and a Node.js SDK example for the selected project.
+
+[![A seven-step Creem simulation and the final JSON balance response](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+
 ### Test store onboarding and commission reporting
 
 In the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant), submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
@@ -43,7 +51,7 @@ Changing or resetting your password signs this email account out on every device
 
 ## Connect an existing app with one prompt
 
-[Configure the dedicated MCP server](packages/mcp/README.md#一句话改造已有项目) with a trusted Next.js project and a new output path. Ask your coding assistant to call `onepay_connect` with the Chinese pricing prompt below. Only the prompt goes to the tool. You can also run the same workflow from the OnePay repository.
+[Configure the dedicated MCP server](packages/mcp/README.md#一句话改造已有项目) with a trusted Next.js project and a new output path. Ask your assistant to run `onepay_check_connect` first. If it reports `ready: true`, call `onepay_connect` with the same pricing prompt to generate a separate copy. Both tools take only the prompt. The guide sets `ONEPAY_CONNECT_PROJECT_ID` so that a key belonging to a different project is rejected even if prices match. You can also run the same workflow from the OnePay repository.
 
 ```sh
 npm ci

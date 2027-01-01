@@ -2,13 +2,15 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { connectProject } from '../lib/connect';
+import { checkConnectProject, connectProject } from '../lib/connect';
 import { integrate, seed } from '../lib/project';
 import { inspectProject, prepareProject, verifyProject } from '../lib/integration';
 
 const guide = `OnePay · 本地接入工具
 npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海外 4.99 美元' --project example/copylab --out build/copylab-paid
+加 --check 只检查接入条件，不创建副本。检查后移除 --check 才会生成。
 加 --cloud 以服务端环境 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY 核对已有测试项目，密钥不写入副本。
+可在云端模式下指定环境变量 ONEPAY_CONNECT_PROJECT_ID，要求测试项目编号也一致。
 npm run onepay -- inspect --project example/copylab
 npm run onepay -- plan '免费 3 次，每包 20 次，国内 19.90 元，海外 4.99 美元' --project example/copylab --route /api/rewrite
 npm run onepay -- apply '收费指令' --project 原项目 --route /api/rewrite --out 新副本
@@ -31,6 +33,7 @@ async function main() {
       'user-module': { type: 'string' },
       json: { type: 'boolean' },
       cloud: { type: 'boolean' },
+      check: { type: 'boolean' },
     },
   });
   const [cmd, arg, folder, from] = positionals;
@@ -40,7 +43,7 @@ async function main() {
   }
   if (
     !['inspect', 'verify', 'plan', 'apply', 'connect'].includes(cmd) ||
-    (values.cloud && cmd !== 'connect')
+    ((values.cloud || values.check) && cmd !== 'connect')
   )
     throw Error(guide);
   const output = (data: unknown) => console.log(JSON.stringify(data, null, 2));
@@ -66,16 +69,23 @@ async function main() {
     const project = resolve(values.project);
     const dest = resolve(values.out);
     process.chdir(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
-    output(
-      await connectProject({
-        project,
-        output: dest,
-        prompt,
-        route: values.route,
-        userModule: values['user-module'],
-        cloud: values.cloud,
-      }),
-    );
+    const options = {
+      project,
+      output: dest,
+      prompt,
+      route: values.route,
+      userModule: values['user-module'],
+      cloud: values.cloud,
+    };
+    if (values.check) {
+      const result = await checkConnectProject(options);
+      if (result.error) {
+        console.error(values.json ? JSON.stringify(result) : result.error.message);
+        process.exitCode = 1;
+      } else output(result);
+      return;
+    }
+    output(await connectProject(options));
     return;
   }
   if (

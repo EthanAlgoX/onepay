@@ -31,10 +31,13 @@ for (const file of [
   'cloud/edge/api.mjs',
   'cloud/edge/book.mjs',
   'cloud/edge/Workspace.tsx',
+  'cloud/edge/onboarding.ts',
   'cloud/edge/StoreCard.tsx',
   ...(publicBeta
     ? [
         'cloud/edge/PublicHome.tsx',
+        'cloud/edge/Developer.tsx',
+        'cloud/edge/explorer.mjs',
         'cloud/edge/Access.tsx',
         'cloud/edge/Security.tsx',
         'cloud/edge/account-security.mjs',
@@ -62,7 +65,9 @@ await emit(
 await copyFile(resolve(root, 'app/icon.svg'), resolve(path, 'public/favicon.svg'));
 const styles = [
   'workspace.css',
-  ...(publicBeta ? ['public-home.css', 'access.css', 'operations.css', 'security.css'] : []),
+  ...(publicBeta
+    ? ['public-home.css', 'access.css', 'operations.css', 'security.css', 'developer.css']
+    : []),
 ];
 await emit(
   'app/globals.css',
@@ -109,13 +114,26 @@ export default async function Merchant(){
 }
 `,
   );
+  await emit(
+    'app/developer/page.tsx',
+    `import {getChatGPTUser} from '../chatgpt-auth';
+import {redirect} from 'next/navigation';
+import {merchantEmail} from '../identity';
+import Developer from '../../onepay/cloud/edge/Developer';
+export const dynamic='force-dynamic';
+export default async function DeveloperPage(){
+  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=developer');
+  return <Developer/>;
+}
+`,
+  );
   for (const intent of ['signup', 'login']) {
     await emit(
       'app/' + intent + '/page.tsx',
       `import {chatGPTSignInPath} from '../chatgpt-auth';
 import Access from '../../onepay/cloud/edge/Access';
 export const dynamic='force-dynamic';
-export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')}/>;}
+export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')}/>;}
 `,
     );
   }

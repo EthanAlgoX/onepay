@@ -4,6 +4,31 @@
 
 `connect` 会检查项目、识别一个可收费的 POST 接口，给它加上次数检查，生成带购买页的独立副本，再核对接入文件。默认使用本地模拟余额。加上 `--cloud` 可以使用已有 OnePay 测试项目的余额和订单。**两种方式都不登录支付平台、不发起正式或沙箱交易。** 直连商户店铺请看[单独的接入流程](direct.md)。
 
+## 使用公网接入向导
+
+[打开接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [创建测试项目](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [查看手机界面](images/developer-mobile.png)
+
+1. **支付演练**。登录后选一个启用中的项目。点支付宝或 Creem，再点 **运行演练**。测试用户的免费次数已耗尽，预留会返回 402。依次查看创建订单、模拟确认、重试、提交、重复请求和最终余额。20 次的包只消耗 1 次，重放同一任务仍剩 19 次。这里不会创建商户订单或产生佣金。
+2. **API 调试**。读取当前项目配置、指定客户的余额或最近 1 至 10 笔订单。选择一项，点 **发送请求**。调试器通过商户会话调用服务端，展示对应的项目 API 路径、状态码和 JSON。调试请求 ID 用于区分本次操作。付款确认是临时账本内的模拟动作，不能用作应用回调。调试器隐藏完整收银台链接。
+3. **接入应用**。在 AI 助手、命令行或 Node.js SDK 中选一种。把环境变量模板保存到你本人创建的私有文件。替换项目密钥占位符，核对服务地址和项目编号。请勿上传文件、粘贴到聊天或放进代码仓库。
+
+[![接入向导的七步支付演练和 JSON 响应](images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+
+### 用向导配置 AI 助手
+
+在 OnePay 仓库执行 `npm ci` 和 `npm --prefix packages/mcp ci --ignore-scripts`。展开 **设置本机路径并生成 MCP 配置**，分别填写 OnePay 仓库、原应用、新副本、专用环境文件的绝对路径。新副本须位于原应用之外，上级目录应已存在。路径仅在浏览器里生成配置，实际读写权限由本机工具核对。
+
+把生成的 JSON 合并到支持 stdio 的 MCP 客户端，重启后确认已加载两个工具。配置通过 Node 的 `--env-file` 指向你自己创建的文件。文件中只设置模板里的三个变量。确认没有旧环境变量覆盖它们。复制报价指令给助手，两个工具使用同一段 `prompt`。
+
+| 检查结果 | 如何处理 |
+| --- | --- |
+| `ready: true` | 确认路由、身份方式和价格。已请求生成时，继续用 `onepay_connect` 创建副本。 |
+| `project_mismatch` | 云端项目编号不一致。即使两家店价格相同也会拒绝，请核对密钥所属项目。 |
+| `offer_mismatch` | 核对免费次数、包大小和双币价格，再从目标项目复制指令。 |
+| `incompatible_project` | 用 `inspect` 查看兼容的 POST 路由，必要时设置 `ONEPAY_CONNECT_ROUTE`。 |
+
+生成成功后先审阅副本，再按下方云端示例启动。调试页使用商户会话，独立应用需要服务端项目密钥。页面演练成功不能证明应用里的密钥已经配好。
+
 ## 先用示例体验
 
 在 OnePay 仓库根目录使用 Node.js 22.13+，第一次执行前运行 `npm ci`。下文命令适合 Bash 和 Zsh。`build/copylab-paid` 必须是一个尚不存在的目录。
@@ -13,7 +38,7 @@ npm run onepay -- connect '每人终身免费 1 次，每包 20 次，国内支�
   --project example/copylab --out build/copylab-paid
 ```
 
-一次成功接入通常会看到下面这些字段。
+只想检查时，在命令末尾加 `--check`。它不创建副本或输出目录。返回 `ready: true` 后去掉 `--check` 执行，生成时会重新核对。一次成功接入通常会看到下面这些字段。
 
 | 字段 | CopyLab 示例 | 如何检查 |
 | --- | --- | --- |
@@ -38,7 +63,7 @@ npm run dev
 ## 交给编程助手
 
 - **通过 [add-billing 技能](../.agents/skills/add-billing/SKILL.md)**。在 OnePay 工作区告诉助手应用路径、目标操作和报价，例如「用 $add-billing 给 example/copylab 的文案精简功能按次收费，每人免费 1 次，每包 20 次，国内 19.90 元，海外 4.99 美元，输出到 build/copylab-paid」。
-- **通过 [MCP 接入工具](../packages/mcp/README.md)**。事先配置好授权的源目录和新输出目录，再向 `onepay_connect` 提供定价。工具只需要 `prompt`。不要将密钥、站点令牌或文件内容交给助手。
+- **通过 [MCP 接入工具](../packages/mcp/README.md)**。事先配置好授权的源目录和新输出目录，先调用 `onepay_check_connect`，再用相同的报价调用 `onepay_connect`。两个工具都只需要 `prompt`。不要将密钥、站点令牌或文件内容交给助手。
 - **脚本调用**。在可信的 OnePay 仓库根目录，用参数数组启动 `node --import tsx bin/onepay.ts connect - --project 路径 --out 新目录 --json`，把报价写入标准输入。成功时 stdout 是单个 JSON 对象。退出码非零时查看 stderr。不要把用户指令直接拼进 Shell。
 
 ## 换成自己的应用
@@ -54,7 +79,7 @@ npm run dev
 
 开发者先在[公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)、[自托管门户](portal.md)或[私有工作台](../deploy/sites/README.md)创建启用两种渠道、报价相同的测试项目。公网测试站的服务地址是 `https://onepay-beta.firmsaffron7.chatgpt.site`，无需站点令牌。在可信的服务端环境配置 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`。只使用该项目的 `op_test_` 密钥。远程实例用 HTTPS 源地址，不附带 `/v1`。私有工作台还需配置 `ONEPAY_SITES_TOKEN`。关闭沙箱并移除 `ONEPAY_LOCAL_KEY`。
 
-可以通过密钥管理工具注入这几个环境变量，或把服务端配置保存在仓库与业务项目以外、仅本人可读的私有文件里。下方假定私有文件位于 `$HOME/.config/onepay/copylab.env`，且没有同名环境变量覆盖文件配置。
+建议设置 `ONEPAY_CONNECT_PROJECT_ID` 为预期项目编号。云端预检和生成都会核对它，使用本地模式时移除。可以通过密钥管理工具注入这几个环境变量，或把服务端配置保存在仓库与业务项目以外、仅本人可读的私有文件里。下方假定私有文件位于 `$HOME/.config/onepay/copylab.env`，且没有同名环境变量覆盖文件配置。
 
 ```sh
 node --env-file="$HOME/.config/onepay/copylab.env" --import tsx bin/onepay.ts connect - \

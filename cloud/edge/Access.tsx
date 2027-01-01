@@ -1,7 +1,16 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 
-export default function Access({ signup, chat }: { signup: boolean; chat: string }) {
+export default function Access({
+  signup,
+  chat,
+  developerChat,
+}: {
+  signup: boolean;
+  chat: string;
+  developerChat?: string;
+}) {
+  const [developer, setDeveloper] = useState(false);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -11,7 +20,9 @@ export default function Access({ signup, chat }: { signup: boolean; chat: string
   useEffect(() => {
     setReady(true);
     if (!signup) {
-      const status = new URLSearchParams(location.search).get('status');
+      const params = new URLSearchParams(location.search);
+      const status = params.get('status');
+      setDeveloper(params.get('next') === 'developer');
       if (status === 'reset' || status === 'password')
         setNotice('密码已更新。请重新登录，在「账号安全」生成新恢复码。');
       if (status === 'logout') setNotice('此邮箱账号已在所有设备退出。ChatGPT 登录不受影响。');
@@ -64,7 +75,7 @@ export default function Access({ signup, chat }: { signup: boolean; chat: string
       } else {
         const check = await fetch('/console/projects', { redirect: 'error', cache: 'no-store' });
         if (check.ok) {
-          location.replace('/merchant');
+          location.replace(developer ? '/developer' : '/merchant');
           return;
         }
         setError('浏览器未保存登录状态，请允许本站使用 Cookie 后重新登录。');
@@ -158,7 +169,7 @@ export default function Access({ signup, chat }: { signup: boolean; chat: string
             </button>
           </form>
           <div className="op-or">或</div>
-          <a className="op-chat" href={chat} target="_top">
+          <a className="op-chat" href={developer && developerChat ? developerChat : chat} target="_top">
             用 ChatGPT 继续
           </a>
           <p className="sub">两种登录方式分别记账，即使邮箱相同也不会合并。</p>

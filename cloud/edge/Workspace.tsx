@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
+import { agentPrompt, offerText } from './onboarding';
 
 type Project = {
   id: string;
@@ -98,24 +99,6 @@ function Figures({ totals }: { totals: Totals }) {
   );
 }
 
-// Render only the four bounded numbers from the parsed offer. Project names,
-// original prompts, application text and credentials must never reach the agent.
-function offerText({ free, pack, cny, usd }: Project['offer']) {
-  if (
-    ![free, pack, cny, usd].every(Number.isSafeInteger) ||
-    free < 0 ||
-    free > 100000 ||
-    pack < 1 ||
-    pack > 100000 ||
-    cny < 1 ||
-    cny > 99999999 ||
-    usd < 1 ||
-    usd > 99999999
-  )
-    return '';
-  return `每人终身免费 ${free} 次，每包 ${pack} 次，国内支付宝 ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
-}
-
 function takeOffer() {
   try {
     const raw = sessionStorage.getItem('onepay.offer');
@@ -134,11 +117,16 @@ function takeOffer() {
   }
 }
 
-function AgentCard({ offer, busy }: { offer: Project['offer']; busy: boolean }) {
-  const pricing = offerText(offer);
-  const message =
-    pricing &&
-    '请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，' + pricing;
+function AgentCard({
+  offer,
+  busy,
+  project,
+}: {
+  offer: Project['offer'];
+  busy: boolean;
+  project?: string;
+}) {
+  const message = agentPrompt(offer);
   const text = useRef<HTMLParagraphElement>(null);
   const [status, setStatus] = useState('');
   const [writing, setWriting] = useState(false);
@@ -163,13 +151,19 @@ function AgentCard({ offer, busy }: { offer: Project['offer']; busy: boolean }) 
     <section className="card agent" aria-labelledby="agent-heading">
       <div className="between">
         <h2 id="agent-heading">让 AI 接入已有项目</h2>
-        <a
-          href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md"
-          target="_blank"
-          rel="noreferrer"
-        >
-          配置 MCP ↗
-        </a>
+        {project ? (
+          <a className="op-dev-open" href={'/developer?project=' + project}>
+            接入向导与 API 调试
+          </a>
+        ) : (
+          <a
+            href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            配置 MCP
+          </a>
+        )}
       </div>
       <p ref={text} className="instruction" tabIndex={0}>
         {message || '当前报价不完整，请刷新订单后再试。'}
@@ -197,7 +191,9 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
         : '先模拟下单';
   return (
     <details className="card onboarding">
-      <summary>接入向导 · {step}</summary>
+      <summary>
+        {shared ? '对账向导' : '接入向导'} · {step}
+      </summary>
       <ol>
         <li>核对上方报价，确认免费次数、每包用量和两种价格。</li>
         <li>
@@ -418,11 +414,12 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   }
   async function load(target?: string) {
     const { projects: list } = await call<{ projects: Project[] }>('');
-    const current = target ?? list[0]?.id;
+    const requested = shared && !loaded ? new URLSearchParams(location.search).get('project') : '';
+    const current = target ?? (list.find((entry) => entry.id === requested)?.id || list[0]?.id);
     const view = current ? await call<Detail>('/' + current) : undefined;
     setProjects(list);
     setDetail(view);
-    const draft = shared && !loaded && takeOffer();
+    const draft = shared && !loaded && !requested && takeOffer();
     if (draft) {
       setPrompt(draft);
       if (view) setName('');
@@ -717,7 +714,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   刷新订单
                 </button>
               </div>
-              <AgentCard key={id} offer={p.offer} busy={busy} />
+              <AgentCard key={id} offer={p.offer} busy={busy} project={shared ? id : undefined} />
               {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
               {shared && (
                 <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />

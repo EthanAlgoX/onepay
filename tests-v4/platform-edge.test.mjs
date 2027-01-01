@@ -70,6 +70,7 @@ async function fixture(t) {
     });
     const response = await publicApi(req, db, who, parsePrompt, (text) => text, config);
     assert.match(response.headers.get('cache-control'), /no-store/);
+    if (path.endsWith('/explore')) assert.match(response.headers.get('x-request-id'), /^[a-f0-9-]{36}$/);
     const { data, error } = await response.json();
     assert.ok(!JSON.stringify({ data, error }).includes(secret));
     return { status: response.status, data, error, cookie: response.headers.get('set-cookie') };
@@ -256,4 +257,198 @@ test('the operator dashboard paginates without duplicates and rejects malformed 
   assert.equal(new Set(all.map((x) => x.id)).size, 11);
   assert.equal(new Set(all.map((x) => x.merchantId)).size, 11);
   assert.equal((await api(adminPath + '?cursor=invalid', undefined, { cookie })).status, 400);
+});
+
+const writes = (sql) => sql.prepare('SELECT total_changes() AS n').get().n;
+const snapshot = (sql, pid) => sql.prepare('SELECT state,revision FROM projects WHERE id=?').get(pid);
+
+test('API explorer reads the same project, balance and orders as the SDK without checkout capabilities or writes', async (t) => {
+  const { merchant, api, pay, pid, sql, apiKey } = await fixture(t);
+  await pay('alipay');
+  await pay('creem');
+  const before = snapshot(sql, pid);
+  const { orders } = JSON.parse(before.state);
+  const expected = [
+    [{ action: 'project' }, '/v1/project'],
+    [{ action: 'balance', customerId: 'demo-buyer' }, '/v1/customers/demo-buyer/balance'],
+    [{ action: 'balance', customerId: 'id.1:app_2' }, '/v1/customers/id.1:app_2/balance'],
+    [{ action: 'orders', limit: 1 }, '/v1/orders?limit=1'],
+    [{ action: 'orders', limit: 10 }, '/v1/orders?limit=10'],
+  ];
+  const count = writes(sql);
+  for (const [body, path] of expected) {
+    const query = await api(path, undefined, { headers: { authorization: 'Bearer ' + apiKey } });
+    assert.equal(query.status, 200);
+    if (body.action === 'orders')
+      query.data.items = query.data.items.map(({ checkoutUrl, ...item }) => item);
+    const { status, data } = await merchant('/explore', body);
+    assert.equal(status, 200);
+    assert.deepEqual(data, {
+      scope: 'project',
+      steps: [{ method: 'GET', path, status: 200, result: query.data }],
+    });
+    const raw = JSON.stringify(data);
+    for (const value of [apiKey, digest(apiKey), owner, 'checkoutUrl', 'nonce', '/checkout/'])
+      assert.ok(!raw.includes(value));
+    for (const order of orders)
+      for (const value of [order.token, order.nonce, order.idem]) assert.ok(!raw.includes(value));
+  }
+  assert.equal(writes(sql), count);
+  assert.deepEqual(snapshot(sql, pid), before);
+});
+
+test('explorer balance projects expired holds in memory only', async (t) => {
+  const { merchant, sql, pid } = await fixture(t);
+  const state = {
+    projectId: pid,
+    free: { '$demo-buyer': 0 },
+    orders: [],
+    holds: [{ id: 'old', status: 'reserved', customerId: 'demo-buyer', expires: 1 }],
+  };
+  sql.prepare('UPDATE projects SET state=? WHERE id=?').run(JSON.stringify(state), pid);
+  const before = snapshot(sql, pid);
+  const count = writes(sql);
+  const result = await merchant('/explore', { action: 'balance', customerId: 'demo-buyer' });
+  const balance = result.data.steps[0].result;
+  assert.equal(balance.available, 1);
+  assert.equal(balance.reserved, 0);
+  assert.equal(writes(sql), count);
+  assert.deepEqual(snapshot(sql, pid), before);
+});
+
+test('both isolated payment flows return 402, approve a new order and commit exactly once without network or database writes', async (t) => {
+  const { merchant, sql, pid, pay } = await fixture(t);
+  await pay('creem');
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw Error('The API explorer must not contact an external service');
+  });
+  const ids = new Set();
+  for (const offer of [
+    { free: 0, pack: 1, cny: 97, usd: 15 },
+    { free: 100000, pack: 31, cny: 2050, usd: 903 },
+  ]) {
+    sql.prepare('UPDATE projects SET offer=? WHERE id=?').run(JSON.stringify(offer), pid);
+    const before = snapshot(sql, pid);
+    const count = writes(sql);
+    for (const channel of ['alipay', 'creem']) {
+      const { status, data } = await merchant('/explore', { action: 'flow', channel });
+      assert.equal(status, 200);
+      assert.equal(data.scope, 'isolated');
+      assert.equal(data.steps.length, 7);
+      const [empty, purchase, paid, hold, commit, replay, balance] = data.steps;
+      const task = { customerId: 'explorer-buyer', taskId: 'explorer-task' };
+      assert.deepEqual(empty.body, task);
+      assert.equal(empty.result.error.code, 'insufficient_credits');
+      assert.deepEqual(
+        data.steps.map(({ method, path, status }) => [method, path, status]),
+        [
+          ['POST', '/v1/reservations', 402],
+          ['POST', '/v1/checkouts', 200],
+          ['POST', '/checkout/[模拟确认]', 200],
+          ['POST', '/v1/reservations', 200],
+          ['POST', '/v1/reservations/' + hold.result.id + '/commit', 200],
+          ['POST', '/v1/reservations', 200],
+          ['GET', '/v1/customers/explorer-buyer/balance', 200],
+        ],
+      );
+      assert.deepEqual(purchase.body, { customerId: task.customerId, channel });
+      assert.equal(purchase.result.status, 'pending');
+      assert.equal(purchase.result.channel, channel);
+      assert.equal(purchase.result.currency, channel === 'creem' ? 'USD' : 'CNY');
+      assert.equal(purchase.result.amount, channel === 'creem' ? offer.usd : offer.cny);
+      assert.equal(purchase.result.pack, offer.pack);
+      assert.equal(paid.result.id, purchase.result.id);
+      assert.equal(paid.result.status, 'paid');
+      assert.equal(paid.result.remaining, offer.pack);
+      assert.ok(!ids.has(paid.result.id));
+      ids.add(paid.result.id);
+      assert.deepEqual(hold.body, task);
+      assert.equal(hold.result.status, 'reserved');
+      assert.equal(hold.result.source, channel);
+      assert.equal(commit.result.id, hold.result.id);
+      assert.equal(commit.result.status, 'committed');
+      assert.deepEqual(replay.body, task);
+      assert.deepEqual(replay.result, commit.result);
+      assert.equal(balance.result.available, offer.pack - 1);
+      assert.equal(balance.result[channel], offer.pack - 1);
+      assert.equal(balance.result.free, 0);
+      assert.equal(balance.result.reserved, 0);
+      assert.doesNotMatch(JSON.stringify(data), /checkoutUrl|nonce|token|https?:|op_test_|prj_/i);
+    }
+    assert.equal(writes(sql), count);
+    assert.deepEqual(snapshot(sql, pid), before);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('explorer requires the same-origin merchant and refuses cross-tenant, operator, SDK and free-form requests', async (t) => {
+  const { api, merchant, pid, cookie, apiKey, sql } = await fixture(t);
+  const path = consolePath + '/' + pid + '/explore';
+  const query = { action: 'project' };
+  const count = writes(sql);
+  assert.equal((await api(path, query)).status, 401);
+  assert.equal((await api(path, query, { cookie })).status, 401);
+  assert.equal((await api(path, query, { headers: { authorization: 'Bearer ' + apiKey } })).status, 401);
+  assert.equal((await api(path, query, { who: 'other' })).status, 404);
+  assert.equal(
+    (await api(path, query, { who: owner, source: 'https://other.example.test' })).status,
+    403,
+  );
+  assert.equal((await api(path, undefined, { who: owner })).status, 405);
+  assert.equal((await api(path + '?override=1', query, { who: owner })).status, 400);
+  for (const body of [
+    null,
+    [],
+    {},
+    { ...query, apiKey },
+    { ...query, path: '/v1/settlements' },
+    { action: 'balance', customerId: '../other' },
+    { action: 'balance', customerId: apiKey },
+    { action: 'balance', customerId: pid + '.' + crypto.randomUUID() },
+    { action: 'balance', customerId: 'x'.repeat(129) },
+    { action: 'balance' },
+    { action: 'orders' },
+    { action: 'checkout' },
+    ...[0, -1, 11, 1.5, '2', null].map((limit) => ({ action: 'orders', limit })),
+    { action: 'flow', channel: 'live' },
+    { action: 'flow', channel: 'alipay', amount: 1 },
+    { action: 'flow', channel: 'creem', customerId: 'demo-buyer' },
+  ]) {
+    const response = await merchant('/explore', body);
+    assert.equal(response.status, 400);
+    assert.ok(!JSON.stringify(response).includes(apiKey));
+  }
+  assert.equal(writes(sql), count);
+});
+
+test('the explorer respects operator and merchant pauses while leaving read-only inspection available', async (t) => {
+  const { merchant, ops } = await fixture(t);
+  for (const source of ['merchant', 'operator']) {
+    const toggle = (enabled) =>
+      source === 'merchant' ? merchant('/status', { enabled }) : ops('status', { enabled });
+    assert.equal((await toggle(false)).status, 200);
+    const project = await merchant('/explore', { action: 'project' });
+    assert.equal(project.data.steps[0].result.enabled, false);
+    const blocked = await merchant('/explore', { action: 'flow', channel: 'creem' });
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.error.code, 'project_paused');
+    assert.equal((await toggle(true)).status, 200);
+  }
+});
+
+test('explorer output masks checkout links in project names and pasted tokens in existing customer IDs', async (t) => {
+  const { sql, pid, merchant, pay } = await fixture(t);
+  await pay('creem');
+  const state = JSON.parse(snapshot(sql, pid).state);
+  state.orders[0].customerId = state.orders[0].token;
+  sql
+    .prepare('UPDATE projects SET name=?, state=? WHERE id=?')
+    .run('https://onepay.example.test/checkout/demo', JSON.stringify(state), pid);
+  const count = writes(sql);
+  const { data: project } = await merchant('/explore', { action: 'project' });
+  const { data: orders } = await merchant('/explore', { action: 'orders', limit: 1 });
+  assert.equal(project.steps[0].result.name, '[已隐藏]');
+  assert.equal(orders.steps[0].result.items[0].customerId, '[已隐藏]');
+  assert.ok(!JSON.stringify(orders).includes(state.orders[0].token));
+  assert.equal(writes(sql), count);
 });

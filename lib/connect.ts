@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { lstatSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { OnePay, type Project } from '../packages/sdk/index.js';
 import { prepareProject, verifyProject, type Binding } from './integration';
-import type { Offer } from './prompt';
+import { checkOutput } from './integration/files';
+import { parsePrompt, type Offer } from './prompt';
 
 type ConnectOptions = {
   project: string;
@@ -14,10 +15,22 @@ type ConnectOptions = {
   cloud?: boolean;
 };
 
+const projectId = /^prj_(?:default|[a-f0-9]{32})$/;
+class ConnectIssue extends Error {
+  readonly reason: string;
+  constructor(reason: string, message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}
+
 async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
   const { ONEPAY_CLOUD_URL: baseUrl, ONEPAY_CLOUD_KEY: apiKey, ONEPAY_SITES_TOKEN } = env;
   if (!baseUrl || !apiKey || env.ONEPAY_LOCAL_KEY || env.ONEPAY_ALLOW_SANDBOX === '1')
-    throw Error('请在服务端环境设置 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY，并关闭本机同步和官方沙箱。');
+    throw new ConnectIssue(
+      'cloud_config',
+      '请在服务端环境设置 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY，并关闭本机同步和官方沙箱。',
+    );
   let project: Project;
   try {
     // Never accept a destination from agent input, project files or a redirect.
@@ -25,21 +38,32 @@ async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
     const client = new OnePay({ baseUrl, apiKey, sitesToken: ONEPAY_SITES_TOKEN || undefined });
     project = await client.project();
   } catch {
-    throw Error('无法核对 OnePay 测试项目，请检查服务地址、项目测试密钥和访问权限。');
+    throw new ConnectIssue(
+      'cloud_unavailable',
+      '无法核对 OnePay 测试项目，请检查服务地址、项目测试密钥和访问权限。',
+    );
   }
   if (
-    project.mode !== 'test' ||
+    project?.mode !== 'test' ||
     project.enabled !== true ||
     typeof project.id !== 'string' ||
-    !/^prj_(?:default|[a-f0-9]{32})$/.test(project.id) ||
+    !projectId.test(project.id) ||
     !Array.isArray(project.channels) ||
     project.channels.length !== 2 ||
     !project.channels.includes('alipay') ||
     !project.channels.includes('creem')
   )
-    throw Error('需要启用支付宝与 Creem 的有效测试项目。');
+    throw new ConnectIssue('project_unavailable', '需要启用支付宝与 Creem 的有效测试项目。');
+  if (env.ONEPAY_CONNECT_PROJECT_ID !== undefined && project.id !== env.ONEPAY_CONNECT_PROJECT_ID)
+    throw new ConnectIssue(
+      'project_mismatch',
+      '项目编号不一致，请核对 ONEPAY_CONNECT_PROJECT_ID 和该项目的测试密钥。',
+    );
   if (!project.offer || Object.entries(offer).some(([k, v]) => project.offer[k as keyof Offer] !== v))
-    throw Error('免费次数、每包次数或两地价格与云端测试项目不一致，请核对定价。');
+    throw new ConnectIssue(
+      'offer_mismatch',
+      '免费次数、每包次数或两地价格与云端测试项目不一致，请核对定价。',
+    );
   // Same origin normalization as the generated adapter. Keep private hostnames out of copies.
   const originHash = createHash('sha256')
     .update(JSON.stringify([new URL(baseUrl).origin]))
@@ -47,12 +71,15 @@ async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
   return { projectId: project.id, originHash };
 }
 
-export async function connectProject(
-  opts: ConnectOptions,
-  env: Partial<NodeJS.ProcessEnv> = process.env,
-) {
+async function planConnection(opts: ConnectOptions, env: Partial<NodeJS.ProcessEnv>) {
   if (!opts.output || !opts.project || opts.route === '' || opts.userModule === '')
-    throw Error('请指定原项目和新副本目录，路由及身份模块不能留空。');
+    throw new ConnectIssue('invalid_config', '请指定原项目和新副本目录，路由及身份模块不能留空。');
+  const expected = env.ONEPAY_CONNECT_PROJECT_ID;
+  if (expected !== undefined && (!opts.cloud || !projectId.test(expected)))
+    throw new ConnectIssue(
+      'invalid_config',
+      'ONEPAY_CONNECT_PROJECT_ID 需要有效的测试项目编号和云端模式。',
+    );
   const output = resolve(opts.output);
   const source = {
     prompt: opts.prompt,
@@ -63,13 +90,77 @@ export async function connectProject(
   const credential =
     /(?:op_(?:test|admin|direct|service|ops|recovery)_|oplocal_)[a-f0-9]{64}|(?:creem_(?:test|live|claim)_|op_invite_)[\w-]{10,}/i;
   if ([output, ...Object.values(source)].some((value) => value && credential.test(value)))
-    throw Error('指令或路径疑似包含凭据，请移除后重试。');
+    throw new ConnectIssue('credentials_found', '指令或路径疑似包含凭据，请移除后重试。');
+  let root: string;
+  try {
+    root = realpathSync(source.project);
+  } catch {
+    throw new ConnectIssue('invalid_source', '请检查预设的原项目目录和读取权限。');
+  }
   // saveProject rechecks this immediately before exclusive directory creation.
-  if (lstatSync(output, { throwIfNoEntry: false }))
-    throw Error('输出目录已存在，请指定一个新目录，原文件未覆盖。');
+  try {
+    checkOutput(root, output);
+  } catch {
+    throw new ConnectIssue(
+      'invalid_output',
+      '输出目录已存在或路径不可用，请在原项目之外指定可写的新目录。',
+    );
+  }
   const plan = prepareProject(source);
-  if (credential.test(plan.route)) throw Error('路由名称疑似包含凭据。');
+  if (credential.test(plan.route)) throw new ConnectIssue('credentials_found', '路由名称疑似包含凭据。');
   const binding: Binding = opts.cloud ? await validateCloud(plan.offer, env) : 'local';
+  return { source, plan, binding, output };
+}
+
+// Return a deliberately narrow view. Paths, project identifiers, original
+// requests, file contents and raw diagnostics stay inside the trusted CLI.
+export async function checkConnectProject(
+  opts: ConnectOptions,
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+) {
+  try {
+    const { plan, binding } = await planConnection(opts, env);
+    return {
+      ready: true,
+      mode: binding === 'local' ? 'local' : 'cloud',
+      route: plan.route,
+      offer: plan.offer,
+      bridge: plan.bridge,
+      identity: plan.userModule ? 'server' : 'browser',
+      nextStep:
+        '尚未写入文件。确认路由和定价后，可用相同指令生成副本。' +
+        (plan.bridge ? '' : '生成后请按副本说明手动接入 OnePayBridge。') +
+        (plan.userModule ? '' : '当前身份基于浏览器 Cookie，仅供演示。'),
+    };
+  } catch (err) {
+    if (err instanceof ConnectIssue) return { error: { code: err.reason, message: err.message } };
+    // A project scan and the pricing parser share one planning call. Separate
+    // their failures without treating arbitrary project diagnostics as safe.
+    try {
+      parsePrompt(opts.prompt);
+    } catch {
+      return {
+        error: {
+          code: 'invalid_pricing',
+          message: '请写明终身免费次数、每包次数、支付宝人民币价格及 Creem 美元价格。',
+        },
+      };
+    }
+    return {
+      error: {
+        code: 'incompatible_project',
+        message:
+          '请在本地用 inspect 检查 Next.js 工程、身份模块和静态 POST 路由。多个入口时请预选一个路由。',
+      },
+    };
+  }
+}
+
+export async function connectProject(
+  opts: ConnectOptions,
+  env: Partial<NodeJS.ProcessEnv> = process.env,
+) {
+  const { source, plan, binding, output } = await planConnection(opts, env);
   const copy = prepareProject({ ...source, route: plan.route, output, binding });
   const checked = verifyProject(output);
   const nextSteps = [

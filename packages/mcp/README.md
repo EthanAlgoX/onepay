@@ -28,19 +28,40 @@ npm --prefix packages/mcp ci --ignore-scripts
 }
 ```
 
-重启助手，确认工具列表中此服务仅有 `onepay_connect`。向助手发一句话即可。
+重启助手，确认工具列表中有 `onepay_check_connect` 和 `onepay_connect`。向助手发一句话即可。
 
-> 请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-工具只接受 `prompt`，可以传入上述整句。成功后检查 `verified`、`route`、`offer` 和 `identity`。复制的文件经过静态核对，运行前还需审阅项目和依赖。工具不会安装依赖、启动用户应用、下单或付款。对同一个输出目录的重复请求会被拒绝。下次接入请指定另一个未用目录并重启该 MCP 服务。
+两个工具都只接收一个 `prompt`，可以传入上述整句。目录、路由、身份模块和云端配置由你在客户端预设。不要把凭据交给助手。
+
+| 工具 | 结果 | 是否写入 |
+| --- | --- | --- |
+| `onepay_check_connect` | `ready: true` 表示当前可接入。核对 `mode`、`route`、`offer`、`bridge` 和 `identity` | 可重复检查，不创建目录或文件。开启云端模式后只读取 `GET /v1/project` |
+| `onepay_connect` | 重新检查接入条件，生成后核对 `verified: true` 和已验证的文件数 `verifiedFiles` | 只生成一个新副本，保留原项目。再次接入要换一个未使用的输出目录并重启该服务 |
+
+只想预览时，明确告诉助手只调用 `onepay_check_connect`。检查结果不保留输出目录或锁定配置。接入时会重新读取项目，不能依赖先前的结果跳过检查。两个工具都不会安装依赖、启动用户应用、下单或付款。运行副本前还需审阅项目及依赖。
 
 | 可选环境变量 | 作用 |
 | --- | --- |
 | `ONEPAY_CONNECT_ROUTE` | 项目存在多个候选时预选一个静态 POST，例如 `/api/rewrite` |
 | `ONEPAY_CONNECT_USER_MODULE` | 复用服务端身份模块，填写项目内路径。省略时使用可重置的浏览器演示身份 |
 | `ONEPAY_CONNECT_CLOUD=1` | 生成前核对已有测试项目和报价。在客户端的私密环境中提供 `ONEPAY_CLOUD_URL`、`ONEPAY_CLOUD_KEY`，私有工作台还需 `ONEPAY_SITES_TOKEN`。不要发送给助手 |
+| `ONEPAY_CONNECT_PROJECT_ID` | 云端模式下建议填写工作台显示的项目编号。预检和生成都会核对编号，即使另一个项目的价格相同也会拒绝错配。使用本地模式时移除此项 |
 
 云端副本会锁定项目和服务地址。运行已审阅的副本时仍须在服务端单独注入相同环境变量。查看[命令行示例与限制](../../docs/connect.md)。工具不会把密钥写入副本。
+
+### 检查未通过时
+
+查看 `structuredContent.error.code` 和 `message`。遇到 `offer_mismatch`，从工作台重新复制报价。遇到 `project_mismatch`，检查预设项目编号和测试密钥是否属于同一个项目。遇到 `incompatible_project`，在本地执行 `npm run onepay -- inspect --project 原项目目录` 核对可用入口，若有多个静态 POST 路由，请设置 `ONEPAY_CONNECT_ROUTE`。修正客户端配置后重启该服务。
+
+也可以在 OnePay 仓库根目录直接运行只读检查。配置好云端环境变量后加上 `--cloud` 即可核对云端，保留 `--check` 将不会创建副本。
+
+```sh
+npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海外 4.99 美元' \
+  --project example/copylab --out build/copylab-paid --check
+```
+
+自动化脚本请使用 `node --import tsx bin/onepay.ts connect - --project example/copylab --out build/copylab-paid --check --json` 并通过标准输入传入报价。检查成功时读取标准输出的 JSON，检查失败时退出码为 1，标准错误包含错误对象。
 
 ## 测试账本服务
 

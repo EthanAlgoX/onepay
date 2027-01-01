@@ -7,6 +7,7 @@
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/">公网测试站</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/signup">邮箱注册</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/developer">接入向导与 API 调试</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/ops">运营后台</a> ·
   <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -42,6 +43,20 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 [![OnePay 公网测试站。左边输入一句话，右边预览免费次数和人民币、美元价格。](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
+### 用一个测试项目跑通接入
+
+[打开接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [手机预览](docs/images/developer-mobile.png) · [接入说明](docs/connect.md#使用公网接入向导)
+
+| 在向导中选择 | 可以验证什么 |
+| --- | --- |
+| **支付演练** | 先用完免费额度，再模拟支付宝或 Creem 付款。逐步查看 402、下单、付款、任务重试和扣次。重复请求不会再扣一次。 |
+| **API 调试** | 查询当前项目配置、客户余额和最近订单，切换请求与响应视图。浏览器使用登录会话，无需粘贴密钥。 |
+| **接入应用** | 选择 AI 助手、命令行或 Node.js SDK。根据当前项目的编号和报价生成配置及示例。 |
+
+演练在独立的临时账本中运行。下图里模拟支付 $4.99 买入 20 次，同一个任务重试后还剩 **19 次**。商户订单、余额和佣金都保持原样。
+
+[![OnePay 接入向导演示。七步请求记录显示额度不足、付款和重复任务，右侧展示剩余 19 次的 JSON 响应。](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+
 ### 商户绑定店铺，运营员核对佣金
 
 | 身份 | 在公网测试站可以做什么 |
@@ -76,7 +91,11 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 ## 让编程助手接入收费
 
-先在 [MCP 客户端配置](packages/mcp/README.md#一句话改造已有项目) 中指定现有 Next.js 项目和新目录。让助手调用 `onepay_connect`，把上面的定价指令发给它。工具会查找可接入的 POST 路由，生成带购买页和次数检查的副本，最后校验文件。**不必把支付密钥发给 AI。**
+首次使用，在[接入应用](https://onepay-beta.firmsaffron7.chatgpt.site/developer)中填写本机路径，或按 [MCP 说明](packages/mcp/README.md#一句话改造已有项目)预设可信的 Next.js 原项目和新目录。然后从工作台复制接入指令，发给编程助手。
+
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+
+`onepay_check_connect` 只读检查路由、目录、报价和云端绑定。`onepay_connect` 会再次核对并生成带购买页和次数检查的新副本。向导的云端配置固定了项目编号，遇到同价的其他项目也会停下。**不必把支付密钥发给 AI。**
 
 也可以在 OnePay 仓库根目录直接试用。安装依赖后执行下面的命令。输出目录必须尚不存在。
 
