@@ -195,6 +195,12 @@ JS
 
 ## 官网域名与服务地址
 
+[官网](https://onepay.runs-at.dev/) 与[原站](https://onepay-beta.firmsaffron7.chatgpt.site/) 直连同一个公网测试项目。用下面的命令可以同时检查两个入口。
+
+```sh
+npm run site:check -- https://onepay.runs-at.dev https://onepay-beta.firmsaffron7.chatgpt.site
+```
+
 只展示产品和试算价格时，可以按[静态官网部署步骤](../marketing/README.md)绑定独立地址。原服务继续负责账号、项目、模拟收银台和 API。不要把短期展示域名用作应用的 API 地址。
 
 若要把完整服务绑定到另一个长期域名，在 [Sites 设置](https://help.openai.com/en/articles/20001339-creating-and-using-chatgpt-sites) 中为同一站点添加域名，按当次提示配置 CNAME 和全部验证 TXT。等域名和证书都生效后，用实际地址替换下面的示例。检查只发匿名 GET，不登录、不创建订单，也不会自动跟随跨域跳转。
@@ -202,6 +208,8 @@ JS
 ```sh
 npm run site:check -- https://app.example.com https://original.example.com
 ```
+
+也可手动运行 [Check public OnePay domains](https://github.com/EthanAlgoX/onepay/actions/workflows/public-domains.yml)，从 GitHub 托管的环境检查这两个域名，并在 Chrome 中拦截写请求，验证官网交互和工具接入页。
 
 该命令仅适用于完整的公网模拟服务。两个域名下的浏览器登录会话相互独立。保留旧域名以兼容现有项目、邀请和回调，避免为 API 或收银台设置全站跳转。切换前另用测试账号确认登录、回跳和退出。
 

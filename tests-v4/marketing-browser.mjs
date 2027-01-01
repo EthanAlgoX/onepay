@@ -1,11 +1,11 @@
 // Read-only browser checks. The home checkout and pricing calculator run locally.
 import assert from 'node:assert/strict';
-import { watchPreview } from './read-only-preview.mjs';
+import { isPublicPreview, watchPreview } from './read-only-preview.mjs';
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2];
 const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(base);
-assert.ok(local || base === 'https://onepay-beta.firmsaffron7.chatgpt.site');
+assert.ok(local || isPublicPreview(base));
 assert.ok(
   process.argv.length === 3 ||
     (local && process.argv.length === 4 && process.argv[3] === '--screenshots'),

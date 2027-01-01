@@ -6,9 +6,9 @@
 
 **Add a free trial and paid credits to an AI app with one pricing prompt.** Test the moment a user runs out of credits, buys more and resumes the same task. OnePay can generate a separate copy of your Next.js project or wrap a [Fetch or Express route](#protect-a-fetch-or-express-route) on your Node.js backend.
 
-[Product site](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Interactive demo](https://onepay-beta.firmsaffron7.chatgpt.site/demo) · [Public pricing](https://onepay-beta.firmsaffron7.chatgpt.site/pricing) · [AI tools](https://onepay-beta.firmsaffron7.chatgpt.site/integrations) · [Referrals](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
+[Product site](https://onepay.runs-at.dev/) · [Interactive demo](https://onepay.runs-at.dev/demo) · [Public pricing](https://onepay.runs-at.dev/pricing) · [AI tools](https://onepay.runs-at.dev/integrations) · [Referrals](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
 
-[![OnePay home with a pricing instruction and a simulated checkout](docs/images/onepay-home.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+[![OnePay home with a pricing instruction and a simulated checkout](docs/images/onepay-home.png)](https://onepay.runs-at.dev/)
 
 **Payments are simulated by default.** Pick the environment that supports the offer you want to try.
 
@@ -22,7 +22,7 @@ The self-hosted service also supports [merchant Creem checkout](docs/direct.md) 
 
 ## Connect an AI coding tool
 
-[Choose a client](https://onepay-beta.firmsaffron7.chatgpt.site/integrations) to copy a setup command and a pricing prompt. Start in a fresh OnePay source directory with Node.js 22.13 or later. Install dependencies once.
+[Choose a client](https://onepay.runs-at.dev/integrations) to copy a setup command and a pricing prompt. Start in a fresh OnePay source directory with Node.js 22.13 or later. Install dependencies once.
 
 ```sh
 npm ci
@@ -31,36 +31,38 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 | Client | Configure an existing TypeScript Next.js App Router project | Folder to open |
 | --- | --- | --- |
-| [Cursor](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#cursor) | `npm run ai -- cursor --ask` | `build/onepay-cursor` |
-| [Claude Code](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#claude) | `npm run ai -- claude --ask` | `build/onepay-claude` |
-| [Codex CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#codex) | `npm run ai -- codex --ask` | `build/onepay-codex` |
-| [Gemini CLI](https://onepay-beta.firmsaffron7.chatgpt.site/integrations#gemini) | `npm run ai -- gemini --ask` | `build/onepay-gemini` |
+| [Cursor](https://onepay.runs-at.dev/integrations#cursor) | `npm run ai -- cursor --ask` | `build/onepay-cursor` |
+| [Claude Code](https://onepay.runs-at.dev/integrations#claude) | `npm run ai -- claude --ask` | `build/onepay-claude` |
+| [Codex CLI](https://onepay.runs-at.dev/integrations#codex) | `npm run ai -- codex --ask` | `build/onepay-codex` |
+| [Gemini CLI](https://onepay.runs-at.dev/integrations#gemini) | `npm run ai -- gemini --ask` | `build/onepay-gemini` |
 
 Omit `--ask` to try the bundled CopyLab example. The command checks your project over local MCP and writes a client-specific workspace. Review the generated configuration and allow `onepay-connect` in that trusted workspace. Paste the prompt from the tool page to generate a separate copy, such as `build/paid-cursor`. Review the changes before running it. The original app and global client profiles stay unchanged.
 
-[![Tool-specific setup command, folder and pricing prompt](docs/images/ai-integrations.png)](https://onepay-beta.firmsaffron7.chatgpt.site/integrations)
+[![Tool-specific setup command, folder and pricing prompt](docs/images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
 This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) for WeChat Pay and monthly plans.
 
-## Standalone site
+## Website and service URLs
 
-The free subdomain `onepay.sitey.my` serves only the project home, pricing calculator and AI tool guides. Its initial term ends **February 1, 2027** and requires manual renewal. Sign-in, simulated checkout and the API stay on the [original service](https://onepay-beta.firmsaffron7.chatgpt.site/). Existing apps can keep their URLs.
+[onepay.runs-at.dev](https://onepay.runs-at.dev/) and the [original test service](https://onepay-beta.firmsaffron7.chatgpt.site/) share the same app and project data. Sign in again when switching domains. Existing apps can keep their API and callback URLs. Payments remain simulated.
+
+The static mirror `onepay.sitey.my` serves only the home page, pricing calculator and AI tool guides. Its initial term ends **February 1, 2027**. Only this mirror requires monthly renewal.
 
 Run `npm run site:build` to export the same public components to `build/marketing/`. See [hosting and domain setup](deploy/marketing/README.md) for local checks and renewal details.
 
 ## Try the public beta
 
-[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/demo) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Sales analytics](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [Developer plans](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
+[Preview a pricing prompt](https://onepay.runs-at.dev/demo) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Sales analytics](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [Developer plans](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
 Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create 10 test projects on Free or 30 on Pro. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
-[![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/demo)
+[![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-monthly.png)](https://onepay.runs-at.dev/demo)
 
 The hosted beta only simulates payments. Anyone with the full checkout link can confirm or cancel that test order. Use fictional data and never fulfill a real purchase based on a simulated payment.
 
 ### Try a monthly subscription with WeChat Pay
 
-Choose **月订阅** on the [demo page](https://onepay-beta.firmsaffron7.chatgpt.site/demo) or paste this Chinese pricing prompt.
+Choose **月订阅** on the [demo page](https://onepay.runs-at.dev/demo) or paste this Chinese pricing prompt.
 
 > 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
 
@@ -92,9 +94,9 @@ Choose the last 7 or 30 UTC days. Refunds appear on the original order date. Swi
 
 ### Compare plans and estimate fees
 
-The [public pricing page](https://onepay-beta.firmsaffron7.chatgpt.site/pricing) lets you compare Free and Pro and estimate fees without signing in. Fees round to the nearest minor unit per order. For 100 orders of ¥19.90 each at 1%, the fee is ¥0.20 per order and the simulated net total is **¥1,970.00**.
+The [public pricing page](https://onepay.runs-at.dev/pricing) lets you compare Free and Pro and estimate fees without signing in. Fees round to the nearest minor unit per order. For 100 orders of ¥19.90 each at 1%, the fee is ¥0.20 per order and the simulated net total is **¥1,970.00**.
 
-[![Free supports 10 projects and a simulated Pro upgrade supports 30](docs/images/onepay-pricing.png)](https://onepay-beta.firmsaffron7.chatgpt.site/pricing)
+[![Free supports 10 projects and a simulated Pro upgrade supports 30](docs/images/onepay-pricing.png)](https://onepay.runs-at.dev/pricing)
 
 ### Create an eleventh project
 
@@ -217,7 +219,7 @@ The [educational example](docs/playground) runs in your browser and clears all d
 
 | Goal | Sign-in and storage | Guide |
 | --- | --- | --- |
-| Create a merchant project and test public checkout without hosting a server | Email or ChatGPT and an isolated D1 ledger | [Public beta](https://onepay-beta.firmsaffron7.chatgpt.site/) |
+| Create a merchant project and test public checkout without hosting a server | Email or ChatGPT and an isolated D1 ledger | [Public beta](https://onepay.runs-at.dev/) |
 | Test a pricing prompt on your phone and inspect orders on another device | ChatGPT account and D1 | [Private Sites workspace](deploy/sites/README.md) |
 | Let developers register, manage plans and export CSV files | Instance accounts and a persistent SQLite volume | [Self-hosted portal](#start-the-portal) |
 

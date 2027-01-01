@@ -4,6 +4,7 @@ import { chromium } from 'playwright-core';
 import { watchPreview } from './read-only-preview.mjs';
 
 const base = process.argv[2];
+const website = 'https://onepay.runs-at.dev';
 const service = 'https://onepay-beta.firmsaffron7.chatgpt.site';
 assert.equal(process.argv.length, 3);
 // Do not run remote JavaScript after the last verified lease expires.
@@ -35,7 +36,7 @@ try {
     await page.locator('h1').waitFor();
     assert.equal(
       await page.locator('link[rel="canonical"]').getAttribute('href'),
-      service + (path === '/' ? '/' : path.slice(0, -1)),
+      website + (path === '/' ? '/' : path.slice(0, -1)),
     );
     const links = await page
       .locator('a[href]')

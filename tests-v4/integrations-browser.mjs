@@ -1,11 +1,11 @@
 // Read-only public guide. Never use the OS clipboard or execute a command.
 import assert from 'node:assert/strict';
-import { watchPreview } from './read-only-preview.mjs';
+import { isPublicPreview, watchPreview } from './read-only-preview.mjs';
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2];
 const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(base);
-assert.ok(local || base === 'https://onepay-beta.firmsaffron7.chatgpt.site');
+assert.ok(local || isPublicPreview(base));
 const capture = process.argv[3] === '--screenshots';
 assert.ok(process.argv.length === 3 || (local && capture && process.argv.length === 4));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });

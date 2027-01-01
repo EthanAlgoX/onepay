@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkDomains } from '../deploy/sites/check-domain.mjs';
+import { isPublicPreview } from './read-only-preview.mjs';
+
+test('browser previews allow only exact OnePay origins, never other tenants or URL prefixes', () => {
+  for (const base of ['https://onepay-beta.firmsaffron7.chatgpt.site', 'https://onepay.runs-at.dev']) {
+    assert.equal(isPublicPreview(base), true);
+    for (const value of [
+      base + '.example',
+      base + '@example.org',
+      base + '/path',
+      base.replace('https:', 'http:'),
+    ])
+      assert.equal(isPublicPreview(value), false);
+  }
+  assert.equal(isPublicPreview('https://another.runs-at.dev'), false);
+});
 
 const hosts = ['https://new.example', 'https://original.example'];
 const titles = {

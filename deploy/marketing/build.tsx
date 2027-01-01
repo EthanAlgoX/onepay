@@ -2,7 +2,10 @@ import { build } from 'esbuild';
 import { renderToString } from 'react-dom/server';
 import { copyFile, mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { app, Site } from './Site';
+import { Site } from './Site';
+
+// The brochure shares its canonical URLs with the full site. Account links use the original service.
+const website = 'https://onepay.runs-at.dev';
 
 const outdir = 'build/marketing';
 await mkdir(outdir, { recursive: true });
@@ -52,7 +55,7 @@ for (const [path, title] of [
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
 <title>${title}</title>
-<link rel="canonical" href="${app}${path}">
+<link rel="canonical" href="${website}${path}">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/site.css">
 </head>
