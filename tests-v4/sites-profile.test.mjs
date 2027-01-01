@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('../deploy/sites/sync.mjs', import.meta.url));
+function fixture(t) {
+  const path = mkdtempSync(join(tmpdir(), 'onepay-sites-test-'));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  for (const folder of ['app', '.openai', 'db', 'public']) mkdirSync(join(path, folder));
+  const identity = JSON.stringify({ project_id: 'example', d1: 'DB', r2: null });
+  writeFileSync(join(path, '.openai/hosting.json'), identity);
+  writeFileSync(join(path, 'package.json'), JSON.stringify({ devDependencies: { vinext: 'example' } }));
+  const read = (file) => readFileSync(join(path, file), 'utf8');
+  return {
+    read,
+    sync(...args) {
+      execFileSync(process.execPath, [script, path, ...args], { stdio: 'pipe' });
+      assert.equal(read('.openai/hosting.json'), identity);
+      return read('app/[...onepay]/route.ts');
+    },
+  };
+}
+
+test('a private OnePay Site keeps sign-in at the root and cannot enable service grants', (t) => {
+  const { read, sync } = fixture(t);
+  const route = sync();
+  assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
+  assert.match(read('app/page.tsx'), /requireChatGPTUser\('\/'\)/);
+  assert.throws(() => sync('--service-grants'));
+  assert.throws(() => sync('--public-beta', '--unknown'));
+});
+test('a public Site requires login at the merchant route and provisions only on explicit opt-in', (t) => {
+  const { read, sync } = fixture(t);
+  const route = sync('--public-beta');
+  assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
+  assert.match(read('app/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
+  const merchant = read('app/merchant/page.tsx');
+  assert.match(merchant, /requireChatGPTUser\('\/merchant'\)/);
+  assert.match(merchant, /chatGPTSignOutPath/);
+  assert.match(route, /getChatGPTUser/);
+  assert.match(sync('--public-beta', '--service-grants'), /ONEPAY_SERVICE_GRANTS/);
+  assert.doesNotMatch(sync('--public-beta'), /ONEPAY_SERVICE_GRANTS/);
+});

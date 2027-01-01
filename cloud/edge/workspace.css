@@ -497,6 +497,38 @@ footer {
   margin-bottom: 18px;
   padding-block: 14px;
 }
+.merchant-header nav {
+  gap: 20px;
+}
+.merchant-header nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.merchant-header nav a:last-child {
+  color: var(--muted);
+}
+.sdk-guide p {
+  margin-top: 12px;
+}
+.sdk-guide code {
+  display: block;
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 10px;
+  background: #f6f5ff;
+  color: #312e57;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+@media (max-width: 410px) {
+  .merchant-header .brand span {
+    display: none;
+  }
+  .merchant-header nav {
+    gap: 14px;
+  }
+}
 .onboarding summary,
 .billed {
   color: var(--brand);

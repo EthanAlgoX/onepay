@@ -225,6 +225,7 @@ test('connect refuses ambiguous projects, keys, incompatible modes, directory li
   };
   for (const bad of [
     { ONEPAY_CLOUD_KEY: 'op_direct_' + random() },
+    { ONEPAY_CLOUD_KEY: 'op_service_' + random() },
     { ONEPAY_CLOUD_KEY: 'op_admin_' + random() },
     { ONEPAY_ALLOW_SANDBOX: '1' },
     { ONEPAY_LOCAL_KEY: 'conflict' },
@@ -233,6 +234,10 @@ test('connect refuses ambiguous projects, keys, incompatible modes, directory li
     await assert.rejects(connectProject(cloud, { ...env, ...bad }), /无法核对|关闭本机同步/);
   await assert.rejects(
     connectProject({ ...cloud, output: input.output + env.ONEPAY_CLOUD_KEY }, env),
+    /凭据/,
+  );
+  await assert.rejects(
+    connectProject({ ...cloud, prompt: prompt + 'op_service_' + random() }, env),
     /凭据/,
   );
   const nested = join(input.project, 'copy');

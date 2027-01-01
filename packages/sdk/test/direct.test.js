@@ -7,6 +7,7 @@ import { OnePay, OnePayDirect, OnePayError } from '@onepay-dev/sdk';
 const baseUrl = 'https://billing.example.invalid';
 const apiKey = 'op_direct_' + randomBytes(32).toString('hex');
 const testKey = 'op_test_' + randomBytes(32).toString('hex');
+const serviceKey = 'op_service_' + randomBytes(32).toString('hex');
 const options = { baseUrl, apiKey };
 const id = 'dir_' + 'd'.repeat(32);
 const customerId = 'client:4';
@@ -94,7 +95,7 @@ test('direct and simulated credentials, options and order IDs cannot be mixed', 
     await assert.rejects(direct.getOrder(bad), TypeError);
     await assert.rejects(direct.sync(bad), TypeError);
   }
-  for (const bad of [undefined, '', '..', 'a/b', apiKey, testKey]) {
+  for (const bad of [undefined, '', '..', 'a/b', apiKey, testKey, serviceKey]) {
     await assert.rejects(direct.createCheckout({ customerId: bad, idempotencyKey }), TypeError);
     await assert.rejects(direct.createCheckout({ customerId, idempotencyKey: bad }), TypeError);
   }
@@ -104,6 +105,7 @@ test('direct and simulated credentials, options and order IDs cannot be mixed', 
 test('direct receipts reject mismatched orders, unsafe redirects, wrong modes and invalid status', async () => {
   for (const override of [
     { id: 'dir_' + '0'.repeat(32) },
+    { customerId: serviceKey },
     { mode: 'unknown' },
     { status: 'completed' },
     { currency: 'CNY' },

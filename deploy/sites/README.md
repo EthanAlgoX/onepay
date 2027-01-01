@@ -1,5 +1,7 @@
 # OnePay 私有云工作台
 
+**想免部署试用？** [打开公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/) 或查看[多商户版说明](public-beta.md)。下文介绍默认的私有部署。两个站点使用独立数据库。
+
 用一句话设定价格，在手机上创建模拟订单，换到电脑仍能查到同一笔账。该版本运行在带 D1 数据库的私有 ChatGPT Site 上。支付宝和 Creem 都只模拟支付，服务费按 1% 试算，不会向支付平台发送请求。
 
 [返回首页](../../README.md) · [开发者 API](../../docs/cloud.md) · [Node.js SDK](../../packages/sdk) · [MCP Server](../../packages/mcp) · [手机截图](../../docs/images/sites-mobile.png)
@@ -71,7 +73,7 @@ node deploy/sites/sync.mjs /absolute/path/to/onepay-site
 
 站点访问令牌由站点管理方通过 Sites 的受支持服务访问机制获取。它和项目密钥相互独立。仅将令牌原文用于自己核对过的完整站点源地址 `https://<slug>.<unique>.chatgpt.site`。平台验证 `OAI-Sites-Authorization`，项目 API 检查 `Authorization`。站点服务访问不授予个人控制台权限。请勿将令牌放进浏览器、收银台链接、日志或聊天消息中。
 
-收银台仍要求浏览器有站点访问权限。需要让多位开发者注册、测试套餐、导出 CSV 或对外展示模拟收银台时，参阅 [Node.js 自托管版](../../docs/portal.md)。
+私有收银台要求浏览器有站点访问权限。[公开模式](public-beta.md)允许买家凭完整链接打开模拟收银台。需要独立账号注册、邀请制或套餐管理时，参阅 [Node.js 自托管版](../../docs/portal.md)。
 
 ## 运行测试
 

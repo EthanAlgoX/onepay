@@ -98,7 +98,7 @@ function Figures({ totals }: { totals: Totals }) {
 
 // Render only the four bounded numbers from the parsed offer. Project names,
 // original prompts, application text and credentials must never reach the agent.
-function agentPrompt({ free, pack, cny, usd }: Project['offer']) {
+function offerText({ free, pack, cny, usd }: Project['offer']) {
   if (
     ![free, pack, cny, usd].every(Number.isSafeInteger) ||
     free < 0 ||
@@ -111,11 +111,32 @@ function agentPrompt({ free, pack, cny, usd }: Project['offer']) {
     usd > 99999999
   )
     return '';
-  return `请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，每人终身免费 ${free} 次，每包 ${pack} 次，国内支付宝 ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
+  return `每人终身免费 ${free} 次，每包 ${pack} 次，国内支付宝 ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
+}
+
+function takeOffer() {
+  try {
+    const raw = sessionStorage.getItem('onepay.offer');
+    sessionStorage.removeItem('onepay.offer');
+    if (!raw || raw.length > 160) return '';
+    const entries = Object.entries(JSON.parse(raw));
+    if (entries.length !== 1) return '';
+    const [[stamp, value]] = entries;
+    const age = Date.now() - Number(stamp);
+    if (!/^\d{13}$/.test(stamp) || age < 0 || age >= 600_000) return '';
+    if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'cny,free,pack,usd')
+      return '';
+    return offerText(value as Project['offer']);
+  } catch {
+    return '';
+  }
 }
 
 function AgentCard({ offer, busy }: { offer: Project['offer']; busy: boolean }) {
-  const message = agentPrompt(offer);
+  const pricing = offerText(offer);
+  const message =
+    pricing &&
+    '请调用已配置的 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目，' + pricing;
   const text = useRef<HTMLParagraphElement>(null);
   const [status, setStatus] = useState('');
   const [writing, setWriting] = useState(false);
@@ -163,7 +184,7 @@ function AgentCard({ offer, busy }: { offer: Project['offer']; busy: boolean }) 
   );
 }
 
-function Guide({ detail }: { detail: Detail }) {
+function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
   const { statement, fees } = detail;
   const step = statement.revision
     ? '有交易待对账'
@@ -187,17 +208,24 @@ function Guide({ detail }: { detail: Detail }) {
           到 <a href="#fees">服务费账单</a> 分币种确认模拟收款。退款后再出账，查看抵扣。
         </li>
       </ol>
-      <p className="sub">
-        本站仅供单人预演。邀请开发者入驻请使用
-        <a
-          href="https://github.com/EthanAlgoX/onepay/blob/main/docs/invites.md"
-          target="_blank"
-          rel="noreferrer"
-        >
-          自托管版
-        </a>
-        。
-      </p>
+      {shared ? (
+        <p className="sub">
+          每个 ChatGPT 账号对应一个独立商户。分享<a href="/">首页</a>
+          即可邀请其他开发者试用，请勿分享项目密钥。
+        </p>
+      ) : (
+        <p className="sub">
+          本站仅供单人预演。邀请开发者入驻请使用
+          <a
+            href="https://github.com/EthanAlgoX/onepay/blob/main/docs/invites.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            自托管版
+          </a>
+          。
+        </p>
+      )}
     </details>
   );
 }
@@ -270,7 +298,40 @@ function FeeBill({
   );
 }
 
-export default function Workspace() {
+function PublicSdkGuide() {
+  return (
+    <details className="card onboarding sdk-guide">
+      <summary>用 Node.js SDK 查询本项目的测试余额</summary>
+      <p className="sub">
+        按
+        <a
+          href="https://github.com/EthanAlgoX/onepay/tree/main/packages/sdk"
+          target="_blank"
+          rel="noreferrer"
+        >
+          安装说明
+        </a>
+        配好 SDK。在服务端加载上方保存的两个环境变量，运行以下代码即可核对 CopyLab
+        余额。本站无需站点令牌。
+      </p>
+      <code>{`import { OnePay } from '@onepay-dev/sdk';
+
+const client = new OnePay({
+  baseUrl: process.env.ONEPAY_CLOUD_URL,
+  apiKey: process.env.ONEPAY_CLOUD_KEY,
+});
+const { available } = await client.balance('demo-buyer');
+console.log(available);`}</code>
+      <p className="sub">
+        使用 onepay_connect 时，给 MCP 进程传入相同的两个变量和
+        ONEPAY_CONNECT_CLOUD=1。请勿把密钥粘贴到对话中。
+      </p>
+    </details>
+  );
+}
+
+export default function Workspace({ signOut }: { signOut?: string } = {}) {
+  const shared = Boolean(signOut);
   const [projects, setProjects] = useState<Project[]>([]);
   const [detail, setDetail] = useState<Detail>();
   const [newProject, setNew] = useState(false);
@@ -332,12 +393,26 @@ export default function Workspace() {
     const view = current ? await call<Detail>('/' + current) : undefined;
     setProjects(list);
     setDetail(view);
-    setNew(!view);
+    const draft = shared && !loaded && takeOffer();
+    if (draft) {
+      setPrompt(draft);
+      if (view) setName('');
+    }
+    setNew(!view || !!draft);
     setLoaded(true);
   }
   useEffect(() => {
     void work(() => load());
   }, []);
+  useEffect(() => {
+    if (!shared) return;
+    // Recheck the session before showing a console restored from the back-forward cache.
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener('pageshow', restore);
+    return () => window.removeEventListener('pageshow', restore);
+  }, [shared]);
   useEffect(() => {
     if (alert) document.querySelector<HTMLElement>('[role="alert"]')?.focus();
   }, [alert]);
@@ -426,20 +501,29 @@ export default function Workspace() {
   }
   return (
     <div className="screen">
-      <header>
+      <header className={shared ? 'merchant-header' : undefined}>
         <div className="bar">
           <div className="brand">
             <img src="/favicon.svg" width="32" height="32" alt="" />
-            OnePay <span>云端工作台</span>
+            OnePay <span>{shared ? '商户工作台' : '云端工作台'}</span>
           </div>
-          <a href="https://github.com/EthanAlgoX/onepay" target="_blank" rel="noreferrer">
-            GitHub
-          </a>
+          {signOut ? (
+            <nav aria-label="商户导航" className="actions">
+              <a href="/">回首页</a>
+              <a href={signOut} target="_top" onClick={() => setKey('')}>
+                退出登录
+              </a>
+            </nav>
+          ) : (
+            <a href="https://github.com/EthanAlgoX/onepay" target="_blank" rel="noreferrer">
+              GitHub
+            </a>
+          )}
         </div>
       </header>
       <main>
         <div className="kicker">
-          <span className="dot" /> 单人预演 · 不会扣款
+          <span className="dot" /> {shared ? '已登录 · 模拟交易 · 不会扣款' : '单人预演 · 不会扣款'}
         </div>
         <div className="between head">
           <h1>{newProject ? '创建测试项目' : p?.name || '开发者控制台'}</h1>
@@ -508,7 +592,9 @@ export default function Workspace() {
               <button onClick={() => setKey('')}>已保存，隐藏密钥</button>
             </div>
             <p className="sub">
-              私有站点的外部 API 请求还需独立的站点访问凭据。仅在本页面体验无需配置。
+              {shared
+                ? '公网 API 使用项目密钥验证请求。浏览器内体验无需配置，请勿将密钥写入前端代码。'
+                : '私有站点的外部 API 请求还需独立的站点访问凭据。仅在本页面体验无需配置。'}
             </p>
           </aside>
         )}
@@ -548,12 +634,16 @@ export default function Workspace() {
             </form>
             <section className="card stack guide">
               <h2>从试用到付费</h2>
+              {shared && <p>每个 ChatGPT 账号对应一个独立商户。其他商户无法查看你的项目和账单。</p>}
               <p>写明每位用户的免费次数、一个次数包的用量，以及人民币和美元的价格。</p>
               <p>
                 创建项目后，使用内置的 CopyLab 测试付费墙。可以分别模拟支付宝和 Creem
                 支付，核对两种币种的服务费和余额。
               </p>
               <p>每个账号最多创建 10 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。</p>
+              {shared && (
+                <p>请只用虚构数据。收银台链接持有人可以确认模拟付款，请勿用于交付真实商品或服务。</p>
+              )}
             </section>
           </div>
         ) : (
@@ -570,7 +660,8 @@ export default function Workspace() {
                 </button>
               </div>
               <AgentCard key={id} offer={p.offer} busy={busy} />
-              <Guide detail={detail} />
+              {shared && <PublicSdkGuide />}
+              <Guide detail={detail} shared={shared} />
               <div className="grid">
                 <section className="card stack editor" id="demo">
                   <div className="between">

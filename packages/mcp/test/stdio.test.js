@@ -10,6 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
 const entry = fileURLToPath(new URL('../index.js', import.meta.url));
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+const serviceKey = 'op_service_' + randomBytes(32).toString('hex');
 const customerId = 'test.customer';
 const siteEnv = {
   ONEPAY_API_KEY: apiKey,
@@ -94,6 +95,8 @@ async function fixture(t, writes = false, reportResponse = report) {
         return ok(balance);
       case 'GET /v1/customers/bad-reply/balance':
         return ok({ invalid: apiKey });
+      case 'GET /v1/customers/reflection/balance':
+        return ok({ ...balance, customerId: 'account-' + serviceKey });
       case 'GET /v1/orders/' + orderId:
         return ok(order);
       case 'GET /v1/settlements':
@@ -138,12 +141,14 @@ async function fixture(t, writes = false, reportResponse = report) {
     http.close();
     http.closeAllConnections();
     assert.equal(stderr.includes(apiKey), false);
+    assert.equal(stderr.includes(serviceKey), false);
   });
   await client.connect(transport);
   const { tools } = await client.listTools();
   const call = async (name, args = {}) => {
     const response = await client.callTool({ name: 'onepay_' + name, arguments: args });
     assert.equal(JSON.stringify(response).includes(apiKey), false);
+    assert.equal(JSON.stringify(response).includes(serviceKey), false);
     if (response.structuredContent) {
       assert.deepEqual(JSON.parse(response.content[0].text), response.structuredContent);
     }
@@ -184,6 +189,16 @@ test('read-only stdio advertises six tools, strips private URLs, and fetches thr
   assert.equal(calls.length, 6);
   assert.deepEqual(calls.at(-1), { route: 'GET /v1/settlements', body: {}, query: {}, key: undefined });
   assert.equal((await call('balance', { customerId: 'bad-reply' })).isError, true);
+});
+
+test('service credentials stay out of MCP requests and both result representations', async (t) => {
+  const { call, calls } = await fixture(t);
+  assert.equal((await call('balance', { customerId: serviceKey })).isError, true);
+  assert.equal(calls.length, 0);
+  const reflected = await call('balance', { customerId: 'reflection' });
+  assert.equal(reflected.isError, true);
+  assert.equal(reflected.structuredContent.error.code, 'invalid_response');
+  assert.equal(calls.length, 1);
 });
 
 test('settlements allow only typed totals and never expose nested order data or credentials', async (t) => {
@@ -252,6 +267,8 @@ test('invalid startup settings fail closed and never print credentials or corrup
   for (const env of [
     {},
     { ONEPAY_API_KEY: 'op_direct_' + '2'.repeat(64) },
+    { ONEPAY_API_KEY: serviceKey },
+    { ...siteEnv, ONEPAY_SITES_TOKEN: serviceKey },
     { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: 'http://untrusted.invalid' },
     { ...siteEnv, ONEPAY_BASE_URL: 'https://billing.example.invalid' },
     { ...siteEnv, ONEPAY_BASE_URL: siteEnv.ONEPAY_BASE_URL + ':443' },
@@ -263,6 +280,7 @@ test('invalid startup settings fail closed and never print credentials or corrup
     assert.equal(r.stdout, '');
     assert.equal(r.stderr.includes(apiKey), false);
     assert.equal(r.stderr.includes('op_direct_'), false);
+    assert.equal(r.stderr.includes(serviceKey), false);
     assert.equal(r.stderr.includes(siteEnv.ONEPAY_SITES_TOKEN), false);
     assert.match(r.stderr, /OnePay MCP startup failed/);
   }

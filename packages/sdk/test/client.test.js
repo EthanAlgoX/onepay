@@ -7,6 +7,7 @@ import { inspect } from 'node:util';
 import { OnePay, OnePayError } from '@onepay-dev/sdk';
 
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+const serviceKey = 'op_service_' + randomBytes(32).toString('hex');
 const baseUrl = 'https://billing.example.invalid';
 const options = { baseUrl, apiKey };
 const siteUrl = 'https://demo-pay.id-123.chatgpt.site';
@@ -100,7 +101,19 @@ test('invalid identifiers and inputs never reach fetch', async () => {
       calls++;
     },
   });
-  for (const bad of ['..', 'x/y', 'a?query', 'a%2fb', '', 'a'.repeat(129), 1, undefined, 'a\r\nb']) {
+  for (const bad of [
+    '..',
+    'x/y',
+    'a?query',
+    'a%2fb',
+    '',
+    'a'.repeat(129),
+    1,
+    undefined,
+    'a\r\nb',
+    serviceKey,
+    'task:' + serviceKey,
+  ]) {
     await assert.rejects(client.getOrder(bad), TypeError);
     await assert.rejects(client.balance(bad), TypeError);
     await assert.rejects(client.reserve({ customerId: 'alice', taskId: bad }), TypeError);
@@ -114,6 +127,23 @@ test('invalid identifiers and inputs never reach fetch', async () => {
   await assert.rejects(client.listOrders({ cursor: 1 }), TypeError);
   await assert.rejects(client.createCheckout({ channel: 'live' }), TypeError);
   assert.equal(calls, 0);
+});
+
+test('service credentials are redacted from HTTP error codes, diagnostics and request IDs', async () => {
+  const client = new OnePay({
+    ...options,
+    fetch: async () =>
+      Response.json(
+        { error: { code: serviceKey, message: 'received ' + serviceKey + ' and ' + serviceKey } },
+        { status: 403, headers: { 'x-request-id': 'request-' + serviceKey } },
+      ),
+  });
+  await assert.rejects(client.project(), {
+    status: 403,
+    code: '[REDACTED]',
+    message: 'received [REDACTED] and [REDACTED]',
+    requestId: 'request-[REDACTED]',
+  });
 });
 
 test('returns typed 402 errors with request IDs', async () => {
@@ -254,6 +284,7 @@ test('Sites credentials require an exact portless two-label HTTPS origin and a r
     'a=b',
     'x'.repeat(8193),
     apiKey,
+    serviceKey,
   ]) {
     assert.throws(() => new OnePay({ baseUrl: siteUrl, apiKey, sitesToken: bad }), TypeError);
   }

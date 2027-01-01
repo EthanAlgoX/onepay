@@ -8,6 +8,16 @@
 
 **Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. Operators can issue service fee invoices against verified orders. OnePay never debits a merchant or transfers funds.
 
+## Try the public beta
+
+[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
+
+Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. Sign in with ChatGPT, name the project and confirm the offer. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
+
+[![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+
+The hosted beta only simulates payments. Anyone with the full checkout link can confirm or cancel that test order. Use fictional data and never fulfill a real purchase based on a simulated payment.
+
 ## Connect an existing app with one prompt
 
 [Configure the dedicated MCP server](packages/mcp/README.md#一句话改造已有项目) with a trusted Next.js project and a new output path. Ask your coding assistant to call `onepay_connect` with the Chinese pricing prompt below. Only the prompt goes to the tool. You can also run the same workflow from the OnePay repository.
@@ -67,10 +77,11 @@ The [educational example](docs/playground) runs in your browser and clears all d
 
 | Goal | Sign-in and storage | Guide |
 | --- | --- | --- |
+| Create a merchant project and test public checkout without hosting a server | ChatGPT account and an isolated D1 ledger | [Public beta](https://onepay-beta.firmsaffron7.chatgpt.site/) |
 | Test a pricing prompt on your phone and inspect orders on another device | ChatGPT account and D1 | [Private Sites workspace](deploy/sites/README.md) |
 | Let developers register, manage plans and export CSV files | Instance accounts and a persistent SQLite volume | [Self-hosted portal](#start-the-portal) |
 
-Each deployment has its own ledger. Both support the SDK, MCP and generated apps. A private Site also requires service access for external clients and browser access for checkout.
+Each deployment has its own ledger. All three support the SDK, MCP and generated apps. A private Site also requires service access for external clients and browser access for checkout.
 
 <details>
 <summary>Private workspace on desktop and mobile</summary>

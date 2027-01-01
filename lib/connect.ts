@@ -61,7 +61,7 @@ export async function connectProject(
     userModule: opts.userModule,
   };
   const credential =
-    /(?:op_(?:test|admin|direct)_|oplocal_)[a-f0-9]{64}|(?:creem_(?:test|live|claim)_|op_invite_)[\w-]{10,}/i;
+    /(?:op_(?:test|admin|direct|service)_|oplocal_)[a-f0-9]{64}|(?:creem_(?:test|live|claim)_|op_invite_)[\w-]{10,}/i;
   if ([output, ...Object.values(source)].some((value) => value && credential.test(value)))
     throw Error('指令或路径疑似包含凭据，请移除后重试。');
   // saveProject rechecks this immediately before exclusive directory creation.

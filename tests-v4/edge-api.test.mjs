@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { handle } from '../cloud/edge/api.mjs';
+import { parsePrompt } from '../lib/prompt.ts';
 import { OnePay } from '../packages/sdk/index.js';
 
 const origin = 'https://billing.example.test';
@@ -19,6 +21,7 @@ const projectInput = { name: 'CopyLab', prompt };
 // SQLite, yielding before each statement so two HTTP calls can interleave their reads.
 function memoryD1(t) {
   const sqlite = new DatabaseSync(':memory:');
+  let beforeUpdate;
   t.after(() => sqlite.close());
   sqlite.exec('PRAGMA foreign_keys=ON');
   sqlite.exec(readFileSync(new URL('../cloud/edge/schema.sql', import.meta.url), 'utf8'));
@@ -38,24 +41,30 @@ function memoryD1(t) {
       },
       async run() {
         await yieldTurn();
+        if (beforeUpdate && sql.startsWith('UPDATE projects')) {
+          const call = beforeUpdate;
+          beforeUpdate = undefined;
+          await call();
+        }
         const { changes } = sqlite.prepare(sql).run(...params);
         return { meta: { changes } };
       },
     };
   }
-  return { prepare: prepared };
+  return {
+    prepare: prepared,
+    beforeNextUpdate(fn) {
+      beforeUpdate = fn;
+    },
+  };
 }
 
-function fixture(t) {
+function fixture(t, serviceGrants = '') {
   const db = memoryD1(t);
-  const parsePrompt = (text) => {
-    if (text !== prompt) throw Error('Invalid pricing prompt');
-    return { ...offer };
-  };
-  const dispatch = (url, init, ownerId) => {
+  const dispatch = (url, init, ownerId, grants = serviceGrants) => {
     const req = new Request(new URL(url, origin), init);
     assert.equal(new URL(req.url).origin, origin);
-    return handle(req, db, ownerId, parsePrompt, (text) => text);
+    return handle(req, db, ownerId, parsePrompt, (text) => text, grants);
   };
   const sdk = (apiKey) => new OnePay({ apiKey, baseUrl: origin, fetch: dispatch });
   const manage = (who, path = '', body, source = origin) =>
@@ -90,7 +99,7 @@ function fixture(t) {
         body: new URLSearchParams({ nonce: token, action }),
       });
   }
-  return { dispatch, create, manage, sdk, form };
+  return { dispatch, create, manage, sdk, form, db };
 }
 
 const reserve = (client, taskId) => client.reserve({ customerId, taskId });
@@ -451,4 +460,281 @@ test('fee balances include batches beyond the latest twenty on older snapshots w
   });
   assert.equal(receipt.status, 200);
   assert.equal((await inspect()).fees.receipts[0].amount, 105);
+});
+
+test('two accounts independently buy, spend, close, collect and reverse with identical input IDs', async (t) => {
+  const f = fixture(t);
+  async function merchant(who, channel, unit, fee) {
+    const { project, client } = await f.create(who);
+    const path = '/' + project.id;
+    const manage = (suffix = '', data) => f.manage(who, path + suffix, data);
+    const call = async (...args) => {
+      const response = await manage(...args);
+      assert.equal(response.status, 200);
+      return (await response.json()).data;
+    };
+    const listing = (await (await f.manage(who)).json()).data.projects;
+    assert.deepEqual(listing, [project]);
+    await client.commit((await reserve(client, 'trial')).id);
+    const [order, replay] = await Promise.all([checkout(client, channel), checkout(client, channel)]);
+    assert.equal(order.id, replay.id);
+    submitted(await (await f.form(order))());
+    const job = await reserve(client, 'paid');
+    assert.equal(job.source, channel);
+    await client.commit(job.id);
+    assert.equal((await client.balance(customerId)).available, offer.pack - 1);
+    const { revision } = (await call()).statement;
+    return { who, client, path, manage, call, unit, fee, order, job, revision };
+  }
+  const [a, b] = await Promise.all([
+    merchant(owner, 'alipay', 'CNY', 20),
+    merchant(otherOwner, 'creem', 'USD', 5),
+  ]);
+  assert.notEqual(a.path, b.path);
+  assert.notEqual(a.order.id, b.order.id);
+  assert.notEqual(a.job.id, b.job.id);
+  assert.notEqual(a.revision, b.revision);
+  await Promise.all(
+    [a, b].map(async (m, i) => {
+      const peer = [b, a][i];
+      await assert.rejects(m.client.refund(peer.order.id), { status: 404 });
+      await assert.rejects(m.client.getReservation(peer.job.id), { status: 404 });
+      assert.equal((await m.manage('/close', { revision: peer.revision })).status, 409);
+      const { fees } = await m.call('/close', { revision: m.revision });
+      assert.equal(fees.buckets[m.unit].due, m.fee);
+      assert.equal(fees.buckets[peer.unit].due, 0);
+      const receipt = { currency: m.unit, batchId: fees.batchId, confirm: true };
+      assert.equal((await f.manage(peer.who, m.path + '/collect', receipt)).status, 404);
+      assert.equal((await peer.manage('/collect', receipt)).status, 409);
+      const { fees: paid } = await m.call('/collect', receipt);
+      assert.equal(paid.receipts.length, 1);
+      assert.equal(paid.receipts[0].amount, m.fee);
+      const csv = '/settlements/' + fees.batchId + '.csv';
+      assert.equal((await f.manage(peer.who, m.path + csv)).status, 404);
+      assert.equal((await peer.manage(csv)).status, 404);
+      const text = await (await m.manage(csv)).text();
+      assert.ok(text.includes(m.order.id) && !text.includes(peer.order.id));
+      assert.ok(!text.includes(customerId) && !text.includes(m.order.checkoutUrl));
+    }),
+  );
+  const unaffected = await b.call();
+  for (const m of [a, b]) {
+    await m.client.refund(m.order.id);
+    const { statement } = await m.call();
+    const { fees } = await m.call('/close', { revision: statement.revision });
+    assert.equal(fees.buckets[m.unit].credit, m.fee);
+    assert.equal((await m.client.balance(customerId)).available, 0);
+    assert.equal((await m.client.settlements()).batches.length, 2);
+    if (m === a) assert.deepEqual(await b.call(), unaffected);
+  }
+});
+
+test('racing key rotations preserve the winning key and fence pending writes using its predecessor', async (t) => {
+  const f = fixture(t);
+  const { project, client } = await f.create();
+  const rotate = () => f.manage(owner, '/' + project.id + '/rotate', {});
+  let current;
+  const win = async () => {
+    const response = await rotate();
+    assert.equal(response.status, 200);
+    current = f.sdk((await response.json()).data.apiKey);
+  };
+  f.db.beforeNextUpdate(win);
+  const stale = await rotate();
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).error.code, 'key_changed');
+  await assert.rejects(client.project(), { status: 401 });
+  assert.equal((await current.project()).id, project.id);
+  f.db.beforeNextUpdate(win);
+  await assert.rejects(checkout(current), { status: 401 });
+  assert.deepEqual((await current.listOrders()).items, []);
+});
+
+test('console and SDK task IDs cannot silently replay different work', async (t) => {
+  const f = fixture(t);
+  const { project, client } = await f.create();
+  const run = (taskId) => f.manage(owner, '/' + project.id + '/run', { taskId, text: 'hello' });
+  const hold = (taskId) => client.reserve({ customerId: 'demo-buyer', taskId: 'copylab:' + taskId });
+  const fromSdk = await hold('a');
+  assert.equal((await run('a')).status, 409);
+  assert.equal((await client.getReservation(fromSdk.id)).status, 'reserved');
+  await client.release(fromSdk.id);
+  assert.equal((await run('b')).status, 200);
+  await assert.rejects(hold('b'), { status: 409, code: 'task_conflict' });
+  assert.equal((await client.balance('demo-buyer')).available, 0);
+});
+
+async function rejectCredentialFields(f, apiKey, secret) {
+  const post = (url, data, key = 'order') =>
+    f.dispatch('/v1/' + url, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': key,
+      },
+      body: JSON.stringify(data),
+    });
+  for (const response of [
+    await post('checkouts', { customerId: secret, channel: 'creem' }),
+    await post('checkouts', { customerId, channel: 'alipay' }, secret),
+    await post('reservations', { customerId, taskId: 'task-' + secret }),
+  ]) {
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.ok(!(await response.text()).includes(secret));
+  }
+  const record = JSON.stringify(await f.db.prepare('SELECT * FROM projects').first());
+  assert.ok(!record.includes(secret) && !record.includes(apiKey) && !record.includes(owner));
+}
+
+test('account IDs are never coerced and credentials cannot be recorded as business data', async (t) => {
+  const f = fixture(t);
+  const { project, apiKey } = await f.create();
+  for (const who of [true, {}, [owner], 31, ' ', owner + ' ', '\ud800', apiKey]) {
+    assert.equal((await f.manage(who)).status, 401);
+    assert.equal((await f.manage(who, '/' + project.id + '/rotate', {})).status, 401);
+  }
+  const run = await f.manage(owner, '/' + project.id + '/run', { taskId: 'a', text: apiKey });
+  assert.equal(run.status, 400);
+  assert.ok(!(await run.text()).includes(apiKey));
+  await rejectCredentialFields(f, apiKey, apiKey);
+});
+
+test('storage errors never expose provider codes or messages to API consumers', async () => {
+  const db = {
+    prepare() {
+      throw Object.assign(Error('sensitive internal details'), { status: 403, code: 'storage_error' });
+    },
+  };
+  const response = await handle(new Request(origin + '/healthz'), db);
+  assert.equal(response.status, 500);
+  const { error, requestId } = await response.json();
+  assert.equal(error.code, 'internal_error');
+  assert.ok(!error.message.includes('sensitive'));
+  assert.equal(requestId, response.headers.get('x-request-id'));
+});
+
+const serviceKey = () => 'op_service_' + randomBytes(32).toString('hex');
+const grant = (key) => createHash('sha256').update(key).digest('hex');
+const merchantPath = '/v1/merchant/projects';
+const auth = (key) => ({ Authorization: 'Bearer ' + key });
+
+function merchantApi(f, token) {
+  return async (suffix = '', data, status = 200) => {
+    const response = await f.dispatch(merchantPath + suffix, {
+      method: data === undefined ? 'GET' : 'POST',
+      headers: { ...auth(token), 'Content-Type': 'application/json' },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    assert.equal(response.status, status);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const text = await response.text();
+    assert.ok(!text.includes(token) && !text.includes(grant(token)));
+    return JSON.parse(text).data;
+  };
+}
+
+test('merchant endpoint accepts only a granted service credential without a browser origin', async (t) => {
+  const token = serviceKey();
+  const f = fixture(t, grant(token));
+  const { apiKey, project } = await f.create();
+  const list = (headers, grants) => f.dispatch(merchantPath, { headers }, owner, grants);
+  for (const headers of [
+    {},
+    auth(apiKey),
+    auth(serviceKey()),
+    { Authorization: token },
+    { Authorization: 'Basic ' + token },
+  ]) {
+    assert.equal((await list(headers)).status, 401);
+  }
+  for (const grants of ['', token, grant(serviceKey()), '0' + grant(token), grant(token) + '0']) {
+    assert.equal((await list(auth(token), grants)).status, 401);
+  }
+  for (const Origin of [origin, otherOrigin, 'null']) {
+    assert.equal((await list({ ...auth(token), Origin })).status, 403);
+  }
+  assert.deepEqual((await (await list(auth(token))).json()).data.projects, []);
+  assert.equal((await f.dispatch('/console/projects', { headers: auth(token) })).status, 401);
+  assert.equal((await f.dispatch('/v1/project', { headers: auth(token) })).status, 401);
+  await merchantApi(f, token)('/' + project.id, undefined, 404);
+});
+
+test('service merchants isolate equal project names, restrict actions and rotate individual SDK keys', async (t) => {
+  const first = serviceKey(),
+    second = serviceKey();
+  const f = fixture(t, [grant(first), grant(second)].join(','));
+  const a = merchantApi(f, first),
+    b = merchantApi(f, second);
+  const [one, two, browser] = await Promise.all([a('', projectInput), b('', projectInput), f.create()]);
+  const path = '/' + one.project.id;
+  assert.equal(new Set([one.project.id, two.project.id, browser.project.id]).size, 3);
+  assert.deepEqual((await a()).projects, [one.project]);
+  assert.deepEqual((await b()).projects, [two.project]);
+  assert.deepEqual((await (await f.manage(owner)).json()).data.projects, [browser.project]);
+  await a('', projectInput, 409);
+  await b(path, undefined, 404);
+  await b(path + '/rotate', {}, 404);
+  await b(path + '/status', { enabled: false }, 404);
+  assert.equal((await f.manage(owner, path)).status, 404);
+  for (const action of ['run', 'checkout', 'pay', 'cancel', 'refund', 'close', 'collect']) {
+    await a(path + '/' + action, {}, 404);
+  }
+  const client = f.sdk(one.apiKey),
+    peer = f.sdk(two.apiKey);
+  assert.deepEqual(await client.project(), one.project);
+  await a(path + '/status', { enabled: false });
+  await assert.rejects(checkout(client), { status: 403 });
+  assert.equal((await peer.project()).enabled, true);
+  await a(path + '/status', { enabled: true });
+  const order = await checkout(client);
+  submitted(await (await f.form(order))());
+  const report = await a(path);
+  assert.equal(report.orders[0].id, order.id);
+  assert.equal(report.totals.USD.amount, offer.usd);
+  assert.ok(
+    !JSON.stringify(report).includes(one.apiKey) && !Object.hasOwn(report.orders[0], 'checkoutUrl'),
+  );
+  assert.equal((await b('/' + two.project.id)).orders.length, 0);
+  const replacement = await a(path + '/rotate', {});
+  await assert.rejects(client.project(), { status: 401 });
+  assert.equal((await f.sdk(replacement.apiKey).getOrder(order.id)).status, 'paid');
+  assert.deepEqual(await peer.project(), two.project);
+  await assert.rejects(peer.getOrder(order.id), { status: 404 });
+  const rows = JSON.stringify((await f.db.prepare('SELECT * FROM projects').all()).results);
+  for (const key of [
+    first,
+    second,
+    grant(first),
+    grant(second),
+    one.apiKey,
+    two.apiKey,
+    replacement.apiKey,
+  ]) {
+    assert.ok(!rows.includes(key));
+  }
+});
+
+test('valid service credentials cannot be persisted in SDK order or reservation fields', async (t) => {
+  const token = serviceKey(),
+    f = fixture(t, grant(token));
+  const { apiKey } = await merchantApi(f, token)('', projectInput);
+  const client = f.sdk(apiKey);
+  await rejectCredentialFields(f, apiKey, token);
+  assert.equal((await client.listOrders()).items.length, 0);
+  assert.equal((await client.balance(customerId)).available, offer.free);
+});
+
+test('concurrent project creation enforces uniqueness and the ten-project limit per owner', async (t) => {
+  const f = fixture(t);
+  const create = (name) => f.manage(owner, '', { name, prompt });
+  const same = await Promise.all(Array.from({ length: 4 }, () => create(projectInput.name)));
+  assert.deepEqual(same.map((response) => response.status).sort(), [200, 409, 409, 409]);
+  const remaining = await Promise.all(Array.from({ length: 12 }, (_, i) => create('Project-' + i)));
+  assert.equal(remaining.filter((r) => r.status === 200).length, 9);
+  assert.equal(remaining.filter((r) => r.status === 409).length, 3);
+  assert.equal((await (await f.manage(owner)).json()).data.projects.length, 10);
+  const { project } = await f.create(otherOwner);
+  assert.deepEqual((await (await f.manage(otherOwner)).json()).data.projects, [project]);
 });

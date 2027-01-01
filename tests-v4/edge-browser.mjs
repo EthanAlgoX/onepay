@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
 import { OnePay } from '../packages/sdk/index.js';
 
-const port = Number(process.argv[2] || '5184');
+const publicBeta = process.argv.includes('--public-beta');
+const port = Number(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? '5184');
 assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535);
 const origin = 'http://127.0.0.1:' + port;
+const workspace = origin + (publicBeta ? '/merchant' : '/');
 const health = await fetch(origin + '/healthz', { redirect: 'error' }).then((r) => r.json());
 assert.ok(health.ok && health.storage === 'd1' && health.mode === 'test');
 assert.equal(health.version, '0.8.0');
@@ -46,10 +48,54 @@ try {
     await page.screenshot({ path: 'docs/images/' + file + '.png' });
     await page.setViewportSize(viewport);
   };
+  const expectSignedOut = async () => {
+    const res = await ctx.request.get(origin + '/console/projects', { maxRedirects: 0 });
+    assert.equal(res.status(), 401);
+  };
   await page.goto(origin + '/');
+  if (publicBeta) {
+    // The anonymous home is server rendered before the interactive preview hydrates.
+    await page.waitForLoadState('networkidle');
+    await show('收银台预览');
+    await expectSignedOut();
+    await fits();
+    const mobile = page.viewportSize();
+    for (const [channel, price] of [
+      ['国内 · 支付宝', '¥19.90'],
+      ['海外 · Creem', '$4.99'],
+    ]) {
+      await click('使用 1 次');
+      await show('次数已用完，请选择次数包继续。');
+      assert.ok(await button('使用 1 次').isDisabled());
+      await page.getByRole('button', { name: channel }).click();
+      await show(price);
+      await fits();
+      await click('确认模拟支付');
+      await show(channel + ' 模拟支付成功，已增加 20 次。');
+      await click('使用 1 次');
+      await show('19');
+      await click('重置');
+      await page.setViewportSize({ width: 1340, height: 980 });
+    }
+    await page.getByLabel('一句话定价').fill('每月订阅');
+    await show('等待完整定价');
+    await page.locator('#op-hint').filter({ hasText: '暂不支持订阅' }).waitFor();
+    assert.equal(await button('使用 1 次').count(), 0);
+    await click('50 次包');
+    await show('50 次使用包');
+    await fits();
+    await page.setViewportSize(mobile);
+    await fits();
+    await expectSignedOut();
+    await page.getByRole('link', { name: '免费创建项目' }).click();
+    await page.waitForURL((url) => url.origin === origin && url.pathname === '/merchant');
+  }
   await button('新建项目').or(button('创建项目')).first().waitFor();
   const existing = await page.getByLabel('切换项目').locator('option').allTextContents();
   if (await button('新建项目').isVisible()) await click('新建项目');
+  if (publicBeta) {
+    assert.match(await page.getByLabel('收费指令').inputValue(), /每包\s*50\s*次/);
+  }
   let name = 'CopyLab · ' + Date.now();
   if (process.argv.includes('--screenshots')) {
     name = 'CopyLab 轻写';
@@ -111,11 +157,18 @@ try {
     .waitFor();
   await click('刷新订单');
   await show(safePrompt);
-  const guide = page.locator('.onboarding summary');
+  const guide = page.locator('.onboarding:not(.sdk-guide) summary');
   await guide.click();
-  await show('自托管版');
+  await show(publicBeta ? '首页' : '自托管版');
   await fits();
   await guide.click();
+  if (publicBeta) {
+    const sdkGuide = page.locator('.sdk-guide summary');
+    await sdkGuide.click();
+    await show('安装说明');
+    await fits();
+    await sdkGuide.click();
+  }
   assert.ok(await button('模拟收款 USD').isDisabled());
   await click('精简文案');
   await show('剩余 0 次');
@@ -201,11 +254,17 @@ try {
   await click('确认模拟支付');
   await page.getByRole('heading', { name: '模拟支付成功' }).waitFor();
   assert.equal((await sdk.getOrder(checkout.id)).status, 'paid');
-  await page.goto(origin);
+  await page.goto(workspace);
   await page.getByText('项目设置与 API 密钥').click();
   await click('轮换项目密钥');
   await show('保存项目密钥');
   await assert.rejects(sdk.project(), (e) => e.status === 401);
+  if (publicBeta) {
+    await page.getByRole('link', { name: '退出登录' }).click();
+    await show('收银台预览');
+    await expectSignedOut();
+    console.log('Passed anonymous preview, dual pricing, local sign-in, merchant preset and sign-out.');
+  }
   console.log(
     'Passed copy-safe agent prompt, manual selection, mobile and desktop onboarding, checkout, refunds, fee confirmation, credits, receipts, SDK, pause and rotation.',
   );

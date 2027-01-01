@@ -52,7 +52,7 @@ npm run dev
 
 ## 连接已有云端测试项目
 
-开发者先在[自托管门户](portal.md)或[私有工作台](../deploy/sites/README.md)创建启用两种渠道、报价相同的测试项目。在可信的服务端环境配置 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`。只使用该项目的 `op_test_` 密钥。远程实例用 HTTPS 源地址，不附带 `/v1`。私有工作台还需配置 `ONEPAY_SITES_TOKEN`。关闭沙箱并移除 `ONEPAY_LOCAL_KEY`。
+开发者先在[公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)、[自托管门户](portal.md)或[私有工作台](../deploy/sites/README.md)创建启用两种渠道、报价相同的测试项目。公网测试站的服务地址是 `https://onepay-beta.firmsaffron7.chatgpt.site`，无需站点令牌。在可信的服务端环境配置 `ONEPAY_CLOUD_URL` 和 `ONEPAY_CLOUD_KEY`。只使用该项目的 `op_test_` 密钥。远程实例用 HTTPS 源地址，不附带 `/v1`。私有工作台还需配置 `ONEPAY_SITES_TOKEN`。关闭沙箱并移除 `ONEPAY_LOCAL_KEY`。
 
 可以通过密钥管理工具注入这几个环境变量，或把服务端配置保存在仓库与业务项目以外、仅本人可读的私有文件里。下方假定私有文件位于 `$HOME/.config/onepay/copylab.env`，且没有同名环境变量覆盖文件配置。
 

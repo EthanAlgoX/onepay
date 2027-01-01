@@ -1,6 +1,6 @@
 // Cloudflare Worker adapter. Each project is one versioned, bounded D1 row.
 // All balance changes and the order/reservation that caused them commit together.
-import { createBook } from './book.mjs';
+import { containsCredential, createBook, EdgeError } from './book.mjs';
 import { checkoutPage } from '../pages.mjs';
 
 const encoder = new TextEncoder();
@@ -10,7 +10,7 @@ const hash = async (value) =>
   hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
 const buyer = 'demo-buyer';
 function fail(status, code, message) {
-  throw Object.assign(Error(message), { status, code });
+  throw new EdgeError(status, code, message);
 }
 function check(ok, message = '请求参数不正确。') {
   if (!ok) fail(400, 'invalid_request', message);
@@ -25,6 +25,20 @@ function fields(obj, keys) {
 }
 const missing = () => fail(404, 'not_found', '项目或资源不存在。');
 const denied = () => fail(401, 'unauthorized', '请检查登录状态或项目密钥。');
+function ownerHash(user) {
+  // Only the authenticated account ID is a tenant. Never coerce a missing
+  // identity, an object or an array into a shared string such as "[object Object]".
+  if (
+    typeof user !== 'string' ||
+    !user ||
+    user !== user.trim() ||
+    user.length > 512 ||
+    /[\x00-\x1f\x7f\ud800-\udfff]/u.test(user) ||
+    containsCredential(user)
+  )
+    denied();
+  return hash('onepay-owner/' + user);
+}
 const originCheck = (request, origin) => {
   if (request.headers.get('origin') !== origin) fail(403, 'invalid_origin', '仅允许本站操作。');
 };
@@ -89,9 +103,10 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
       fail(409, 'demo_capacity', '演示账本已满，请另建项目。');
     const write = await db
       .prepare(
-        'UPDATE projects SET state=?, auth=?, enabled=?, revision=revision+1 WHERE id=? AND revision=?',
+        'UPDATE projects SET state=?, auth=?, enabled=?, revision=revision+1 WHERE id=? AND revision=? AND ' +
+          where,
       )
-      .bind(updated, row.auth, row.enabled, row.id, row.revision)
+      .bind(updated, row.auth, row.enabled, row.id, row.revision, ...params)
       .run();
     if (write.meta.changes === 1) return result;
   }
@@ -124,9 +139,7 @@ function apiCall(book, project, path, post, data, key, query) {
   missing();
 }
 
-async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) {
-  if (!user) denied();
-  const owner = await hash('onepay-owner/' + user);
+async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite) {
   if (path === '/console/projects') {
     if (!post) {
       const { results } = await db
@@ -140,10 +153,13 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
     fields(data, ['name', 'prompt']);
     const name = typeof data.name === 'string' && data.name.trim();
     check(name && name.length <= 60 && !/[\x00-\x1f]/.test(name), '请填写 1 至 60 字的项目名。');
+    check(!containsCredential(name) && !containsCredential(data.prompt), '请勿填写支付密钥。');
     let offer;
     try {
       offer = parsePrompt(data.prompt);
     } catch (e) {
+      // The local pricing grammar throws plain Errors with user-facing hints.
+      if (e?.constructor !== Error || e.code || e.status || containsCredential(e.message)) throw e;
       fail(400, 'invalid_offer', e.message);
     }
     const key = 'op_test_' + random(32),
@@ -164,6 +180,7 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
   );
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
+  let rotatingFrom;
   return projectOp(db, origin, 'id=? AND owner=?', [route[1], owner], async (book, project, row) => {
     const revision = async () => {
       const items = book.unposted();
@@ -192,6 +209,10 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
     }
     if (action === 'rotate') {
       fields(data, []);
+      // Retry ordinary ledger races, but never supersede a key just issued by
+      // another rotation that won the same revision.
+      rotatingFrom ??= row.auth;
+      if (rotatingFrom !== row.auth) fail(409, 'key_changed', '密钥已轮换，请先核对当前密钥。');
       const apiKey = 'op_test_' + random(32);
       row.auth = await hash(apiKey);
       row.changed = true;
@@ -212,6 +233,7 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
         typeof data.text === 'string' && data.text.trim() && data.text.length <= 1000,
         '请输入 1 至 1000 字的文案。',
       );
+      check(!containsCredential(data.text), '请勿填写支付密钥。');
       const hold = book.reserve(
         { customerId: buyer, taskId: 'copylab:' + data.taskId },
         await hash(data.text),
@@ -239,7 +261,17 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
   });
 }
 
-export async function handle(request, db, ownerId, parsePrompt, rewrite) {
+// Optional headless merchants. The deployment holds a list of key digests only.
+// This namespace can never resolve to a signed-in user's owner hash.
+async function serviceOwner(request, grants) {
+  const key = request.headers.get('authorization')?.match(/^Bearer (op_service_[0-9a-f]{64})$/)?.[1];
+  if (!key || typeof grants !== 'string' || !grants) denied();
+  const digest = await hash(key);
+  if (!grants.split(',').some((entry) => entry.trim() === digest)) denied();
+  return hash('onepay-service/' + digest);
+}
+
+export async function handle(request, db, ownerId, parsePrompt, rewrite, serviceGrants = '') {
   const requestId = crypto.randomUUID();
   const headers = {
     'X-Request-Id': requestId,
@@ -265,9 +297,8 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
       /^\/console\/projects\/(prj_[a-f0-9]{32})\/settlements\/(stl_[a-f0-9]{32})\.csv$/,
     );
     if (!post && statementPath) {
-      if (!ownerId) denied();
+      const owner = await ownerHash(ownerId);
       const [, projectId, batchId] = statementPath;
-      const owner = await hash('onepay-owner/' + ownerId);
       const csv = await projectOp(db, origin, 'id=? AND owner=?', [projectId, owner], (book) =>
         book.csv(batchId),
       );
@@ -280,6 +311,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
       });
     }
     if (path.startsWith('/console/')) {
+      const owner = await ownerHash(ownerId);
       if (post) originCheck(request, origin);
       return json({
         data: await portal(
@@ -288,7 +320,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
           path,
           post,
           post ? await body(request) : {},
-          ownerId,
+          owner,
           parsePrompt,
           rewrite,
         ),
@@ -316,6 +348,23 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
     }
     if (!path.startsWith('/v1/')) missing();
     if (request.headers.has('origin')) fail(403, 'server_only', '项目密钥仅用于服务端。');
+    if (path.startsWith('/v1/merchant/')) {
+      const owner = await serviceOwner(request, serviceGrants);
+      if (!/^\/v1\/merchant\/projects(?:\/prj_[a-f0-9]{32}(?:\/(?:rotate|status))?)?$/.test(path))
+        missing();
+      return json({
+        data: await portal(
+          db,
+          origin,
+          path.replace('/v1/merchant/', '/console/'),
+          post,
+          post ? await body(request) : {},
+          owner,
+          parsePrompt,
+          rewrite,
+        ),
+      });
+    }
     const key = request.headers.get('authorization')?.match(/^Bearer (op_test_[0-9a-f]{64})$/)?.[1];
     if (!key) denied();
     const data = post ? await body(request) : {};
@@ -338,8 +387,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
     );
     return json({ data: result });
   } catch (e) {
-    const safe =
-      Number.isInteger(e?.status) && e.status >= 400 && e.status <= 503 && typeof e.code === 'string';
+    const safe = e instanceof EdgeError;
     return json(
       {
         error: safe

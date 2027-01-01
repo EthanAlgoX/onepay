@@ -1,0 +1,410 @@
+.onepay-home {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse 40% 74% at 75% 48%, #e3e0ff 0%, transparent 100%), #fbfbff;
+}
+.onepay-home .op-width {
+  width: min(1100px, calc(100% - 88px));
+  margin-inline: auto;
+}
+.onepay-home
+  :is(a, button, label, .op-logo, .op-line, .op-join, .op-buttons, .op-presets, .op-safety, footer div) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.onepay-home :is(button, a) {
+  justify-content: center;
+  transition:
+    background-color 0.16s,
+    box-shadow 0.16s,
+    border-color 0.16s;
+}
+.onepay-home a:hover {
+  text-decoration: none;
+}
+.onepay-home .op-line {
+  display: flex;
+  justify-content: space-between;
+}
+.onepay-home header {
+  background: #ffffffb8;
+}
+.onepay-home nav {
+  min-height: 78px;
+}
+.onepay-home .op-logo {
+  font-size: 1.48rem;
+  font-weight: 780;
+  letter-spacing: -0.05em;
+}
+.onepay-home .op-login {
+  padding: 9px 15px;
+  border-radius: 11px;
+  border: 1px solid #d9d9e6;
+  color: inherit;
+  background: white;
+}
+.onepay-home .op-login:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.onepay-home main {
+  flex: 1;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.05fr 1fr;
+  gap: clamp(45px, 8vw, 118px);
+  padding-block: clamp(52px, 8vh, 112px);
+}
+.onepay-home h1 {
+  font-size: clamp(2.7rem, 4.8vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.055em;
+}
+.onepay-home h1 span {
+  color: var(--brand);
+}
+.onepay-home .op-intro > p {
+  margin-top: 18px;
+  max-width: 29em;
+  color: var(--muted);
+  font-size: 1.08rem;
+  line-height: 1.8;
+}
+.onepay-home .op-editor {
+  margin-top: 30px;
+  padding: 16px 20px;
+  border: 1px solid #ddddec;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 6px 20px #2f25540a;
+}
+.onepay-home .op-editor:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 4px #5744eb12;
+}
+.onepay-home label {
+  color: var(--brand);
+}
+.onepay-home textarea {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font-size: 1.08rem;
+  line-height: 1.75;
+  min-height: 3.5em;
+  height: 3.5em;
+  margin: 8px 0 15px;
+  outline: none;
+}
+.onepay-home .op-presets {
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.onepay-home .op-presets button {
+  padding: 6px 11px;
+  min-height: 34px;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: inherit;
+  border-color: var(--edge);
+}
+.onepay-home .op-presets button[aria-pressed='true'] {
+  color: #4832d4;
+  background: #f0eeff;
+  border-color: #d4ceff;
+}
+.onepay-home .op-presets a {
+  display: none;
+}
+.onepay-home #op-hint {
+  color: #a12930;
+  font-size: 0.9rem;
+  margin-top: 10px;
+}
+.onepay-home .op-join {
+  margin-top: 28px;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.onepay-home .op-join a {
+  gap: 12px;
+  border-radius: 13px;
+  padding: 14px 22px;
+  color: #fff;
+  font-size: 1rem;
+  background: var(--brand);
+  box-shadow: 0 5px 14px #5844eb29;
+}
+.onepay-home .op-join a:hover {
+  background: #412dc6;
+  box-shadow: 0 8px 19px #5844eb42;
+}
+.onepay-home #op-preview {
+  isolation: isolate;
+  position: relative;
+  min-width: 0;
+  scroll-margin-top: 22px;
+}
+.onepay-home #op-preview::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -55px -42px;
+  background: radial-gradient(#6552da55 1px, transparent 1.1px) center / 16px 16px;
+  mask-image: radial-gradient(ellipse closest-side, #000 85%, transparent 145%);
+}
+.onepay-home .op-sheet {
+  max-width: 446px;
+  margin: auto;
+  border-radius: 26px;
+  position: relative;
+  padding: 22px 28px;
+  background: white;
+  border: 1px solid #dedcf2;
+  box-shadow:
+    0 25px 65px -24px #2f245d47,
+    0 2px 6px #21124e06;
+  font-variant-numeric: tabular-nums;
+}
+.onepay-home .op-sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid #d8d4ff;
+  border-radius: inherit;
+  background: #e8e5ff;
+  transform: rotate(4deg);
+}
+.onepay-home .op-reset {
+  color: var(--muted);
+  padding: 5px;
+  border: 0;
+  min-height: 36px;
+  font-size: 0.84rem;
+}
+.onepay-home .op-balance {
+  border-radius: 17px;
+  color: white;
+  padding: 20px 22px;
+  margin: 14px 0 10px;
+  background:
+    repeating-radial-gradient(circle at 120% 112%, transparent 0 17px, #ffffff1a 17px 18px),
+    linear-gradient(117deg, #4931db, #7058f6);
+}
+.onepay-home .op-balance span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.89rem;
+}
+.onepay-home .op-balance .op-line + .op-line {
+  margin-top: 10px;
+}
+.onepay-home .op-balance strong {
+  font-size: clamp(1.7rem, 4vw, 2.7rem);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  letter-spacing: -0.045em;
+}
+.onepay-home .op-balance button {
+  color: #4a37ce;
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 9px 15px;
+  border: 0;
+}
+.onepay-home :is(.op-feedback, .op-ticket span, .op-safety, .op-empty p) {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.onepay-home .op-ticket {
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px dashed #d3d3e5;
+}
+.onepay-home .op-method {
+  width: 100%;
+  margin-top: 11px;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  border-color: var(--edge);
+}
+.onepay-home .op-method .op-currency {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  place-content: center;
+  background: #e9f4ff;
+  color: #0868d8;
+  font-size: 1.16rem;
+}
+.onepay-home .op-method .op-usd {
+  color: #186e55;
+  background: #dcf8ec;
+}
+.onepay-home .op-ticket strong {
+  margin-left: auto;
+  font-size: 1.08rem;
+}
+.onepay-home .op-method svg {
+  color: var(--muted);
+}
+.onepay-home .op-confirm {
+  min-height: 76px;
+}
+.onepay-home .op-buttons {
+  display: flex;
+  padding-block: 10px;
+}
+.onepay-home .op-buttons .primary {
+  flex: 1;
+}
+.onepay-home .op-safety {
+  display: flex;
+  justify-content: center;
+  margin-top: 21px;
+  font-size: 0.81rem;
+  gap: 5px;
+}
+.onepay-home .op-empty {
+  display: grid;
+  text-align: center;
+  justify-items: center;
+  gap: 16px;
+  min-height: 360px;
+  align-content: center;
+}
+.onepay-home .op-empty svg {
+  color: var(--brand);
+  width: 40px;
+  height: 40px;
+}
+.onepay-home footer {
+  margin-top: 0;
+  padding-block: 24px;
+  border-top: 1px solid var(--edge);
+}
+.onepay-home footer div {
+  gap: 23px;
+}
+.onepay-home footer a {
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.onepay-home footer a:hover {
+  color: var(--brand);
+}
+@media (max-width: 935px) {
+  .onepay-home main {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 550px;
+    gap: 52px;
+  }
+  .onepay-home .op-presets a {
+    display: inline-flex;
+    font-size: inherit;
+    margin-left: auto;
+  }
+  .onepay-home .op-sheet {
+    max-width: none;
+  }
+  .onepay-home #op-preview::before {
+    inset: -33px -15px;
+  }
+  .onepay-home .op-sheet::before {
+    transform: rotate(2deg);
+  }
+  .onepay-home {
+    background: radial-gradient(ellipse 72% 42% at 50% 69%, #e3e0ff, transparent), #fbfbff;
+  }
+}
+@media (max-width: 600px) {
+  .onepay-home .op-width {
+    width: calc(100% - 36px);
+  }
+  .onepay-home nav {
+    min-height: 64px;
+  }
+  .onepay-home .op-logo {
+    font-size: 1.26rem;
+  }
+  .onepay-home .op-login {
+    padding: 8px 11px;
+    font-size: 0.85rem;
+  }
+  .onepay-home main {
+    padding-block: 34px 48px;
+    gap: 36px;
+  }
+  .onepay-home h1 {
+    font-size: clamp(2rem, 10vw, 2.85rem);
+  }
+  .onepay-home .op-intro > p {
+    font-size: 1rem;
+    line-height: 1.68;
+    margin-top: 12px;
+  }
+  .onepay-home .op-editor {
+    padding: 14px;
+    margin-top: 19px;
+  }
+  .onepay-home textarea {
+    font-size: 1rem;
+    height: 5.25em;
+    margin: 5px 0 8px;
+  }
+  .onepay-home .op-presets {
+    gap: 6px;
+  }
+  .onepay-home .op-presets button {
+    padding-inline: 8px;
+  }
+  .onepay-home .op-presets span {
+    display: none;
+  }
+  .onepay-home .op-join {
+    display: flex;
+    margin-top: 19px;
+    gap: 10px;
+    justify-content: center;
+  }
+  .onepay-home .op-join a {
+    width: 100%;
+  }
+  .onepay-home .op-sheet {
+    padding: 15px;
+    border-radius: 20px;
+  }
+  .onepay-home .op-balance {
+    padding: 16px;
+  }
+  .onepay-home .op-method {
+    gap: 5px;
+    padding-inline: 9px;
+    font-size: 0.86rem;
+  }
+  .onepay-home .op-ticket strong {
+    font-size: 0.96rem;
+  }
+  .onepay-home footer {
+    flex-direction: column;
+  }
+}
+@media (max-width: 390px) {
+  .onepay-home .op-method .op-currency {
+    display: none;
+  }
+}

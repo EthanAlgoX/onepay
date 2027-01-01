@@ -23,6 +23,9 @@ function serviceOrigin(input) {
   return url.origin;
 }
 
+// Also reject embedded credentials, e.g. a key pasted after a task prefix.
+const credentialPattern = /op_(?:test|admin|direct|service)_[a-f0-9]{64}/gi;
+
 function validateSitesToken(baseUrl, token) {
   if (token === undefined) return;
   // Check the original input before URL normalization can hide a port or encoded label.
@@ -33,7 +36,7 @@ function validateSitesToken(baseUrl, token) {
     typeof token !== 'string' ||
     token.length > 8192 ||
     !/^[a-zA-Z0-9._~+/-]+=*$/.test(token) ||
-    /^op_(?:test|admin|direct)_[a-f0-9]{64}$/i.test(token)
+    token.match(credentialPattern)
   ) {
     throw new TypeError('A raw Sites access token is required.');
   }
@@ -43,7 +46,7 @@ function identifier(name, value) {
   if (
     typeof value !== 'string' ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value) ||
-    /^op_(?:test|admin|direct)_[0-9a-f]{64}$/i.test(value)
+    value.match(credentialPattern)
   ) {
     throw new TypeError(name + ' must be a valid OnePay identifier.');
   }
@@ -52,9 +55,7 @@ function identifier(name, value) {
 
 function safeText(value, fallback) {
   if (typeof value !== 'string' || !value || value.length > 512) return fallback;
-  return value
-    .replace(/op_(?:test|admin|direct)_[0-9a-f]{64}/gi, '[REDACTED]')
-    .replace(/[\u0000-\u001f\u007f]/g, ' ');
+  return value.replace(credentialPattern, '[REDACTED]').replace(/[\u0000-\u001f\u007f]/g, ' ');
 }
 
 // The caller cannot supply a different path prefix or swap credential types.
@@ -218,6 +219,7 @@ function receipt(order, expected) {
     (expected.customerId && customerId !== expected.customerId) ||
     typeof customerId !== 'string' ||
     !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(customerId) ||
+    customerId.match(credentialPattern) ||
     !Number.isSafeInteger(amount) ||
     amount < 1 ||
     currency !== 'USD' ||

@@ -1,7 +1,14 @@
 import { movements, makeBatch, sealOrders, statementCSV } from '../settlements.mjs';
-// One request, one project snapshot. The caller commits its version atomically.
+// Only intentionally public errors may be serialized by the HTTP adapter.
+export class EdgeError extends Error {
+  constructor(status, code, message) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
 function fail(status, code, message) {
-  throw Object.assign(new Error(message), { status, code });
+  throw new EdgeError(status, code, message);
 }
 function check(ok, message = 'Invalid input') {
   if (!ok) fail(400, 'invalid_request', message);
@@ -17,9 +24,14 @@ function fields(value, names) {
     'Unexpected fields or invalid request body',
   );
 }
+export const containsCredential = (value) =>
+  typeof value === 'string' &&
+  /(?:op_(?:test|admin|direct|live|service)|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(value);
 function identifier(value, name) {
   check(
-    typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value),
+    typeof value === 'string' &&
+      /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value) &&
+      !containsCredential(value),
     'Invalid ' + name,
   );
 }
@@ -30,6 +42,7 @@ const currency = (o) => (o.channel === 'alipay' ? 'CNY' : 'USD');
 const feeFor = (o) => (o.status === 'paid' ? Math.floor((o.amount * o.bps + 5000) / 10000) : 0);
 const valid = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
 
+// One request, one project snapshot. The caller commits its version atomically.
 export function createBook(project, state, origin, now = Date.now()) {
   check(record(project), 'Invalid project');
   const { id, name, offer, feeBps } = project;
@@ -228,8 +241,10 @@ export function createBook(project, state, origin, now = Date.now()) {
     identifier(customerId, 'customerId');
     const old = holds.find((r) => r.customerId === customerId && r.taskId === taskId);
     if (old) {
-      if (textDigest !== undefined && old.textDigest !== textDigest)
-        fail(409, 'task_conflict', '该任务号已用于其他文案，请重新提交。');
+      // Console runs include a digest. API-only reservations do not. Neither
+      // may silently consume or replay a task created through the other path.
+      if (old.textDigest !== textDigest)
+        fail(409, 'task_conflict', '该任务号已用于其他请求，请更换任务号。');
       return holdJson(old);
     }
     active();

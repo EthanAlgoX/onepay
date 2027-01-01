@@ -4,7 +4,9 @@
 
 <p align="center">
   <a href="README.en.md">English</a> ·
-  <a href="https://ethanalgox.github.io/onepay/">在线体验</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/">公网测试站</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
+  <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
   <a href="docs/connect.md">一句话接入</a> ·
@@ -27,6 +29,16 @@
 OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.8.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
 **默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。运营者可以按已核验的直连订单出服务费账单。OnePay 不自动扣佣或转账。
+
+## 在线试用多商户服务
+
+**[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
+
+1. 在首页修改上面的报价，点击 **使用 1 次**，再选择支付宝或 Creem。首页预览只在浏览器里运行。
+2. 点击 **免费创建项目**，用 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。每个账号最多建 10 个项目。
+3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
+
+[![OnePay 公网测试站。左边输入一句话，右边预览免费次数和人民币、美元价格。](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
 ## 让编程助手接入收费
 
@@ -89,14 +101,15 @@ npm run cloud:saas-demo
 3. 在「订单明细」里核对金额、服务费试算和剩余次数。点 **模拟退款** 收回未使用的次数。
 4. 在「让 AI 接入已有项目」点 **复制接入指令**。复制内容只包含已生效的定价和固定模板，粘贴到已配置 MCP 的编程助手中即可。
 
-这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。需要保留订单时，可以选择以下两种部署方式。
+这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。需要保留订单时，可以按使用场景选择服务。
 
 | 用途 | 登录和存储 | 接入方式 |
 | --- | --- | --- |
+| 直接创建独立商户，测试公网 API 和模拟收银台 | ChatGPT 登录，按账号隔离账本 | [进入公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/) |
 | 用手机测试定价、退款和服务费收讫，回电脑继续看账 | ChatGPT 登录，独立 D1 数据库 | [部署私有云工作台](deploy/sites/README.md) |
 | 让多位开发者自行注册，管理套餐或导出 CSV | 实例账号，SQLite 持久卷 | [启动自托管门户](#快速开始) |
 
-两种服务均提供项目 API，可以接入 SDK、MCP 和生成的项目副本。私有工作台还需要站点访问权限。不同部署各自记账。
+以上服务均提供项目 API，可以接入 SDK、MCP 和生成的项目副本。私有工作台还需要站点访问权限。不同部署各自记账。
 
 <details>
 <summary>查看私有云工作台的电脑和手机实测截图</summary>
