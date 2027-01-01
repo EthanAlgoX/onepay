@@ -23,7 +23,7 @@ delete env.ONEPAY_API_KEY;
 delete env.ONEPAY_ADMIN_KEY;
 delete env.ONEPAY_SITES_TOKEN;
 for (const key of Object.keys(env)) {
-  if (/^(?:CREEM_|ONEPAY_CREEM_|ALIPAY_|ONEPAY_WEBHOOK_)/i.test(key)) delete env[key];
+  if (/^(?:CREEM_|ONEPAY_CREEM_|ONEPAY_DIRECT_|ONEPAY_MERCHANTS_FILE|ALIPAY_|ONEPAY_WEBHOOK_)/i.test(key)) delete env[key];
 }
 // Only the generated app's server receives the allowlisted test settings, after the build.
 function sandboxSettings() {

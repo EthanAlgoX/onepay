@@ -11,6 +11,11 @@ cloud/**
 !cloud/plans.mjs
 !cloud/creem.mjs
 !cloud/portal.mjs
+!cloud/invite.mjs
+!cloud/invites.mjs
+!cloud/direct.mjs
+!cloud/statements.mjs
+!cloud/settlements.mjs
 !cloud/portal-pages.mjs
 !lib/
 lib/**

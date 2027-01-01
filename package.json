@@ -1,6 +1,6 @@
 {
   "name": "onepay-demo",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "repository": "github:EthanAlgoX/onepay",
@@ -24,6 +24,8 @@
     "sandbox:keys": "node bin/alipay-keys.mjs --prepare",
     "sandbox:verify": "tsx bin/reconcile.ts",
     "showcase": "tsx bin/showcase.ts",
+    "cloud:direct-test": "node cloud/direct-sandbox.mjs",
+    "cloud:invite": "node cloud/invite.mjs",
     "cloud:init": "node cloud/init.mjs",
     "cloud": "node --experimental-strip-types cloud/start.mjs",
     "cloud:pro-test": "node cloud/pro-sandbox.mjs",

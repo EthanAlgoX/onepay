@@ -46,6 +46,27 @@ const order = z.object({
 });
 const checkout = order.extend({ checkoutUrl: z.url({ protocol: /^https?$/ }).nullable() });
 const orders = z.object({ items: z.array(order), nextCursor: orderId.nullable() });
+const bucket = z.object({
+  sales: count,
+  refunds: count,
+  gross: money,
+  reversed: money,
+  fee: z.number().int(),
+  net: z.number().int(),
+});
+const totals = z.object({ CNY: bucket, USD: bucket });
+const settlements = z.object({
+  pending: totals,
+  batches: z
+    .array(
+      z.object({
+        id: z.string().regex(/^stl_[a-f0-9]{32}$/),
+        createdAt: z.iso.datetime(),
+        totals,
+      }),
+    )
+    .max(20),
+});
 const reservation = z.object({
   id: reservationId,
   customerId,
@@ -90,7 +111,7 @@ async function main() {
   if (!/^op_test_[0-9a-f]{64}$/.test(apiKey ?? '')) throw new Error();
   const api = new OnePay({ apiKey, baseUrl, sitesToken });
   const server = new McpServer(
-    { name: 'onepay', version: '0.4.0' },
+    { name: 'onepay', version: '0.6.0' },
     {
       maxToolInputElements: 16,
       instructions:
@@ -116,7 +137,7 @@ async function main() {
       async (args) => {
         try {
           const output = outputSchema.parse(await action(args));
-          if (/op_(?:test|admin)_[0-9a-f]{64}/i.test(JSON.stringify(output))) throw new Error();
+          if (/op_(?:test|admin|direct)_[0-9a-f]{64}/i.test(JSON.stringify(output))) throw new Error();
           return result(output);
         } catch (cause) {
           return safeError(cause);
@@ -156,6 +177,13 @@ async function main() {
     },
     orders,
     (args) => api.listOrders(args),
+  );
+  tool(
+    'settlements',
+    'Read pending totals and the 20 latest simulated settlement batches by currency. Values are in fen or cents. Fee and net can be negative. Never transfers funds.',
+    {},
+    settlements,
+    () => api.settlements(),
   );
   tool(
     'get_reservation',

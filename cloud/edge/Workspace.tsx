@@ -18,7 +18,22 @@ type Order = {
   fee: number;
 };
 type Total = { count: number; amount: number; fee: number; net: number };
+type Bucket = {
+  sales: number;
+  refunds: number;
+  gross: number;
+  reversed: number;
+  fee: number;
+  net: number;
+};
+type Totals = Record<'CNY' | 'USD', Bucket>;
+type Statement = {
+  pending: Totals;
+  revision: string | null;
+  batches: { id: string; createdAt: string; totals: Totals }[];
+};
 type Detail = {
+  statement: Statement;
   project: Project;
   orders: Order[];
   balance: { available: number; free: number; alipay: number; creem: number };
@@ -47,6 +62,30 @@ async function call<T>(path: string, body?: object): Promise<T> {
   if (!response.ok)
     throw Object.assign(new Error(result.error?.message || '请求失败'), { status: response.status });
   return result.data;
+}
+
+function Figures({ totals }: { totals: Totals }) {
+  return (
+    <div className="lines">
+      {(['CNY', 'USD'] as const).map((unit) => {
+        const b = totals[unit];
+        if (!b.sales && !b.refunds) return null;
+        return (
+          <div key={unit} className="figures">
+            <div className="between">
+              <strong>
+                {unit} · 收款 {b.sales} 笔，退款 {b.refunds} 笔
+              </strong>
+              <b>净额 {money(unit, b.net)}</b>
+            </div>
+            <p className="sub">
+              收款 {money(unit, b.gross)}　退款 {money(unit, b.reversed)}　服务费 {money(unit, b.fee)}
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export default function Workspace() {
@@ -155,6 +194,11 @@ export default function Workspace() {
     setDetail(d);
     select(d.selectedId);
     choose(false);
+  }
+  async function closeStatement(revision: string) {
+    if (!confirm('将当前待对账的模拟交易存为固定批次。后续退款会在下一批冲销。确认生成吗？')) return;
+    const d = await call<Detail>(url + '/close', { revision });
+    setDetail(d);
   }
   async function decide(order: string, action: 'pay' | 'cancel' | 'refund') {
     const d = await call<Detail>(url + '/' + action, { id: order });
@@ -510,6 +554,47 @@ export default function Workspace() {
                     </div>
                   </article>
                 ))}
+              </section>
+              <section className="card stack orders statement" aria-label="模拟对账">
+                <div className="between">
+                  <h2>模拟对账</h2>
+                  <button
+                    className="primary"
+                    disabled={!detail.statement.revision || busy}
+                    onClick={() => {
+                      const rev = detail.statement.revision;
+                      if (rev) void work(() => closeStatement(rev));
+                    }}
+                  >
+                    生成对账单
+                  </button>
+                </div>
+                <p className="sub">收入和退款分币种核算。已出账的退款计入下一批，不会实际转账。</p>
+                {detail.statement.revision ? (
+                  <Figures totals={detail.statement.pending} />
+                ) : (
+                  <p role="status">当前没有待对账的交易。</p>
+                )}
+                {detail.statement.batches.length > 0 && (
+                  <div className="history">
+                    <h3>最近对账单</h3>
+                    {detail.statement.batches.map((b) => (
+                      <div key={b.id} className="receipt">
+                        <div className="between">
+                          <span>{b.createdAt.slice(0, 19).replace('T', ' ')} UTC</span>
+                          <a href={'/console/projects' + url + '/settlements/' + b.id + '.csv'} download>
+                            下载明细 CSV
+                          </a>
+                        </div>
+                        <Figures totals={b.totals} />
+                        <details>
+                          <summary>批次编号</summary>
+                          <code>{b.id}</code>
+                        </details>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </section>
               <details className="card manage">
                 <summary>项目设置与 API 密钥</summary>

@@ -26,6 +26,7 @@ for (const file of [
   'cloud/edge/book.mjs',
   'cloud/edge/Workspace.tsx',
   'cloud/pages.mjs',
+  'cloud/settlements.mjs',
   'lib/prompt.ts',
 ]) {
   const dest = resolve(path, 'onepay', file);

@@ -38,7 +38,7 @@ try {
   await page.goto(origin + '/');
   await button('新建项目').or(button('创建项目')).first().waitFor();
   if (await button('新建项目').isVisible()) await click('新建项目');
-  const name = process.argv.includes('--screenshots') ? 'CopyLab 文案助手' : 'CopyLab · ' + Date.now();
+  const name = process.argv.includes('--screenshots') ? 'CopyLab 写作助手' : 'CopyLab · ' + Date.now();
   await page.getByLabel('项目名').fill(name);
   await click('创建项目');
   await show('保存项目密钥');
@@ -62,6 +62,12 @@ try {
   await page.reload();
   await show('剩余 19 次');
   assert.equal(await page.locator('pre').count(), 0);
+  await click('生成对账单');
+  await show('当前没有待对账的交易。');
+  const prior = await sdk.settlements();
+  assert.equal(prior.batches[0].totals.USD.net, 494);
+  assert.equal(prior.batches[0].totals.USD.fee, 5);
+  await fits();
   await click('模拟退款');
   await show('已退款');
   await show('剩余 0 次');
@@ -75,9 +81,23 @@ try {
   await show('剩余 20 次');
   await click('精简文案');
   await show('任务已完成，剩余 19 次。');
+  const pending = await sdk.settlements();
+  assert.equal(pending.pending.USD.net, -494);
+  assert.equal(pending.pending.CNY.net, 1970);
   await picture('sites-mobile');
   await page.setViewportSize({ width: 1340, height: 980 });
   await picture('sites-console');
+  await click('生成对账单');
+  await show('当前没有待对账的交易。');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByText('下载明细 CSV').first().click(),
+  ]);
+  const { readFileSync } = await import('node:fs');
+  const csv = readFileSync(await download.path(), 'utf8');
+  assert.ok(csv.includes('sale,CNY,1990,20,1970') && csv.includes('refund,USD,-499,-5,-494'));
+  assert.ok(!csv.includes(key) && !csv.includes('demo-buyer'));
+  await download.delete();
   await page.getByText('项目设置与 API 密钥').click();
   await click('暂停项目');
   await button('恢复项目').waitFor();

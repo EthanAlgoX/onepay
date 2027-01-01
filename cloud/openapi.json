@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OnePay Cloud",
-    "version": "0.5.1",
-    "description": "仅模拟交易。服务端使用项目密钥访问 /v1，管理接口单独使用管理密钥。金额均为整数分或美分。请勿将密钥或订单链接写入公开日志。"
+    "version": "0.6.0",
+    "description": "默认模拟交易。/v1/direct 使用独立商户密钥，仅自托管版可启用 Creem 测试或正式收款。管理接口单独使用管理密钥。金额均为整数分或美分。请勿将密钥或订单链接写入公开日志。"
   },
   "servers": [{ "url": "/" }],
   "security": [{ "ProjectKey": [] }],
@@ -14,8 +14,205 @@
         "responses": {
           "200": { "description": "服务正常，直接返回状态", "content": { "application/json": { "schema": {
             "type": "object", "required": ["ok", "version", "mode","planMode"],
-            "properties": { "ok": { "const": true }, "version": { "const": "0.5.1" }, "mode": { "const": "test" }, "planMode": { "enum": ["mock","test","live"] } }
+            "properties": { "ok": { "const": true }, "version": { "const": "0.6.0" }, "mode": { "const": "test" }, "planMode": { "enum": ["mock","test","live"] } }
           } } } }
+        }
+      }
+    },
+    "/v1/settlements": {
+      "get": {
+        "operationId": "settlements",
+        "tags": [
+          "模拟对账"
+        ],
+        "summary": "查询待对账汇总和最近 20 个模拟批次",
+        "responses": {
+          "200": {
+            "description": "金额单位为分或美分。退款冲销可以产生负服务费和负净额。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/StatementReport"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/direct/checkouts": {
+      "post": {
+        "operationId": "createDirectCheckout",
+        "tags": [
+          "商户直连"
+        ],
+        "security": [
+          {
+            "DirectKey": []
+          }
+        ],
+        "summary": "创建商户店铺的 Creem 收银台，正式模式可能产生真实收款",
+        "responses": {
+          "200": {
+            "description": "以商户店铺核验结果为准。仅已确认的 paid 状态可用于履约。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DirectOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Identifier"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "customerId"
+                ],
+                "properties": {
+                  "customerId": {
+                    "$ref": "#/components/schemas/Identifier"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/direct/orders/{id}": {
+      "get": {
+        "operationId": "getDirectOrder",
+        "tags": [
+          "商户直连"
+        ],
+        "security": [
+          {
+            "DirectKey": []
+          }
+        ],
+        "summary": "读取本机记录的商户订单",
+        "responses": {
+          "200": {
+            "description": "以商户店铺核验结果为准。仅已确认的 paid 状态可用于履约。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DirectOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dir_[a-f0-9]{32}$"
+            }
+          }
+        ]
+      }
+    },
+    "/v1/direct/orders/{id}/sync": {
+      "post": {
+        "operationId": "syncDirectOrder",
+        "tags": [
+          "商户直连"
+        ],
+        "security": [
+          {
+            "DirectKey": []
+          }
+        ],
+        "summary": "向 Creem 查单并核实商户订单状态",
+        "responses": {
+          "200": {
+            "description": "以商户店铺核验结果为准。仅已确认的 paid 状态可用于履约。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DirectOrder"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^dir_[a-f0-9]{32}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Empty"
         }
       }
     },
@@ -154,6 +351,7 @@
   },
   "components": {
     "securitySchemes": {
+      "DirectKey": { "type": "http", "scheme": "bearer", "description": "商户后端独立密钥，前缀 op_direct_。禁止配置到 MCP 或浏览器。" },
       "ProjectKey": { "type": "http", "scheme": "bearer", "description": "服务端项目密钥 ONEPAY_API_KEY，前缀 op_test_。" },
       "AdminKey": { "type": "http", "scheme": "bearer", "description": "独立的管理密钥 ONEPAY_ADMIN_KEY，前缀 op_admin_。不得下发给 SDK 用户或 MCP 客户端。" }
     },
@@ -191,6 +389,144 @@
       } } } }
     },
     "schemas": {
+      "StatementTotals": {
+        "type": "object",
+        "required": [
+          "CNY",
+          "USD"
+        ],
+        "properties": {
+          "CNY": {
+            "$ref": "#/components/schemas/CurrencyTotals"
+          },
+          "USD": {
+            "$ref": "#/components/schemas/CurrencyTotals"
+          }
+        }
+      },
+      "CurrencyTotals": {
+        "type": "object",
+        "required": [
+          "sales",
+          "refunds",
+          "gross",
+          "reversed",
+          "fee",
+          "net"
+        ],
+        "properties": {
+          "sales": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "refunds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gross": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reversed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fee": {
+            "type": "integer"
+          },
+          "net": {
+            "type": "integer"
+          }
+        }
+      },
+      "StatementReport": {
+        "type": "object",
+        "required": [
+          "pending",
+          "batches"
+        ],
+        "properties": {
+          "pending": {
+            "$ref": "#/components/schemas/StatementTotals"
+          },
+          "batches": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "createdAt",
+                "totals"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^stl_[0-9a-f]{32}$"
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "totals": {
+                  "$ref": "#/components/schemas/StatementTotals"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DirectOrder": {
+        "type": "object",
+        "required": [
+          "id",
+          "customerId",
+          "amount",
+          "currency",
+          "mode",
+          "createdAt",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^dir_[a-f0-9]{32}$"
+          },
+          "customerId": {
+            "$ref": "#/components/schemas/Identifier"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Price"
+          },
+          "currency": {
+            "const": "USD"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "enum": [
+              "creating",
+              "pending",
+              "paid",
+              "cancelled",
+              "refunded"
+            ]
+          },
+          "checkoutUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "仅待付且未暂停时提供。"
+          }
+        }
+      },
       "Identifier": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$", "minLength": 1, "maxLength": 128 },
       "OrderId": { "type": "string", "pattern": "^ord_[a-f0-9]{32}$" },
       "ProjectId": { "type": "string", "pattern": "^prj_(default|[a-f0-9]{32})$" },

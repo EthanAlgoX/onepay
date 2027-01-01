@@ -7,6 +7,7 @@
   <a href="https://ethanalgox.github.io/onepay/">在线体验</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
+  <a href="docs/direct.md">商户直连</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
   <a href="deploy/sites/README.md">私有云工作台</a> ·
   <a href="packages/sdk">SDK</a> ·
@@ -20,9 +21,16 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.5.1 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.6.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
-**默认全程模拟。** 独立 API 的支付宝和 Creem 业务订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
+**默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。OnePay 只试算服务费，不代扣佣金或转账。
+
+| v0.6 可以做什么 | 从这里开始 |
+| --- | --- |
+| 邀请第一批开发者试用 | [生成限时、单次有效的注册邀请码](docs/invites.md) |
+| 让应用后端接入自己的 Creem 店铺 | [用官方测试店铺跑通 `OnePayDirect`](docs/direct.md) |
+| 核对人民币和美元收款、退款、服务费 | [生成模拟对账单、下载 CSV](docs/settlements.md) |
+| 让 AI 助手查账 | [配置 MCP](packages/mcp/README.md)，再说「按币种列出本项目待对账净额和最近一批退款」 |
 
 [![OnePay 开发者控制台，显示 CopyLab 的报价、双渠道模拟订单、服务费和套餐](docs/images/portal.png)](docs/portal.md)
 
@@ -73,6 +81,12 @@ macOS 也可以双击 [启动开发者控制台.command](启动开发者控制�
 
 每个免费账号能创建 1 个项目。点击 **模拟升级 Pro**，在模拟收银台确认后返回查单，就可以创建最多 10 个项目。默认套餐价为一次性 US$9.90，可由运营者调整。详见 [套餐、密钥管理与部署](docs/portal.md)。
 
+### 对账和退款
+
+在 **模拟对账** 点 **生成对账单**。同一笔付款只入账一次。后续退款会在下一批冲销，已生成的明细保持原样。下图的 ¥19.90 和 $4.99 分别试算出 ¥0.20 和 $0.05 的服务费。
+
+[![OnePay 模拟对账单按币种显示收款、退款、服务费和净额](docs/images/settlements.png)](docs/settlements.md)
+
 ### 付款后如何确认
 
 「套餐订单」显示当前账号在当前模式下的最近 5 笔订单。点开订单号可以查看完整编号。在 Creem 测试或正式模式下，服务会定期核对新订单。若仍显示 **待确认**，请点 **查询付款结果**，避免重复付款。项目买家的订单在上方项目列表中单独核算。
@@ -121,7 +135,7 @@ npm run sandbox:copylab
 | [CopyLab 次数包](docs/images/creem-copylab-test.png) | US$4.99 购买 20 次，原请求重试成功，剩余 19 次 |
 | [开发者 Pro 套餐](docs/images/creem-pro-test.png) | US$9.90 测试交易核实后上限升至 10 个项目，重启后成功创建第二个项目 |
 
-两条流程使用独立账本。CopyLab 官方沙箱版直接访问 Creem 测试环境。独立计费 API 的业务订单仍为模拟。[测试步骤与店铺认领](SANDBOX.md#copylab-官方测试收银台)
+两条流程使用独立账本。CopyLab 官方沙箱版直接访问 Creem 测试环境。使用 `/v1/checkouts` 创建的次数包订单仍为模拟。[测试步骤与店铺认领](SANDBOX.md#copylab-官方测试收银台)
 
 ### 按你的开发方式接入
 
@@ -142,7 +156,7 @@ flowchart LR
 | 给现有 Next.js 应用加上付费墙 | [接入技能](.agents/skills/add-billing/SKILL.md) · [生成副本](docs/guide.md#命令行接入) |
 | 让多款应用分别管理客户、订单和余额 | [项目管理与开发者 API](docs/cloud.md) · [OpenAPI 3.1](cloud/openapi.json) |
 | 在 Node.js 后端预留、扣次和退款 | [SDK 示例与 TypeScript 类型](packages/sdk/README.md) |
-| 让 AI 助手查订单或创建模拟收银台 | [MCP 客户端配置](packages/mcp/README.md)，默认只开放 5 个查询工具，另有 4 个可选写入工具 |
+| 让 AI 助手查订单或创建模拟收银台 | [MCP 客户端配置](packages/mcp/README.md)，默认只开放 6 个查询工具，另有 4 个可选写入工具 |
 | 将计费服务部署到自己的服务器 | [部署指南](docs/cloud.md#自托管与数据持久化) · [Docker Compose](compose.yaml) · [Railway 部署](deploy/railway/README.md) |
 
 **用一句话创建独立项目**。在服务运行时执行以下命令。每个新项目有独立密钥和账本数据。
@@ -234,7 +248,7 @@ npm run showcase
 
 ## 继续探索
 
-- [v0.5.1 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
+- [v0.6.0 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)

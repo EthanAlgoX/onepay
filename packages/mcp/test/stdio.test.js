@@ -30,7 +30,13 @@ const project = {
 };
 const balance = { customerId, available: 1, reserved: 0, free: 1, alipay: 0, creem: 0 };
 
-async function fixture(t, writes = false) {
+const sale = { sales: 1, refunds: 0, gross: 499, reversed: 0, fee: 5, net: 494 };
+const reversed = { sales: 0, refunds: 1, gross: 0, reversed: 499, fee: -5, net: -494 };
+const empty = { sales: 0, refunds: 0, gross: 0, reversed: 0, fee: 0, net: 0 };
+const batch = { id: 'stl_' + 'b'.repeat(32), createdAt, totals: { CNY: empty, USD: sale } };
+const report = { pending: { CNY: empty, USD: reversed }, batches: [batch] };
+
+async function fixture(t, writes = false, reportResponse = report) {
   const calls = [];
   const http = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -90,6 +96,8 @@ async function fixture(t, writes = false) {
         return ok({ invalid: apiKey });
       case 'GET /v1/orders/' + orderId:
         return ok(order);
+      case 'GET /v1/settlements':
+        return ok(reportResponse);
       case 'GET /v1/orders':
         return ok({ items: [order], nextCursor: orderId });
       case 'GET /v1/reservations/' + reservationId:
@@ -144,7 +152,7 @@ async function fixture(t, writes = false) {
   return { tools, call, calls, baseUrl };
 }
 
-test('read-only stdio advertises five tools, strips private URLs, and fetches through the SDK', async (t) => {
+test('read-only stdio advertises six tools, strips private URLs, and fetches through the SDK', async (t) => {
   const { tools, call, calls } = await fixture(t);
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'onepay_balance',
@@ -152,6 +160,7 @@ test('read-only stdio advertises five tools, strips private URLs, and fetches th
     'onepay_get_reservation',
     'onepay_list_orders',
     'onepay_project',
+    'onepay_settlements',
   ]);
   assert.ok(tools.every((t) => t.annotations.readOnlyHint));
   assert.deepEqual((await call('project')).structuredContent, project);
@@ -170,13 +179,46 @@ test('read-only stdio advertises five tools, strips private URLs, and fetches th
     (await call('balance', { customerId, baseUrl: 'https://example.invalid' })).isError,
     true,
   );
-  assert.equal(calls.length, 5);
+  assert.deepEqual((await call('settlements')).structuredContent, report);
+  assert.equal((await call('settlements', { projectId: project.id })).isError, true);
+  assert.equal(calls.length, 6);
+  assert.deepEqual(calls.at(-1), { route: 'GET /v1/settlements', body: {}, query: {}, key: undefined });
   assert.equal((await call('balance', { customerId: 'bad-reply' })).isError, true);
+});
+
+test('settlements allow only typed totals and never expose nested order data or credentials', async (t) => {
+  const extra = {
+    pending: { CNY: empty, USD: { ...reversed, apiKey }, ignored: 'bad field' },
+    batches: [
+      {
+        ...batch,
+        order: { checkoutUrl: 'private-link' },
+        totals: { ...batch.totals, extra: 'bad field' },
+      },
+    ],
+    checkoutUrl: 'private-link',
+  };
+  const { call } = await fixture(t, false, extra);
+  const ok = await call('settlements');
+  assert.deepEqual(ok.structuredContent, report);
+  assert.doesNotMatch(JSON.stringify(ok), /private-link|bad field/);
+  for (const update of [
+    { batches: Array(21).fill(batch) },
+    { batches: [{ ...batch, createdAt: 'private-link' }] },
+    { batches: [{ ...batch, id: 'invalid' }] },
+    { pending: { CNY: { ...sale, refunds: -1 }, USD: empty } },
+    { pending: { CNY: { ...sale, net: 0.01 }, USD: empty } },
+  ]) {
+    Object.assign(extra, report, update);
+    const invalid = await call('settlements');
+    assert.equal(invalid.isError, true);
+    assert.equal(invalid.structuredContent.error.code, 'invalid_response');
+  }
 });
 
 test('write opt-in enables checkout, reservation and resolution without payment or refund tools', async (t) => {
   const { tools, call, calls, baseUrl } = await fixture(t, true);
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 10);
   assert.deepEqual(
     tools
       .filter((t) => !t.annotations.readOnlyHint)
@@ -209,6 +251,7 @@ test('write opt-in enables checkout, reservation and resolution without payment 
 test('invalid startup settings fail closed and never print credentials or corrupt stdout', () => {
   for (const env of [
     {},
+    { ONEPAY_API_KEY: 'op_direct_' + '2'.repeat(64) },
     { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: 'http://untrusted.invalid' },
     { ...siteEnv, ONEPAY_BASE_URL: 'https://billing.example.invalid' },
     { ...siteEnv, ONEPAY_BASE_URL: siteEnv.ONEPAY_BASE_URL + ':443' },
@@ -219,6 +262,7 @@ test('invalid startup settings fail closed and never print credentials or corrup
     assert.equal(r.status, 1);
     assert.equal(r.stdout, '');
     assert.equal(r.stderr.includes(apiKey), false);
+    assert.equal(r.stderr.includes('op_direct_'), false);
     assert.equal(r.stderr.includes(siteEnv.ONEPAY_SITES_TOKEN), false);
     assert.match(r.stderr, /OnePay MCP startup failed/);
   }

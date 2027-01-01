@@ -4,9 +4,18 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.5.1 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
+**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.6.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
 
-**All customer payments through the standalone API are simulated.** Try Alipay in CNY or Creem in USD without logging in to a provider or entering a card. Only the operator’s Pro plan supports optional live Creem payments. OnePay runs on your machine or server and has no public SaaS endpoint.
+**Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. OnePay estimates fees without collecting commissions or transferring funds.
+
+| New in 0.6 | How to try it |
+| --- | --- |
+| Invite developers to a private beta | [Issue, expire or revoke a single-use invitation](docs/invites.md) |
+| Connect your own Creem store | [Set up the test store](docs/direct.md) and call [`OnePayDirect`](packages/sdk/README.md) on your server |
+| Reconcile simulated orders in CNY and USD | [Create a statement and export CSV](docs/settlements.md). Refunds after closing appear in the next batch |
+| Review the latest statement with an agent | Use the read-only [`onepay_settlements` MCP tool](packages/mcp/README.md) |
+
+[![Simulated statement with separate totals and estimated fees for each currency](docs/images/settlements.png)](docs/settlements.md)
 
 [Try the interactive tutorial](https://ethanalgox.github.io/onepay/) · [Start the portal](#start-the-portal) · [Run the API demo](#run-the-api-demo) · [SDK and MCP](#connect-your-tools) · [Next.js workbench](#try-the-nextjs-workbench) · [Supported projects](#supported-projects)
 
@@ -79,7 +88,7 @@ npm run sandbox:copylab
 
 Open [CopyLab](http://127.0.0.1:3196/), click **精简文案**, then **换个示例** and **精简文案** again. Choose Creem. Check the test banner and use only a [Creem test card](https://docs.creem.io/getting-started/test-mode). Return to the app and click **查询付款结果**. Run `npm run sandbox:copylab:verify` from another terminal to compare the provider receipt and local credits.
 
-We verified a US$4.99 test purchase for 20 credits. The original request resumed and [19 credits remained](docs/images/creem-copylab-test.png). The generated app talks directly to Creem's test API. This flow is separate from the simulated cloud API and the Pro upgrade.
+We verified a US$4.99 test purchase for 20 credits. The original request resumed and [19 credits remained](docs/images/creem-copylab-test.png). The generated app talks directly to Creem's test API. This flow is separate from the simulated credit API, the merchant direct API and the Pro upgrade.
 
 ## Run the API demo
 
@@ -112,7 +121,7 @@ flowchart LR
 | --- | --- |
 | Call the service from any backend | [OpenAPI 3.1](cloud/openapi.json) and [API guide in Chinese](docs/cloud.md) |
 | Use JavaScript or TypeScript | [Node.js SDK](packages/sdk/README.md) with built-in `fetch` and type declarations |
-| Ask an agent about balances and orders | [MCP server](packages/mcp/README.md) with five read-only tools by default |
+| Ask an agent about balances and orders | [MCP server](packages/mcp/README.md) with six read-only tools by default |
 | Self-host the simulator | [Deployment guide in Chinese](docs/cloud.md), [Dockerfile](Dockerfile) and [Compose](compose.yaml) |
 
 Use **project keys** only on the server. Keep the admin key out of apps and agent configurations. To use a portal project with the SDK or MCP, map `ONEPAY_CLOUD_URL` to `ONEPAY_BASE_URL` and `ONEPAY_CLOUD_KEY` to `ONEPAY_API_KEY`.
@@ -247,7 +256,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 
 ## Supported projects
 
-| Area | OnePay 0.5.1 project generator |
+| Area | OnePay 0.6.0 project generator |
 | --- | --- |
 | Framework | Next.js App Router, TypeScript, Node.js runtime |
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |

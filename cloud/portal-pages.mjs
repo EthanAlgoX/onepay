@@ -108,7 +108,7 @@ export function authPage({ signup = false, registration = true, error } = {}) {
   const switchLink = create
     ? '<p>已有账号？ <a href="/portal/login">登录</a></p>'
     : registration
-      ? '<p>第一次使用？ <a href="/portal/signup">注册账号</a></p>'
+      ? `<p>第一次使用？ <a href="/portal/signup">${registration === 'invite' ? '凭邀请码注册' : '注册账号'}</a></p>`
       : '<p>当前服务暂未开放注册。</p>';
   const title = create ? '注册开发者账号' : '登录开发者控制台';
   return page(
@@ -130,6 +130,14 @@ export function authPage({ signup = false, registration = true, error } = {}) {
     <h1>${title}</h1>
     ${feedback(error)}
     <form method="post" action="/portal/${create ? 'signup' : 'login'}" class="stack">
+      ${
+        create && registration === 'invite'
+          ? `<label>邀请码
+        <input name="invite" type="password" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required maxlength="64">
+        <small>请向服务运营者获取邀请码。每个邀请码仅可注册一次。</small>
+      </label>`
+          : ''
+      }
       <label>用户名
         <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="40" pattern="[a-zA-Z0-9_\\-]{3,40}">
         ${create ? '<small>3 至 40 位，可使用英文字母、数字、下划线和短横线。</small>' : ''}
@@ -562,12 +570,85 @@ function ordersCard(project, orders) {
   </section>`;
 }
 
+function statementCard(project, csrf, statement) {
+  if (!statement) return '';
+  const path = '/portal/projects/' + segment(project.id) + '/settlements';
+  const figures = (totals) =>
+    ['CNY', 'USD']
+      .map((unit) => {
+        const b = totals[unit];
+        if (!b.sales && !b.refunds) return '';
+        return `<div class="planOrder">
+      <div class="between"><strong>${unit} · 收款 ${esc(b.sales)} 笔，退款 ${esc(b.refunds)} 笔</strong>
+      <b>净额 ${money(unit, b.net)}</b></div>
+      <p class="help">收款 ${money(unit, b.gross)}　退款 ${money(unit, b.reversed)}　服务费 ${money(unit, b.fee)}</p></div>`;
+      })
+      .join('');
+  const history = statement.batches
+    .map(
+      (batch) => `<article class="history">
+    <div class="between"><strong>${esc(batch.createdAt.slice(0, 19).replace('T', ' '))} UTC</strong>
+      <a href="${path}/${segment(batch.id)}.csv">下载明细 CSV</a></div>
+    ${figures(batch.totals)}
+    <details><summary>批次编号</summary><code>${esc(batch.id)}</code></details></article>`,
+    )
+    .join('');
+  const close = statement.revision
+    ? post(
+        path,
+        csrf,
+        `<input type="hidden" name="revision" value="${esc(statement.revision)}"><button type="submit" class="primary">生成对账单</button>`,
+      )
+    : '';
+  return `<section id="statements" class="card stack" aria-label="模拟对账">
+    <div class="between"><h2>模拟对账</h2>${close}</div>
+    <p class="help">按币种生成固定批次，后续退款在下一批冲销。仅记录模拟交易，不会转账。</p>
+    ${statement.revision ? `<div><h3>待对账</h3>${figures(statement.pending)}</div>` : '<p>当前没有待对账的交易。</p>'}
+    ${history ? `<h3>最近对账单</h3>${history}` : ''}</section>`;
+}
+
+function directCard(direct, orders = [], estimate) {
+  if (!direct)
+    return `<details class="card"><summary>商户直连 · 未启用</summary><p>可由运营者对接自己的 Creem 店铺。直连使用独立密钥和订单，默认关闭。</p>
+    <a href="https://github.com/EthanAlgoX/onepay/blob/main/docs/direct.md" rel="noreferrer">查看接入文档</a></details>`;
+  const live = direct.mode === 'live';
+  const label = { ...statuses, creating: '创建中' };
+  return `<section class="card stack" aria-label="商户直连">
+    <div class="between"><h2>商户直连 · Creem</h2><span class="mode${live ? ' live' : ''}">${live ? '正式店铺 · 真实收款' : '官方测试店铺'}</span></div>
+    <p>商品 <code>${esc(direct.productId)}</code></p>
+    ${
+      estimate
+        ? `<div class="planOrder">
+      <div class="between"><strong>已核验 ${esc(estimate.sales)} 笔 · 商品金额 ${money('USD', estimate.gross)}</strong><b>服务费试算 ${money('USD', estimate.fee)}</b></div>
+      <p class="help">按项目当前费率 ${Number(estimate.bps) / 100}% 试算。仅统计已核实为 paid 的订单，不计税费、支付渠道费用或已冲销的订单，不会代扣。</p>
+    </div>`
+        : ''
+    }
+    <p class="help">仅展示当前店铺配置下最近 20 笔直连订单。由商户应用核验并交付。直连不增加模拟次数，不计入模拟对账。</p>
+    ${
+      orders.length
+        ? orders
+            .map(
+              (o) => `<article class="history">
+      <div class="between"><strong>${money('USD', o.amount)} · ${esc(label[o.status] ?? '未知')}</strong><span>${esc(o.createdAt.slice(0, 19).replace('T', ' '))} UTC</span></div>
+      <code>${esc(o.id)}</code></article>`,
+            )
+            .join('')
+        : '<p>暂无直连订单。</p>'
+    }
+  </section>`;
+}
+
 export function dashboardPage({
   username,
   csrf,
   projects,
   selected,
   orders = [],
+  statement,
+  direct,
+  merchantOrders,
+  merchantEstimate,
   totals,
   plan,
   apiKey,
@@ -592,7 +673,9 @@ export function dashboardPage({
       ${totalsCard('CNY', totals.CNY)}
       ${totalsCard('USD', totals.USD)}
     </div>
-    ${ordersCard(selected, orders)}`
+    ${ordersCard(selected, orders)}
+    ${statementCard(selected, csrf, statement)}
+    ${directCard(direct, merchantOrders, merchantEstimate)}`
     : welcome(csrf);
   return page(
     '开发者控制台',

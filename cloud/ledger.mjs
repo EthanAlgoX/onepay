@@ -1,3 +1,4 @@
+import { createStatements } from './statements.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { dirname } from 'node:path';
@@ -399,6 +400,7 @@ export function openLedger({ file, origin, apiKey, adminKey, now = Date.now, hol
   }
   return {
     db,
+    statements: createStatements(db, fail, now),
     project,
     authenticate,
     provision,

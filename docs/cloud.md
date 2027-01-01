@@ -1,8 +1,8 @@
-# OnePay v0.5.1 自托管计费服务
+# OnePay v0.6.0 自托管计费服务
 
 给 AI 工具加上「每人免费 1 次，用完购买 20 次包」。开发者负责用户登录、执行业务和保存结果，OnePay 负责项目、余额、订单、预留和扣次。一个实例可以为多个项目分别记账。
 
-**业务项目仅用于测试。** 支付宝和 Creem 订单都在本站模拟。确认支付只会写入测试数据库。任何拿到完整收银台链接的人都能确认或取消这笔测试订单。请勿将测试额度用于真实付费交付。业务订单不处理资金、不调用官方支付接口，也不会代收佣金。独立的[开发者门户](portal.md)允许平台运营者选择是否通过 Creem 销售 Pro 套餐。
+**默认次数包接口仅用于测试。** `/v1/checkouts` 的支付宝和 Creem 订单都在本站模拟。确认支付只会写入测试数据库。任何拿到完整收银台链接的人都能确认或取消这笔测试订单。请勿将测试额度用于真实付费交付。模拟订单不处理资金。自托管版的 [`/v1/direct` 商户直连](direct.md) 使用独立的商户凭据和订单表，可显式启用 Creem 测试或正式店铺。独立的[开发者门户](portal.md)允许平台运营者选择是否通过 Creem 销售 Pro 套餐。
 
 [回到首页](../README.md) · [OpenAPI 3.1](../cloud/openapi.json) · [Node.js SDK](../packages/sdk/README.md) · [MCP Server](../packages/mcp/README.md) · [生成副本](guide.md)
 
@@ -89,6 +89,7 @@ JS
 | `GET /v1/customers/{customerId}/balance` | 可用次数、预留次数和各渠道余额 | `balance` |
 | `POST /v1/checkouts` | 传 `customerId` 和 `channel`，请求头必须有 `Idempotency-Key` | `createCheckout` |
 | `GET /v1/orders/{id}` | 查询单笔，确认 `status`，收银台链接只给对应买家 | `getOrder` |
+| `GET /v1/settlements` | [模拟对账](settlements.md)的待对账汇总和最近 20 批，按币种分开 | `settlements` |
 | `GET /v1/orders` | 可按 `customerId`、`limit`、`cursor` 翻页，默认每页 20 条 | `listOrders` |
 | `POST /v1/orders/{id}/refund` | 模拟整笔退款，撤销未使用的次数 | `refund` |
 | `POST /v1/reservations` | 传 `customerId` 和 `taskId`，预留 1 次 | `reserve` |
@@ -157,7 +158,7 @@ sequenceDiagram
 
 > 查看当前项目的报价和 demo-user 的可用次数，不要下单。
 
-默认 5 个查询工具。显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥。项目密钥在 REST 层仍可写入，请隔离进程。
+默认 6 个查询工具。显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥。项目密钥在 REST 层仍可写入，请隔离进程。
 
 ## 自托管与数据持久化
 
@@ -174,6 +175,9 @@ Compose 只向本机发布端口。数据保存在命名卷 `onepay-data`，与�
 
 | 服务端变量 | 配置 |
 | --- | --- |
+| `ONEPAY_REGISTRATION` | `0` 关闭、`1` 开放、`invite` [凭一次性邀请码注册](invites.md) |
+| `ONEPAY_MERCHANTS_FILE` | 可选的[商户直连](direct.md)私有 JSON 文件，缺省关闭 |
+| `ONEPAY_DIRECT_ENABLE_LIVE` | 商户正式直连另需 `1`、HTTPS、正式店铺和签名密钥，默认关闭 |
 | `ONEPAY_API_KEY` | 必填，默认项目密钥，`op_test_` 加 32 字节随机数的 64 位小写十六进制编码 |
 | `ONEPAY_ADMIN_KEY` | 可选，`op_admin_` 加独立的 64 位随机十六进制串。省略则关闭管理接口 |
 | `ONEPAY_PUBLIC_URL` | 对外服务的完整源地址，例如 `https://billing.example.com`。不带路径，只有本机允许 HTTP |
@@ -183,7 +187,7 @@ Compose 只向本机发布端口。数据保存在命名卷 `onepay-data`，与�
 
 将 [Dockerfile](../Dockerfile) 部署到自己的容器平台时，设置独立的测试密钥、准确的 HTTPS 源地址和持久卷。让容器中的 `node` 用户有权写入 `/data`。保持单实例，配置 `/healthz` 探活。使用 Railway 时，请按 [Railway 部署指引](../deploy/railway/README.md) 在独立空项目里配置域名和私有变量，再核对[环境配置](../deploy/railway/.railway/railway.ts)的变更计划。容器仅在以 root 初始化卷时修改挂载目录的所有者，随即切换到普通用户启动服务。
 
-反向代理负责 TLS，限制管理路由的访问范围，屏蔽 `Authorization`、`/checkout/*`、请求体及响应中的私有字段。不要公开本地工作台或测试数据库。容器包含计费 API、开发者门户、模拟收银台及可选的 Creem 套餐适配器，不含工作台、MCP 和本机配置。公网的注册与套餐设置参阅[门户部署指南](portal.md)。本仓库不提供长期托管地址。
+反向代理负责 TLS，限制管理路由的访问范围，屏蔽 `Authorization`、`/checkout/*`、请求体及响应中的私有字段。不要公开本地工作台或测试数据库。容器包含计费 API、开发者门户、模拟收银台及可选的 Creem 套餐与商户直连适配器，不含工作台、MCP 和本机配置。公网的注册与套餐设置参阅[门户部署指南](portal.md)。本仓库不提供长期托管地址。
 
 ## 运行检查
 

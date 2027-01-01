@@ -311,3 +311,51 @@ test('edge console purchase resumes the same task exactly once on the SDK ledger
   assert.equal(refunded.totals.USD.fee, 0);
   assert.equal((await client.getOrder(id)).status, 'refunded');
 });
+
+test('edge batch includes a refund once, rejects stale or duplicate closes, and protects downloads', async (t) => {
+  const f = fixture(t),
+    { project, client } = await f.create();
+  const path = '/' + project.id;
+  const close = (revision) => f.manage(owner, path + '/close', { revision });
+  const snapshot = async () => (await (await f.manage(owner, path)).json()).data.statement;
+  const paid = async (channel) => {
+    const order = await checkout(client, channel, channel);
+    submitted(await (await f.form(order))());
+    return order;
+  };
+  const a = await paid('alipay');
+  const stale = await snapshot();
+  const b = await paid('creem');
+  assert.equal((await close(stale.revision)).status, 409);
+  const ready = await snapshot();
+  assert.equal((await f.manage(otherOwner, path + '/close', { revision: ready.revision })).status, 404);
+  assert.deepEqual(
+    (await Promise.all([close(ready.revision), close(ready.revision)])).map((x) => x.status).sort(),
+    [200, 409],
+  );
+  const doc = await client.settlements();
+  assert.equal(doc.batches.length, 1);
+  assert.equal(doc.batches[0].totals.CNY.net, 1970);
+  assert.equal(doc.batches[0].totals.USD.net, 494);
+  assert.ok(!('revision' in doc));
+  const csv = path + '/settlements/' + doc.batches[0].id + '.csv';
+  const initial = await (await f.manage(owner, csv)).text();
+  assert.ok(initial.includes(a.id) && initial.includes(b.id) && !initial.includes(customerId));
+  assert.equal((await f.manage(otherOwner, csv)).status, 404);
+  assert.equal((await f.manage(null, csv)).status, 401);
+  await client.refund(b.id);
+  await client.refund(b.id);
+  assert.equal(await (await f.manage(owner, csv)).text(), initial);
+  const refund = await snapshot();
+  assert.deepEqual(refund.pending.USD, {
+    sales: 0,
+    refunds: 1,
+    gross: 0,
+    reversed: 499,
+    fee: -5,
+    net: -494,
+  });
+  assert.equal((await close(refund.revision)).status, 200);
+  assert.equal((await snapshot()).revision, null);
+  assert.equal((await client.settlements()).batches.length, 2);
+});

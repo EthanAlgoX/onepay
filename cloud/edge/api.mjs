@@ -100,6 +100,7 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
 
 function apiCall(book, project, path, post, data, key, query) {
   if (!post && path === '/v1/project') return project;
+  if (!post && path === '/v1/settlements') return book.report();
   let found = path.match(/^\/v1\/customers\/([^/]+)\/balance$/);
   if (found && !post) return book.balance(found[1]);
   if (path === '/v1/orders' && !post) {
@@ -159,18 +160,31 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
     return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
   }
   const route = path.match(
-    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund))?$/,
+    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close))?$/,
   );
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
   return projectOp(db, origin, 'id=? AND owner=?', [route[1], owner], async (book, project, row) => {
-    const summary = () => ({
+    const revision = async () => {
+      const items = book.unposted();
+      return items.length ? hash(JSON.stringify([project.id, items])) : null;
+    };
+    const summary = async () => ({
+      statement: { ...book.report(), revision: await revision() },
       project,
       balance: book.balance(buyer),
       totals: book.totals(),
       orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
     });
     if (!post) return summary();
+    if (action === 'close') {
+      fields(data, ['revision']);
+      const current = await revision();
+      if (!current || data.revision !== current)
+        fail(409, 'statement_changed', '待对账明细已变化，请刷新后重新核对。');
+      book.closeStatement();
+      return summary();
+    }
     if (action === 'rotate') {
       fields(data, []);
       const apiKey = 'op_test_' + random(32);
@@ -200,12 +214,12 @@ async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) 
       const result = rewrite(data.text);
       check(result?.trim(), '请更换示例重试。');
       book.settle(hold.id, 'commit');
-      return { ...summary(), result };
+      return { ...(await summary()), result };
     }
     if (action === 'checkout') {
       fields(data, ['channel', 'requestId']);
       const order = book.checkout({ channel: data.channel, customerId: buyer }, data.requestId);
-      return { ...summary(), selectedId: order.id };
+      return { ...(await summary()), selectedId: order.id };
     }
     fields(data, ['id']);
     if (action === 'refund') book.refund(data.id);
@@ -240,7 +254,25 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite) {
     if (!db) fail(503, 'unavailable', '数据库暂不可用。');
     if (path === '/healthz' && !post) {
       await db.prepare('SELECT id FROM projects LIMIT 1').first();
-      return json({ ok: true, version: '0.5.1', mode: 'test', planMode: 'mock', storage: 'd1' });
+      return json({ ok: true, version: '0.6.0', mode: 'test', planMode: 'mock', storage: 'd1' });
+    }
+    const statementPath = path.match(
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/settlements\/(stl_[a-f0-9]{32})\.csv$/,
+    );
+    if (!post && statementPath) {
+      if (!ownerId) denied();
+      const [, projectId, batchId] = statementPath;
+      const owner = await hash('onepay-owner/' + ownerId);
+      const csv = await projectOp(db, origin, 'id=? AND owner=?', [projectId, owner], (book) =>
+        book.csv(batchId),
+      );
+      return new Response(csv, {
+        headers: {
+          ...headers,
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="onepay-' + batchId + '.csv"',
+        },
+      });
     }
     if (path.startsWith('/console/')) {
       if (post) originCheck(request, origin);

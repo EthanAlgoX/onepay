@@ -1,6 +1,6 @@
 # OnePay MCP Server
 
-通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 5 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付宝或 Creem 发起付款。
+通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 6 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付宝或 Creem 发起付款。
 
 ## 接入客户端
 
@@ -32,7 +32,7 @@
 
 | 环境变量 | 说明 |
 | --- | --- |
-| `ONEPAY_API_KEY` | 必填。使用服务端签发的项目测试密钥，前缀为 `op_test_`。不接受管理密钥 |
+| `ONEPAY_API_KEY` | 必填。使用服务端签发的项目测试密钥，前缀为 `op_test_`。不接受管理密钥或 `op_direct_` 商户密钥 |
 | `ONEPAY_BASE_URL` | 默认 `http://127.0.0.1:8787`。远程服务使用 HTTPS，填写源站地址，不加 `/v1` |
 | `ONEPAY_SITES_TOKEN` | 仅连接私有 ChatGPT Site 时注入对应站点的令牌原文，不加 `Bearer` 前缀。其他部署省略此变量，不要设为空字符串 |
 | `ONEPAY_MCP_ALLOW_WRITES` | 默认为关闭。仅值 `1` 注册写入工具，改动后重启子进程 |
@@ -49,6 +49,7 @@
 | `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数 |
 | `onepay_get_order` | `orderId` | 单笔模拟订单及余额 |
 | `onepay_list_orders` | 可选 `customerId`、`limit`、`cursor` | 项目订单，单页 1 至 100 条。把 `nextCursor` 用作下一页的 `cursor` |
+| `onepay_settlements` | `{}` | 当前项目待对账的模拟交易和最近 20 个批次。按人民币、美元分别统计，不会生成批次或转账 |
 | `onepay_get_reservation` | `reservationId` | 查询预留状态和过期时间 |
 
 | 可选写入工具 | 参数 | 使用时机 |
@@ -58,6 +59,8 @@
 | `onepay_commit` | `reservationId` | 原任务成功后确认消耗 1 次 |
 | `onepay_release` | `reservationId` | 原任务失败或用户取消时归还预留次数 |
 
+`onepay_settlements` 需要 OnePay v0.6 服务。返回的 `pending` 和 `batches[].totals` 均包含 `CNY`、`USD` 两组数据。每组包含成交与退款笔数 `sales`、`refunds`，成交额与退款额 `gross`、`reversed`，以及试算服务费 `fee` 和净额 `net`。跨批退款可以产生负服务费及负净额。查询不包含商户直连订单。
+
 金额单位为分或美分，`feeBps` 单位为基点。客户号、任务号、幂等键最长 128 个字符，首字符是英文字母或数字，其余可以包含 `_ . : -`。为每位客户提供不含个人信息的稳定 ID。
 
 工具调用成功时，`structuredContent` 包含结果，同时提供 JSON 文本。OnePay API 返回错误时，`isError` 为真，`structuredContent.error.code` 包含错误码。参数不合法时，MCP 客户端或服务端可能在发出 HTTP 请求之前直接拒绝调用。
@@ -65,6 +68,8 @@
 ## 可以交给助手的指令
 
 > 查询当前 OnePay 项目的次数包价格和客户 demo-user 的剩余额度。只查询，不创建订单。
+
+> 用 onepay_settlements 查待对账的模拟订单和最近一批账单，按 CNY、USD 分别列出成交额、退款额、服务费和净额，转换成元和美元显示。
 
 启用写入后，可用下面的例子验证预留和归还。
 

@@ -32,7 +32,7 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     }),
   );
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 9);
+  assert.equal(tools.length, 10);
   async function call(name, args, expectedError = false) {
     const reply = await client.callTool({ name: 'onepay_' + name, arguments: args });
     assert.equal(Boolean(reply.isError), expectedError, name);
@@ -97,4 +97,14 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     assert.deepEqual(list.items, [receipt]);
     assert.equal(JSON.stringify(list).includes(url.pathname), false);
   }
+
+  const report = await call('settlements', {});
+  assert.deepEqual(report, {
+    pending: {
+      CNY: { sales: 1, refunds: 0, gross: 1990, reversed: 0, fee: 20, net: 1970 },
+      USD: { sales: 1, refunds: 0, gross: 499, reversed: 0, fee: 5, net: 494 },
+    },
+    batches: [],
+  });
+  assert.deepEqual(await call('settlements', {}), report);
 });

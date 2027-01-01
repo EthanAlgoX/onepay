@@ -1,3 +1,4 @@
+import { movements, makeBatch, sealOrders, statementCSV } from '../settlements.mjs';
 // One request, one project snapshot. The caller commits its version atomically.
 function fail(status, code, message) {
   throw Object.assign(new Error(message), { status, code });
@@ -278,7 +279,31 @@ export function createBook(project, state, origin, now = Date.now()) {
     }
     return sums;
   }
+  function report() {
+    const { totals } = movements(orders);
+    return { pending: totals, batches: (state.batches || []).slice(-20).reverse() };
+  }
+  function unposted() {
+    return movements(orders).rows;
+  }
+  function closeStatement() {
+    const { totals, rows } = movements(orders);
+    if (!rows.length) fail(409, 'statement_changed', '没有待对账的明细。');
+    const batch = makeBatch(totals, now);
+    sealOrders(orders, batch.id);
+    (state.batches ??= []).push(batch);
+    return batch;
+  }
+  function csv(batchId) {
+    const batch = state.batches?.find((b) => b.id === batchId);
+    if (!batch) fail(404, 'not_found', '找不到该批次。');
+    return statementCSV(batch, movements(orders, batchId).rows);
+  }
   return {
+    report,
+    unposted,
+    closeStatement,
+    csv,
     balance,
     checkout,
     order: (id) => orderJson(find(id)),

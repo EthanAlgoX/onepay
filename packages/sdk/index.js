@@ -33,14 +33,18 @@ function validateSitesToken(baseUrl, token) {
     typeof token !== 'string' ||
     token.length > 8192 ||
     !/^[a-zA-Z0-9._~+/-]+=*$/.test(token) ||
-    /^op_(?:test|admin)_[a-f0-9]{64}$/i.test(token)
+    /^op_(?:test|admin|direct)_[a-f0-9]{64}$/i.test(token)
   ) {
     throw new TypeError('A raw Sites access token is required.');
   }
 }
 
 function identifier(name, value) {
-  if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value)) {
+  if (
+    typeof value !== 'string' ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value) ||
+    /^op_(?:test|admin|direct)_[0-9a-f]{64}$/i.test(value)
+  ) {
     throw new TypeError(name + ' must be a valid OnePay identifier.');
   }
   return value;
@@ -48,40 +52,41 @@ function identifier(name, value) {
 
 function safeText(value, fallback) {
   if (typeof value !== 'string' || !value || value.length > 512) return fallback;
-  return value.replace(/op_test_[0-9a-f]{64}/gi, '[REDACTED]').replace(/[\u0000-\u001f\u007f]/g, ' ');
+  return value
+    .replace(/op_(?:test|admin|direct)_[0-9a-f]{64}/gi, '[REDACTED]')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ');
 }
 
-export class OnePay {
-  #origin;
-  #key;
-  #sitesToken;
-  #fetch;
-  #timeout;
-
-  constructor({ baseUrl, apiKey, sitesToken, fetch = globalThis.fetch, timeoutMs = 10000 } = {}) {
-    this.#origin = serviceOrigin(baseUrl);
-    if (typeof apiKey !== 'string' || !/^op_test_[a-f0-9]{64}$/.test(apiKey)) {
+// The caller cannot supply a different path prefix or swap credential types.
+function transport(
+  { baseUrl, apiKey, sitesToken, fetch = globalThis.fetch, timeoutMs = 10000 },
+  direct,
+) {
+  const origin = serviceOrigin(baseUrl);
+  if (direct) {
+    if (typeof apiKey !== 'string' || !/^op_direct_[a-f0-9]{64}$/.test(apiKey))
+      throw new TypeError('A valid OnePay direct merchant key is required.');
+    if (sitesToken !== undefined)
+      throw new TypeError('Merchant orders do not support Sites credentials.');
+  } else {
+    if (typeof apiKey !== 'string' || !/^op_test_[a-f0-9]{64}$/.test(apiKey))
       throw new TypeError('A valid OnePay project test key is required.');
-    }
-    if (typeof fetch !== 'function') throw new TypeError('fetch must be a function.');
-    if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
-      throw new TypeError('timeoutMs must be a positive 32-bit integer.');
-    }
     validateSitesToken(baseUrl, sitesToken);
-    this.#sitesToken = sitesToken;
-    this.#key = apiKey;
-    this.#fetch = fetch;
-    this.#timeout = timeoutMs;
   }
+  if (typeof fetch !== 'function') throw new TypeError('fetch must be a function.');
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
+    throw new TypeError('timeoutMs must be a positive 32-bit integer.');
+  }
+  const prefix = origin + (direct ? '/v1/direct' : '/v1');
 
   // Never implicitly retry a write. A transport failure may follow a successful commit.
-  async #request(path, body, idempotencyKey) {
-    const signal = AbortSignal.timeout(this.#timeout);
-    const bearer = 'Bearer ' + this.#key;
-    const sitesBearer = this.#sitesToken && 'Bearer ' + this.#sitesToken;
+  return async function request(path, body, idempotencyKey) {
+    const signal = AbortSignal.timeout(timeoutMs);
+    const bearer = 'Bearer ' + apiKey;
+    const sitesBearer = sitesToken && 'Bearer ' + sitesToken;
     let response, payload;
     try {
-      response = await this.#fetch(this.#origin + '/v1' + path, {
+      response = await fetch(prefix + path, {
         method: body ? 'POST' : 'GET',
         redirect: 'error',
         cache: 'no-store',
@@ -98,14 +103,14 @@ export class OnePay {
       });
       if (response.redirected || (response.status >= 300 && response.status < 400)) throw Error();
       payload = await response.json();
-      // Reject echoed site credentials before exposing data, errors or request IDs.
+      // Reject reflected merchant or site credentials before exposing a response.
+      const credential = direct ? apiKey : sitesToken;
       if (
-        this.#sitesToken &&
-        (JSON.stringify(payload).includes(this.#sitesToken) ||
-          response.headers.get('x-request-id')?.includes(this.#sitesToken))
-      ) {
+        credential &&
+        (JSON.stringify(payload).includes(credential) ||
+          response.headers.get('x-request-id')?.includes(credential))
+      )
         throw Error();
-      }
     } catch {
       if (signal.aborted) throw new OnePayError(0, 'timeout', 'OnePay request timed out.');
       if (!response) throw new OnePayError(0, 'network_error', 'OnePay connection failed.');
@@ -124,6 +129,14 @@ export class OnePay {
       throw new OnePayError(response.status, 'invalid_response', 'Missing OnePay response data.');
     }
     return payload.data;
+  };
+}
+
+export class OnePay {
+  #request;
+
+  constructor(options = {}) {
+    this.#request = transport(options, false);
   }
 
   async project() {
@@ -162,6 +175,10 @@ export class OnePay {
     return this.#request('/orders' + (query.size ? '?' + query : ''));
   }
 
+  async settlements() {
+    return this.#request('/settlements');
+  }
+
   async refund(orderId) {
     return this.#request('/orders/' + identifier('orderId', orderId) + '/refund', {});
   }
@@ -183,5 +200,74 @@ export class OnePay {
 
   async release(id) {
     return this.#request('/reservations/' + identifier('reservationId', id) + '/release', {});
+  }
+}
+
+const directId = (id) => typeof id === 'string' && /^dir_[a-f0-9]{32}$/.test(id);
+function directPath(id) {
+  if (!directId(id)) throw new TypeError('A valid direct order ID is required.');
+  return '/orders/' + id;
+}
+
+// Validate the direct receipt before the caller can treat it as a paid order.
+function receipt(order, expected) {
+  const { id, customerId, amount, currency, mode, status, createdAt, checkoutUrl } = order;
+  if (
+    !directId(id) ||
+    (expected.id && id !== expected.id) ||
+    (expected.customerId && customerId !== expected.customerId) ||
+    typeof customerId !== 'string' ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(customerId) ||
+    !Number.isSafeInteger(amount) ||
+    amount < 1 ||
+    currency !== 'USD' ||
+    !['test', 'live'].includes(mode) ||
+    !['creating', 'pending', 'paid', 'cancelled', 'refunded'].includes(status) ||
+    typeof createdAt !== 'string' ||
+    !Number.isFinite(Date.parse(createdAt)) ||
+    (checkoutUrl !== undefined &&
+      (status !== 'pending' ||
+        typeof checkoutUrl !== 'string' ||
+        !(
+          mode === 'test'
+            ? /^https:\/\/(?:www\.)?creem\.io\/test\/checkout\/prod_[\w-]+\/ch(?:k)?_[\w-]+$/
+            : /^https:\/\/(?:(?:www\.)?creem\.io\/checkout\/prod_[\w-]+\/|checkout\.creem\.io\/)ch(?:k)?_[\w-]+$/
+        ).test(checkoutUrl)))
+  )
+    throw new OnePayError(200, 'invalid_response', 'Invalid OnePay direct order.');
+  return {
+    id,
+    customerId,
+    amount,
+    currency,
+    mode,
+    status,
+    createdAt,
+    ...(checkoutUrl && { checkoutUrl }),
+  };
+}
+
+export class OnePayDirect {
+  #request;
+
+  constructor(options = {}) {
+    this.#request = transport(options, true);
+  }
+
+  async createCheckout({ customerId, idempotencyKey }) {
+    const order = await this.#request(
+      '/checkouts',
+      { customerId: identifier('customerId', customerId) },
+      identifier('idempotencyKey', idempotencyKey),
+    );
+    return receipt(order, { customerId });
+  }
+
+  async getOrder(id) {
+    return receipt(await this.#request(directPath(id)), { id });
+  }
+
+  async sync(id) {
+    return receipt(await this.#request(directPath(id) + '/sync', {}), { id });
   }
 }

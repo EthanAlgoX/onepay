@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createCloud } from './server.mjs';
 process.umask(0o077);
 if (existsSync('.data/cloud.env')) process.loadEnvFile('.data/cloud.env');
@@ -10,9 +10,26 @@ if (!['127.0.0.1', '::1', 'localhost'].includes(host) && !env.ONEPAY_PUBLIC_URL)
   throw Error('Set ONEPAY_PUBLIC_URL when binding a non-loopback interface');
 if (!env.ONEPAY_API_KEY) throw Error('Run npm run cloud:init locally or set ONEPAY_API_KEY');
 const mode = env.ONEPAY_PLAN_MODE || 'mock';
+function merchantSettings(file) {
+  if (!file) return [];
+  try {
+    const stat = statSync(file);
+    if (!stat.isFile() || stat.size > 1048576) throw Error();
+    const list = JSON.parse(readFileSync(file, 'utf8'));
+    if (!Array.isArray(list)) throw Error();
+    return list;
+  } catch {
+    throw Error('Check ONEPAY_MERCHANTS_FILE. Expected a private JSON array up to 1 MiB.');
+  }
+}
+const merchants = merchantSettings(env.ONEPAY_MERCHANTS_FILE);
 const server = createCloud({
+  merchants,
+  allowDirectLive: env.ONEPAY_DIRECT_ENABLE_LIVE === '1',
   registration:
-    env.ONEPAY_REGISTRATION === '1' || (!env.ONEPAY_REGISTRATION && !origin.startsWith('https://')),
+    env.ONEPAY_REGISTRATION === 'invite'
+      ? 'invite'
+      : env.ONEPAY_REGISTRATION === '1' || (!env.ONEPAY_REGISTRATION && !origin.startsWith('https://')),
   billing: {
     mode,
     amount: Number(env.ONEPAY_PRO_CENTS || 990),
@@ -30,7 +47,12 @@ const server = createCloud({
 });
 server.listen(port, host, () =>
   console.log(
-    'OnePay 0.5.1 / project orders: simulated / platform plan: ' + mode + ' / ' + new URL(origin).origin,
+    'OnePay 0.6.0 / credit packs: simulated / direct: ' +
+      (merchants.some((m) => m.mode === 'live') ? 'LIVE' : merchants.length ? 'test' : 'off') +
+      ' / platform plan: ' +
+      mode +
+      ' / ' +
+      new URL(origin).origin,
   ),
 );
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());

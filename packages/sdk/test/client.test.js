@@ -12,7 +12,7 @@ const options = { baseUrl, apiKey };
 const siteUrl = 'https://demo-pay.id-123.chatgpt.site';
 const sitesToken = 'synthetic_credential_only_123';
 
-test('ten API methods bind paths, headers and request bodies and unwrap data', async () => {
+test('test project API methods bind paths, headers and request bodies and unwrap data', async () => {
   const calls = [];
   const client = new OnePay({
     ...options,
@@ -47,6 +47,7 @@ test('ten API methods bind paths, headers and request bodies and unwrap data', a
   await client.getOrder('ord_1');
   await client.listOrders();
   await client.listOrders({ customerId, limit: 2, cursor: 'a+/=&' });
+  await client.settlements();
   await client.refund('ord_1');
   await client.reserve({ customerId, taskId, amount: 7 });
   await client.getReservation('res_1');
@@ -60,6 +61,7 @@ test('ten API methods bind paths, headers and request bodies and unwrap data', a
     ['/orders/ord_1', undefined, undefined],
     ['/orders', undefined, undefined],
     ['/orders?customerId=acct%3A12.34&limit=2&cursor=a%2B%2F%3D%26', undefined, undefined],
+    ['/settlements', undefined, undefined],
     ['/orders/ord_1/refund', {}, undefined],
     ['/reservations', { customerId, taskId }, undefined],
     ['/reservations/res_1', undefined, undefined],

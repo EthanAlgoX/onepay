@@ -57,7 +57,7 @@ export function createPortal(ledger, options) {
   const { origin, registration = true } = options;
   const secure = origin.startsWith('https:');
   const cookieName = secure ? '__Host-onepay_session' : 'onepay_dev_' + (new URL(origin).port || 80);
-  const accounts = createAccounts({ db, now: options.now });
+  const accounts = createAccounts({ db, now: options.now, registration });
   const plans = createPlans({
     db,
     origin,
@@ -139,6 +139,10 @@ export function createPortal(ledger, options) {
           selected,
           orders,
           totals: summary(selected),
+          statement: selected ? ledger.statements.report(selected, true) : null,
+          direct: selected ? options.direct?.describe(selected.id) : null,
+          merchantEstimate: selected ? options.direct?.estimate?.(selected.id) : null,
+          merchantOrders: selected ? options.direct?.list(selected.id) : [],
           plan: plans.plan(user.id),
           ...extra,
         }),
@@ -155,13 +159,15 @@ export function createPortal(ledger, options) {
       if (auth) {
         if (user) return redirect('/portal');
         if (!post) return html(200, authPage({ signup, registration }));
-        fields(data, ['username', 'password']);
-        if (signup && !registration) fail(403, 'registration_closed', '暂未开放注册。');
-        const result = await accounts[signup ? 'register' : 'login'](
-          data.username,
-          data.password,
-          address,
+        fields(
+          data,
+          signup && registration === 'invite'
+            ? ['username', 'password', 'invite']
+            : ['username', 'password'],
         );
+        const result = signup
+          ? await accounts.register(data.username, data.password, address, data.invite)
+          : await accounts.login(data.username, data.password, address);
         cookie(result.token);
         return redirect('/portal');
       }
@@ -215,6 +221,26 @@ export function createPortal(ledger, options) {
         });
         selectedId = issued.project.id;
         return dashboard(200, { apiKey: issued.apiKey, notice: '已创建项目，请立即保存下方配置。' });
+      }
+      const statementMatch = path.match(
+        /^\/portal\/projects\/(prj_[0-9a-f]{32})\/settlements(?:\/(stl_[a-f0-9]{32})\.csv)?$/,
+      );
+      if (statementMatch) {
+        const [, id, batchId] = statementMatch;
+        const project = projectFor(user.id, id);
+        selectedId = id;
+        if (!post && batchId) {
+          const csv = ledger.statements.csv(project, batchId);
+          res.writeHead(200, {
+            'Content-Type': 'text/csv; charset=utf-8',
+            'Content-Disposition': 'attachment; filename="onepay-' + batchId + '.csv"',
+          });
+          return res.end(csv);
+        }
+        if (!post || batchId) missing();
+        fields(data, ['revision']);
+        ledger.transact(() => ledger.statements.close(project, data.revision));
+        return redirect('/portal?project=' + id + '#statements');
       }
       const projectMatch = path.match(
         /^\/portal\/projects\/(prj_[0-9a-f]{32})\/(rotate|status|demo|export\.csv)$/,

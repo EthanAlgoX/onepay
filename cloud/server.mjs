@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { ApiError, check, fail, fields, openLedger } from './ledger.mjs';
 import { checkoutPage, errorPage, landingPage } from './pages.mjs';
 
+import { createDirect } from './direct.mjs';
 import { createPortal } from './portal.mjs';
 
-export const version = '0.5.1';
+export const version = '0.6.0';
 const isLocal = (host) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function serviceOrigin(input) {
   const url = new URL(input);
@@ -65,6 +66,7 @@ function route(ledger, method, url, bearer, data, key) {
   ledger.sweep(p);
   return ledger.transact(() => {
     if (get && path === '/v1/project') return p;
+    if (get && path === '/v1/settlements') return ledger.statements.report(p);
     const customer = path.match(/^\/v1\/customers\/([^/]+)\/balance$/);
     if (get && customer) return ledger.balance(p, customer[1]);
     if (post && path === '/v1/checkouts') return ledger.checkout(p, data, key);
@@ -89,14 +91,33 @@ function route(ledger, method, url, bearer, data, key) {
   });
 }
 
-// Project orders always use the simulator. Only developer plans can use Creem.
+// Credit packs, merchant-direct orders and operator plans use independent credentials.
 export function createCloud(options) {
   const origin = serviceOrigin(options.origin);
   const publicURL = new URL(origin);
   const ledger = openLedger({ ...options, origin });
-  let portal;
+  let portal, direct;
   try {
-    portal = createPortal(ledger, { ...options, origin });
+    const merchants = options.merchants ?? [];
+    if (!Array.isArray(merchants)) throw Error('Invalid direct merchant settings');
+    const credentials = new Set(
+      [options.billing?.apiKey, options.billing?.webhookSecret].filter(Boolean),
+    );
+    for (const merchant of merchants) {
+      for (const secret of [merchant?.key, merchant?.apiKey, merchant?.webhookSecret].filter(Boolean)) {
+        if (credentials.has(secret))
+          throw Error('Use distinct credentials for each merchant and platform plan');
+        credentials.add(secret);
+      }
+    }
+    direct = createDirect(ledger, {
+      origin,
+      merchants,
+      allowLive: options.allowDirectLive === true,
+      fetchImpl: options.directFetch,
+      now: options.now,
+    });
+    portal = createPortal(ledger, { ...options, origin, direct });
   } catch (error) {
     ledger.close();
     throw error;
@@ -158,6 +179,18 @@ export function createCloud(options) {
           browser = true;
           return await portal.handle({ req, res, url, read, html });
         }
+        if (req.method === 'GET' && url.pathname === '/direct/return')
+          return html(
+            200,
+            '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OnePay · 订单查询</title><main style="max-width:34rem;font:17px/1.7 system-ui;margin:12vh auto;padding:24px"><h1>请返回原应用查询订单</h1><p>此页不确认付款，也不会发放额度。请在原应用核对收款结果，避免重复支付。</p></main></html>',
+          );
+        const hook = url.pathname.match(/^\/webhooks\/direct\/(prj_(?:default|[0-9a-f]{32}))$/);
+        if (req.method === 'POST' && hook) {
+          check(!url.search, 'Query parameters are not supported');
+          const raw = await read(req, 'application/json', true);
+          await direct.webhook(hook[1], raw, req.headers['creem-signature']);
+          return json(200, { received: true });
+        }
         if (req.method === 'POST' && url.pathname === '/webhooks/creem') {
           const raw = await read(req, 'application/json', true);
           await portal.webhook(raw, req.headers['creem-signature']);
@@ -183,6 +216,17 @@ export function createCloud(options) {
         if (req.headers.origin) fail(403, 'server_only', 'The developer API is server-to-server only');
         const bearer = req.headers.authorization?.match(/^Bearer ([a-zA-Z0-9_]+)$/)?.[1];
         const data = req.method === 'POST' ? await read(req, 'application/json') : undefined;
+        if (url.pathname.startsWith('/v1/direct/')) {
+          check(!url.search, 'Query parameters are not supported');
+          const result = await direct.request(
+            bearer,
+            req.method,
+            url.pathname,
+            data,
+            req.headers['idempotency-key'],
+          );
+          return json(200, { data: result });
+        }
         const result = route(ledger, req.method, url, bearer, data, req.headers['idempotency-key']);
         return json(200, { data: result });
       } catch (e) {

@@ -190,3 +190,28 @@ test('portal demo receipts, API and CSV agree on both simulated channels', async
     assert.equal(order.net, order.amount - order.fee);
   }
 });
+
+test('only project owner can close a statement and download its lines', async (t) => {
+  const { request, signIn, create } = await fixture(t);
+  const user = await signIn('creator'),
+    other = await signIn('other');
+  const { path, key } = await create(user);
+  const checkout = (await user.post(path + '/demo', { channel: 'alipay' })).headers.get('location');
+  const nonce = (await request(checkout)).text.match(/name="nonce" value="([^"]+)"/)?.[1];
+  assert.equal((await request(checkout, { body: { action: 'pay', nonce } })).status, 303);
+  const revision = (await user.get('/portal')).text.match(/name="revision" value="([0-9a-f]+)"/)?.[1];
+  assert.ok(revision);
+  const url = path + '/settlements';
+  assert.equal((await other.post(url, { revision })).status, 404);
+  assert.equal((await user.post(url, { revision }, 'https://elsewhere.example')).status, 403);
+  assert.equal((await user.post(url, { revision })).status, 303);
+  assert.equal((await user.post(url, { revision })).status, 409);
+  const report = JSON.parse((await request('/v1/settlements', { key })).text).data;
+  assert.equal(report.batches.length, 1);
+  assert.ok(!report.revision);
+  const csv = url + '/' + report.batches[0].id + '.csv';
+  assert.equal((await other.get(csv)).status, 404);
+  const lines = await user.get(csv);
+  assert.ok(lines.text.includes('sale,CNY,2990,30,2960'));
+  assert.ok(!lines.text.includes(key) && !lines.text.includes('demo-buyer'));
+});

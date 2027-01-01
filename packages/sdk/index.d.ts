@@ -66,6 +66,28 @@ export interface OrderPage {
   nextCursor: string | null;
 }
 
+/** Simulated amounts in fen (CNY) or cents (USD). */
+export interface SettlementBucket {
+  sales: number;
+  refunds: number;
+  gross: number;
+  reversed: number;
+  /** A refund can reverse fees and produce a negative fee or net amount. */
+  fee: number;
+  net: number;
+}
+export type SettlementTotals = Record<'CNY' | 'USD', SettlementBucket>;
+export interface SettlementBatch {
+  id: string;
+  createdAt: string;
+  totals: SettlementTotals;
+}
+export interface SettlementReport {
+  pending: SettlementTotals;
+  /** Up to 20 recent batches. */
+  batches: SettlementBatch[];
+}
+
 export interface ReserveInput {
   customerId: string;
   /** An application-defined ID for one logical task. */
@@ -97,9 +119,40 @@ export class OnePay {
   createCheckout(input: CreateCheckoutInput): Promise<Order>;
   getOrder(orderId: string): Promise<Order>;
   listOrders(query?: OrderQuery): Promise<OrderPage>;
+  settlements(): Promise<SettlementReport>;
   refund(orderId: string): Promise<Order>;
   reserve(input: ReserveInput): Promise<Reservation>;
   getReservation(id: string): Promise<Reservation>;
   commit(id: string): Promise<Reservation>;
   release(id: string): Promise<Reservation>;
+}
+
+/** Self-hosted sites only. Keep the merchant authentication key on your server. */
+export interface OnePayDirectOptions extends Pick<OnePayOptions, 'baseUrl' | 'timeoutMs' | 'fetch'> {
+  /** op_direct_ merchant key issued by the operator. Never use a Creem secret here. */
+  apiKey: string;
+  sitesToken?: never;
+}
+
+export interface DirectOrder {
+  id: string;
+  customerId: string;
+  /** Product price in USD cents. */
+  amount: number;
+  currency: 'USD';
+  createdAt: string;
+  mode: 'test' | 'live';
+  status: 'creating' | 'pending' | 'paid' | 'cancelled' | 'refunded';
+  /** Only available for pending orders when checkout is enabled. */
+  checkoutUrl?: string;
+}
+
+export class OnePayDirect {
+  constructor(options: OnePayDirectOptions);
+  createCheckout(
+    input: Pick<CreateCheckoutInput, 'customerId' | 'idempotencyKey'>,
+  ): Promise<DirectOrder>;
+  getOrder(id: string): Promise<DirectOrder>;
+  /** Ask the self-hosted server to verify the latest status with Creem. */
+  sync(id: string): Promise<DirectOrder>;
 }

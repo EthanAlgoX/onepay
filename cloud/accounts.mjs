@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fail } from './ledger.mjs';
+import { createInvites } from './invites.mjs';
 
 const derive = promisify(scrypt);
 // Keep the cost stable for existing hashes. A cost change needs a new stored version.
@@ -18,7 +19,9 @@ function validPassword(v) {
 const denied = () => fail(401, 'invalid_credentials', '用户名或密码不正确。');
 const limited = () => fail(429, 'too_many_attempts', '尝试次数过多，请稍后重试。');
 
-export function createAccounts({ db, now = Date.now }) {
+export function createAccounts({ db, now = Date.now, registration = true }) {
+  if (![true, false, 'invite'].includes(registration)) throw Error('Invalid registration mode');
+  const invites = createInvites({ db, now });
   db.exec(`
     CREATE TABLE IF NOT EXISTS developers (
       id TEXT PRIMARY KEY,
@@ -81,15 +84,18 @@ export function createAccounts({ db, now = Date.now }) {
       id,
       time + lifetime,
     );
-    db.prepare(`
+    db.prepare(
+      `
       DELETE FROM developer_sessions WHERE rowid IN (
         SELECT rowid FROM developer_sessions WHERE developer=? ORDER BY rowid DESC LIMIT -1 OFFSET 8
       )
-    `).run(id);
+    `,
+    ).run(id);
     return { token, user: { id, username, csrf: csrf(token) } };
   }
 
-  async function register(username, password, address) {
+  async function register(username, password, address, invite) {
+    if (!registration) fail(403, 'registration_closed', '暂未开放注册。');
     charge('address:' + address, 30, 1);
     if (!validName(username))
       fail(400, 'invalid_username', '用户名需为 3 至 40 位英文字母、数字、下划线或短横线。');
@@ -101,10 +107,17 @@ export function createAccounts({ db, now = Date.now }) {
     // No open transaction spans asynchronous password derivation.
     db.exec('SAVEPOINT register_developer');
     try {
-      const inserted = db.prepare(`
+      // One write claims an unused, unexpired invite under the same lock as signup.
+      // A name collision or failed session creation also rolls that claim back.
+      if (registration === 'invite') invites.consume(invite);
+      const inserted = db
+        .prepare(
+          `
         INSERT INTO developers(id,username,salt,password_hash,created) VALUES(?,?,?,?,?)
         ON CONFLICT(username) DO NOTHING
-      `).run(id, username, salt, verifier, now());
+      `,
+        )
+        .run(id, username, salt, verifier, now());
       if (!inserted.changes) fail(409, 'username_taken', '该用户名已被使用，请换一个用户名。');
       const result = issue(id, username);
       db.exec('RELEASE register_developer');

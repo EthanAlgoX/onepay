@@ -1,7 +1,7 @@
 {
   "name": "@onepay-dev/sdk",
-  "version": "0.4.0",
-  "description": "Server-side Node.js client for the OnePay test billing API",
+  "version": "0.6.0",
+  "description": "Node.js clients for OnePay simulated credit billing and merchant Creem checkout",
   "type": "module",
   "license": "MIT",
   "repository": {

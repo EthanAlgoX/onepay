@@ -22,7 +22,7 @@ const source =
 const asset = /\.(?:ico|avif|svg|png|jpe?g|webp|gif|woff2?|ttf|otf|mp4|webm|mp3|wav)$/i;
 const creemSecret = /creem_(?:test|live|claim)_[\w-]{10,}/;
 const secretValue =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:oplocal|op_test|op_admin)_[0-9a-f]{64}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|op_invite_[\w-]{32}|(?:oplocal|op_test|op_admin|op_direct)_[0-9a-f]{64}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
 const safeName = (name: string) =>
   !/[\\:\x00-\x1f\x7f]/.test(name) && name !== '..' && name !== '.' && name.normalize('NFKC') !== '..';
 

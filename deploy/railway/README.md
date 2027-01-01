@@ -34,6 +34,6 @@ railway status
 railway config plan
 ```
 
-只在目标正确、计划复用刚建的空服务、仅创建一个挂载至 `/data` 的卷且无删除操作时，运行 `railway config apply` 并核对确认提示。部署后访问生成域名的 `/healthz`，确认 `ok` 为 `true`、`planMode` 为 `mock`，再打开 `/portal/signup`。创建测试项目后重新部署并登录，核对项目和订单仍然存在。若只想由受邀人员体验，创建账户后将配置里的 `ONEPAY_REGISTRATION` 改成 `'0'`，重新核对并应用。
+只在目标正确、计划复用刚建的空服务、仅创建一个挂载至 `/data` 的卷且无删除操作时，运行 `railway config apply` 并核对确认提示。部署后访问生成域名的 `/healthz`，确认 `ok` 为 `true`、`planMode` 为 `mock`，再打开 `/portal/signup`。创建测试项目后重新部署并登录，核对项目和订单仍然存在。若只想由受邀人员体验，可将 `ONEPAY_REGISTRATION` 改成 `'invite'`，重新核对并应用，再在运行中的服务里[签发一次性邀请码](../../docs/invites.md)。
 
 [计费服务使用指南](../../docs/cloud.md) · [Railway 命令参考](https://docs.railway.com/cli/config)

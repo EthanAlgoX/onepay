@@ -1,6 +1,13 @@
 # @onepay-dev/sdk
 
-Node.js 22.13+ 的 OnePay 测试计费客户端。使用 ESM、内置 `fetch` 和 TypeScript 类型声明，无运行时依赖。只在可信服务端使用。支付宝和 Creem 都使用模拟交易，不涉及真实扣款。
+OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 `fetch`，包含 TypeScript 类型声明，无运行时依赖。两个客户端只在可信服务端使用，密钥和订单分开管理。
+
+| 客户端 | 用途 | 凭据 |
+| --- | --- | --- |
+| `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单 | `op_test_` 项目测试密钥 |
+| [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单和同步 | `op_direct_` 商户密钥 |
+
+`OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
 
 ## 使用本地包
 
@@ -10,7 +17,7 @@ Node.js 22.13+ 的 OnePay 测试计费客户端。使用 ESM、内置 `fetch` �
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.4.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.6.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -92,6 +99,65 @@ if (current.status === 'paid') {
 
 - `client.listOrders({ customerId, limit: 20, cursor })` 返回 `items` 和 `nextCursor`。参数均可省略，分页大小 1 至 100。下一页沿用筛选条件，传回上一页的 `nextCursor`，为 `null` 时停止。
 - `client.refund(order.id)` 模拟整单退款，撤销该笔订单的未用额度。有活动预留时请先处理预留。金额、试算服务费和净额按分或美分表示。
+
+## 读取模拟对账单
+
+使用 OnePay v0.6 服务时，`client.settlements()` 可读取本项目尚未归入批次的模拟交易和最近 20 个已生成批次，无需参数。查询不会新建对账单、收取服务费或划转资金。
+
+```js
+const { pending, batches } = await client.settlements();
+console.log(pending.CNY.net, pending.USD.net); // 单位分别为分、美分
+for (const batch of batches) {
+  console.log(batch.id, batch.createdAt, batch.totals.CNY.fee, batch.totals.USD.fee);
+}
+```
+
+每种币种分别统计成交笔数 `sales`、退款笔数 `refunds`、成交额 `gross` 和退款额 `reversed`。净额 `net = gross - reversed - fee`。已出账后发生退款时，原批次保持不变，后续批次的服务费 `fee` 与净额可以为负数。
+
+## 商户直连 Creem
+
+适用于已由运营者接入[商户直连](https://github.com/EthanAlgoX/onepay/blob/main/docs/direct.md)的自托管服务。将独立商户密钥保存在应用的服务端密钥管理器里。下例用 `ONEPAY_DIRECT_KEY` 作为应用自己的环境变量名。SDK 不会读取 Creem 店铺凭据，直连客户端不接受项目测试密钥或 `sitesToken`。MCP 不开放直连工具。
+
+下面是**测试店铺**的例子。先确认运营者为该密钥绑定了测试店铺，示例商品金额为 499 美分。每次购买的幂等键由应用生成并保存，只有在买家主动发起购买后才创建订单。
+
+```js
+import { OnePayDirect } from '@onepay-dev/sdk';
+
+const merchant = new OnePayDirect({
+  baseUrl: process.env.ONEPAY_BASE_URL,
+  apiKey: process.env.ONEPAY_DIRECT_KEY,
+  timeoutMs: 25_000,
+});
+
+const order = await merchant.createCheckout({
+  customerId: 'user_42', // 由已验证的买家会话确定
+  idempotencyKey: 'purchase_42_2',
+});
+if (order.mode !== 'test' || order.currency !== 'USD' || order.amount !== 499) {
+  throw new Error('请核对环境和报价，不要交付收银台链接。');
+}
+// 将 order.id 与买家、报价、预期环境绑定并持久化。
+// 只有 pending 且有 checkoutUrl 时才将该链接交给本人。
+```
+
+`merchant.getOrder(id)` 读取最近保存的状态。买家返回时，由应用根据已授权的购买记录获取 `id`，调用 `merchant.sync(id)` 让服务端向 Creem 核实最新状态。
+
+```js
+const receipt = await merchant.sync(order.id);
+if (
+  receipt.status === 'paid' &&
+  receipt.mode === 'test' &&
+  receipt.customerId === order.customerId &&
+  receipt.currency === 'USD' &&
+  receipt.amount === 499
+) {
+  // 仅在测试业务库中验证交付流程，按 receipt.id 去重。
+}
+```
+
+- 请求超时后用同一购买的幂等键重试。若状态仍为 `creating`，请核对原单，勿更换幂等键重复下单。
+- `pending` 代表仍待支付，`cancelled` 代表已取消，`refunded` 代表原权益应按业务规则撤回。直连订单不会修改模拟次数，也不计入模拟对账单。
+- 商户应用负责校验订单归属、按单去重和交付。仅凭回跳链接或买家提交的状态不能确认支付。正式业务仅处理与预期金额、买家及正式环境一致的已核实订单。
 
 ## 错误处理
 

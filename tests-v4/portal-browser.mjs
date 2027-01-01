@@ -65,6 +65,17 @@ try {
   assert.equal((await first.listOrders()).items.length, 2);
   await page.getByText('已支付 1 笔').first().waitFor();
   await picture('portal');
+  await click('生成对账单');
+  await page.getByText('当前没有待对账的交易。').waitFor();
+  const report = await first.settlements();
+  assert.equal(report.batches[0].totals.CNY.net, 1970);
+  assert.equal(report.batches[0].totals.USD.net, 494);
+  const [download] = await Promise.all([page.waitForEvent('download'), link('下载明细 CSV')]);
+  const { readFileSync } = await import('node:fs');
+  const csv = readFileSync(await download.path(), 'utf8');
+  assert.ok(csv.includes('sale,CNY,1990,20,1970') && csv.includes('sale,USD,499,5,494'));
+  await download.delete();
+  if (pictures) await page.locator('#statements').screenshot({ path: 'docs/images/settlements.png' });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth), true);
   await page.getByText('轮换密钥', { exact: true }).click();
