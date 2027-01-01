@@ -1,5 +1,6 @@
 // Read-only public guide. Never use the OS clipboard or execute a command.
 import assert from 'node:assert/strict';
+import { watchPreview } from './read-only-preview.mjs';
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2];
@@ -14,15 +15,8 @@ try {
     serviceWorkers: 'block',
   });
   const page = await context.newPage();
-  const errors = [],
-    writes = [];
-  page.on('pageerror', (e) => errors.push(e.name));
   page.setDefaultTimeout(15000);
-  await context.route('**/*', (route) => {
-    const r = route.request();
-    if (r.method() !== 'GET') writes.push(r.method());
-    return r.method() === 'GET' && new URL(r.url()).origin === base ? route.continue() : route.abort();
-  });
+  const verifyPreview = await watchPreview(page, base);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -95,8 +89,7 @@ try {
       .getByText('build/onepay-' + (id === 'unrecognized' ? 'cursor' : id), { exact: true })
       .waitFor();
   }
-  assert.deepEqual(errors, []);
-  assert.deepEqual(writes, []);
+  verifyPreview();
   console.log(
     'PASS 4 client commands, project and dependency choices, prompt, removal, clipboard fallback, mobile and desktop, no writes',
   );

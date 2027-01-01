@@ -1,5 +1,6 @@
 // Read-only browser checks. The home checkout and pricing calculator run locally.
 import assert from 'node:assert/strict';
+import { watchPreview } from './read-only-preview.mjs';
 import { chromium } from 'playwright-core';
 
 const base = process.argv[2];
@@ -17,16 +18,7 @@ try {
   });
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
-  const errors = [],
-    writes = [];
-  page.on('pageerror', (e) => errors.push(e.name));
-  await ctx.route('**/*', (route) => {
-    const req = route.request();
-    if (req.method() !== 'GET') writes.push(req.method());
-    return new URL(req.url()).origin === base && req.method() === 'GET'
-      ? route.continue()
-      : route.abort();
-  });
+  const verifyPreview = await watchPreview(page, base);
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
   const fit = async (width) => {
     await page.setViewportSize({ width, height: width === 1400 ? 900 : 820 });
@@ -95,8 +87,7 @@ try {
   await page.locator('#mk-nav a[href="/demo"]').click();
   await page.waitForURL(base + '/demo');
   await page.getByText('收银台预览', { exact: true }).waitFor();
-  assert.deepEqual(errors, []);
-  assert.deepEqual(writes, []);
+  verifyPreview();
   console.log(
     'PASS public product site, responsive nav, three mock methods, pricing, rounding, validation, demo link and zero writes',
   );
