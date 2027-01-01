@@ -86,8 +86,47 @@ try {
   assert.equal(await page.locator('.mk-pro a').getAttribute('href'), '/plans');
   await page.locator('#mk-nav a[href="/demo"]').click();
   await page.waitForURL(base + '/demo');
+  await page.waitForLoadState('networkidle');
   await page.getByText('收银台预览', { exact: true }).waitFor();
+  await click('使用 1 次');
+  await page.getByText('次数已用完，请选择次数包继续。', { exact: true }).waitFor();
+  await page.getByRole('button', { name: '海外 · Creem' }).click();
+  await click('确认模拟支付');
+  await page.getByText('海外 · Creem 模拟支付成功，已增加 20 次。', { exact: true }).waitFor();
+  await click('使用 1 次');
+  await page.getByText('19', { exact: true }).waitFor();
   verifyPreview();
+
+  // Inspect server-rendered auth links before hydration. Disabling JS also avoids
+  // the signup form's mail-options POST. No credentials or OAuth requests.
+  const anon = await browser.newContext({ javaScriptEnabled: false, serviceWorkers: 'block' });
+  const access = await anon.newPage();
+  access.setDefaultTimeout(15000);
+  const verifyAccess = await watchPreview(access, base);
+  const sample = 'prj_' + '0'.repeat(32);
+  for (const slug of ['plans', 'usage']) {
+    const query = '?next=' + slug + (slug === 'usage' ? '&project=' + sample : '');
+    const destination = '/' + slug + (slug === 'usage' ? '?project=' + sample : '');
+    await access.goto(base + destination, { waitUntil: 'domcontentloaded' });
+    for (const intent of ['login', 'signup']) {
+      assert.equal(access.url(), base + '/' + intent + query);
+      const href = await access.locator('a.op-chat').getAttribute('href');
+      assert.equal(href, '/signin-with-chatgpt?return_to=' + encodeURIComponent(destination));
+      const flip = access.getByRole('link', {
+        name: intent === 'login' ? '免费注册' : '邮箱登录',
+        exact: true,
+      });
+      const alternate = (intent === 'login' ? '/signup' : '/login') + query;
+      assert.equal(await flip.getAttribute('href'), alternate);
+      if (intent === 'login') {
+        await flip.click();
+        await access.waitForURL(base + alternate, { waitUntil: 'domcontentloaded' });
+      }
+    }
+  }
+  verifyAccess();
+  await anon.close();
+  console.log('PASS interactive demo and project-specific login/registration links without signing in');
   console.log(
     'PASS public product site, responsive nav, three mock methods, pricing, rounding, validation, demo link and zero writes',
   );

@@ -6,7 +6,7 @@
 
 **Add a free trial and paid credits to an AI app with one pricing prompt.** Test the moment a user runs out of credits, buys more and resumes the same task. OnePay can generate a separate copy of your Next.js project or wrap a [Fetch or Express route](#protect-a-fetch-or-express-route) on your Node.js backend.
 
-[Product site](https://onepay.runs-at.dev/) · [Interactive demo](https://onepay.runs-at.dev/demo) · [Public pricing](https://onepay.runs-at.dev/pricing) · [AI tools](https://onepay.runs-at.dev/integrations) · [Referrals](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
+[Product site](https://onepay.runs-at.dev/) · [Interactive demo](https://onepay.runs-at.dev/demo) · [Public pricing](https://onepay.runs-at.dev/pricing) · [AI tools](https://onepay.runs-at.dev/integrations) · [Referrals](https://onepay.runs-at.dev/referrals)
 
 [![OnePay home with a pricing instruction and a simulated checkout](docs/images/onepay-home.png)](https://onepay.runs-at.dev/)
 
@@ -40,11 +40,13 @@ Omit `--ask` to try the bundled CopyLab example. The command checks your project
 
 [![Tool-specific setup command, folder and pricing prompt](docs/images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
-This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) for WeChat Pay and monthly plans.
+This local flow supports simulated Alipay and Creem packs, with no credentials. To remove the generated configuration while keeping the app copy, use `npm run ai -- cursor --remove`, substituting your client. See the [setup guide](docs/ai-tools.md) or the [cloud integration guide](https://onepay.runs-at.dev/developer) for WeChat Pay and monthly plans.
 
 ## Website and service URLs
 
-[onepay.runs-at.dev](https://onepay.runs-at.dev/) and the [original test service](https://onepay-beta.firmsaffron7.chatgpt.site/) share the same app and project data. Sign in again when switching domains. Existing apps can keep their API and callback URLs. Payments remain simulated.
+[onepay.runs-at.dev](https://onepay.runs-at.dev/) and the [original test service](https://onepay-beta.firmsaffron7.chatgpt.site/) share the same app and project data. Existing apps can keep their API and callback URLs. Payments remain simulated.
+
+Sign in again when switching domains. Bookmarks to a project in the setup guide, usage report or console reopen that project after sign-in. If your account has no access, choose one of your projects or create your first one. You can also start on [developer plans](https://onepay.runs-at.dev/plans), choose **免费注册** and return to plans after registration.
 
 The static mirror `onepay.sitey.my` serves only the home page, pricing calculator and AI tool guides. Its initial term ends **February 1, 2027**. Only this mirror requires monthly renewal.
 
@@ -52,9 +54,9 @@ Run `npm run site:build` to export the same public components to `build/marketin
 
 ## Try the public beta
 
-[Preview a pricing prompt](https://onepay.runs-at.dev/demo) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Sales analytics](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [Developer plans](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
+[Preview a pricing prompt](https://onepay.runs-at.dev/demo) · [Open the merchant console](https://onepay.runs-at.dev/merchant) · [View usage](https://onepay.runs-at.dev/usage) · [Sales analytics](https://onepay.runs-at.dev/analytics) · [Developer plans](https://onepay.runs-at.dev/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
-Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create 10 test projects on Free or 30 on Pro. The public API uses a server-side project key. Keep it out of prompts and browser code.
+Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay.runs-at.dev/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create 10 test projects on Free or 30 on Pro. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
 [![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-monthly.png)](https://onepay.runs-at.dev/demo)
 
@@ -76,9 +78,9 @@ Each period starts at payment and lasts **one UTC calendar month**. A subscripti
 
 ### See which credits customers use
 
-Open [用量统计 (usage)](https://onepay-beta.firmsaffron7.chatgpt.site/usage), select a project and switch between the last **7 or 30 days**. Click a bar for daily figures or choose **导出 CSV** to export the selected range. The chart groups completed tasks by their UTC start date. The totals count each active customer once per range and break usage down by trial, channel and plan.
+Open [用量统计 (usage)](https://onepay.runs-at.dev/usage), select a project and switch between the last **7 or 30 days**. Click a bar for daily figures or choose **导出 CSV** to export the selected range. The chart groups completed tasks by their UTC start date. The totals count each active customer once per range and break usage down by trial, channel and plan.
 
-[![One customer completed three tasks with one trial credit and two WeChat Pay subscription credits](docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
+[![One customer completed three tasks with one trial credit and two WeChat Pay subscription credits](docs/images/usage.png)](https://onepay.runs-at.dev/usage)
 
 Only committed tasks count toward usage. Pending, released and expired reservations appear separately. Refunds preserve past usage. The homepage preview and the developer guide's rehearsal use temporary data and stay out of the report.
 
@@ -86,9 +88,9 @@ For the same report on your server, call `client.usage()` or `GET /v1/usage` wit
 
 ### Check what you earned
 
-Open [经营分析 (sales analytics)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) for one project or your whole account. The ¥19.90 WeChat Pay order above earns **¥19.70** after a **¥0.20** fee at the default 1% rate. A full refund brings the fee and net amount to zero. Completed tasks still count toward usage.
+Open [经营分析 (sales analytics)](https://onepay.runs-at.dev/analytics) for one project or your whole account. The ¥19.90 WeChat Pay order above earns **¥19.70** after a **¥0.20** fee at the default 1% rate. A full refund brings the fee and net amount to zero. Completed tasks still count toward usage.
 
-[![Separate totals for CNY and USD, daily sales, channel breakdown and project rankings](docs/images/merchant-analytics.png)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)
+[![Separate totals for CNY and USD, daily sales, channel breakdown and project rankings](docs/images/merchant-analytics.png)](https://onepay.runs-at.dev/analytics)
 
 Choose the last 7 or 30 UTC days. Refunds appear on the original order date. Switch currency to see channel shares and project rankings. **导出 CSV** exports both currencies for the selected projects and dates, grouped by channel and day. Monetary values use minor units.
 
@@ -100,32 +102,32 @@ The [public pricing page](https://onepay.runs-at.dev/pricing) lets you compare F
 
 ### Create an eleventh project
 
-Open [开发者套餐 (developer plans)](https://onepay-beta.firmsaffron7.chatgpt.site/plans) and select **升级到 Pro → 确认模拟开通**. A one-time simulated **US$9.90** upgrade raises your account limit from **10 to 30 projects**. There is no real payment or renewal. You can cancel a pending order or simulate a refund after activation.
+Open [开发者套餐 (developer plans)](https://onepay.runs-at.dev/plans) and select **升级到 Pro → 确认模拟开通**. A one-time simulated **US$9.90** upgrade raises your account limit from **10 to 30 projects**. There is no real payment or renewal. You can cancel a pending order or simulate a refund after activation.
 
-[![Developer plan with remaining project slots and a separate order history](docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
+[![Developer plan with remaining project slots and a separate order history](docs/images/developer-plans.png)](https://onepay.runs-at.dev/plans)
 
 Refunding the upgrade restores the Free limit. Existing projects remain usable, even above the limit. You can add projects when you have fewer than 10, or upgrade again. Developer plan orders have their own history and leave customer credits, subscriptions and commission rates unchanged. The self-hosted Node.js portal has separate limits.
 
 ### Refer a merchant
 
-Open [邀请返佣 (referrals)](https://onepay-beta.firmsaffron7.chatgpt.site/referrals) and generate your link. Share the link or 16-character code with a new merchant. They can accept the invitation during email signup. Existing accounts and ChatGPT sign-in cannot claim an invitation.
+Open [邀请返佣 (referrals)](https://onepay.runs-at.dev/referrals) and generate your link. Share the link or 16-character code with a new merchant. They can accept the invitation during email signup. Existing accounts and ChatGPT sign-in cannot claim an invitation.
 
 The first simulated Pro upgrade earns **20% of US$9.90, or US$1.98**. Operators confirm simulated payouts in a separate [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops). A refund voids a pending reward. If the reward was already recorded as paid, the operator can confirm a simulated reversal. Buying Pro again earns no additional reward. No emails or funds are sent. Buyer purchases do not count toward referrals.
 
-[![Merchant referral report with a pending reward and masked local test identifiers](docs/images/merchant-referrals.png)](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
+[![Merchant referral report with a pending reward and masked local test identifiers](docs/images/merchant-referrals.png)](https://onepay.runs-at.dev/referrals)
 
 ### Test an integration before you change your app
 
-[Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with any channel enabled on the project. Inspect each request and response from the initial 402 through the retry and balance check. With the 20-credit example, replaying the same task leaves 19 credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
+[Open the developer guide](https://onepay.runs-at.dev/developer) with a test project. Pick **支付演练** to simulate a purchase with any channel enabled on the project. Inspect each request and response from the initial 402 through the retry and balance check. With the 20-credit example, replaying the same task leaves 19 credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
 
 Use **API 调试** to inspect your project's settings, a customer balance or recent orders. The browser uses your merchant session. **接入应用** provides MCP configuration, CLI commands, VS Code setup and server-side examples in Python and Node.js for the selected project.
 
-[![A seven-step Creem simulation and the final JSON balance response](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+[![A seven-step Creem simulation and the final JSON balance response](docs/images/developer-flow.png)](https://onepay.runs-at.dev/developer)
 
 ### Use VS Code or Python
 
 - **VS Code**. [Build and install the extension](packages/vscode) from this repository. Open a trusted TypeScript Next.js App Router project and run **OnePay: 一句话接入模拟收费**. Review the endpoint and offer before generating a separate project copy. Local mode needs no account. Cloud mode keeps the project credential in the editor's SecretStorage.
-- **Python 3.9+**. Run `python3 -m pip install ./packages/python` from the repository root. Open **接入应用 → Python SDK** in the [guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer). Run the read-only sample on your server before trying [reservations, checkout and refunds](packages/python).
+- **Python 3.9+**. Run `python3 -m pip install ./packages/python` from the repository root. Open **接入应用 → Python SDK** in the [guide](https://onepay.runs-at.dev/developer). Run the read-only sample on your server before trying [reservations, checkout and refunds](packages/python).
 
 [![A server-side Python example for project, credit and usage checks](docs/images/developer-python.png)](packages/python)
 
@@ -133,7 +135,7 @@ The optional [WeChat Pay acceptance tool](SANDBOX.md#微信付款码仿真验收
 
 ### Test store onboarding and commission reporting
 
-For a one-time pack project, open the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) and submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
+For a one-time pack project, open the [merchant console](https://onepay.runs-at.dev/merchant) and submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
 
 The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency. Filter outstanding work, switch between loaded and filtered totals, and export two currency rows per matching project.
 
@@ -145,7 +147,7 @@ Select **调整费率** on a project to preview a new commission rate from 0% to
 
 ### Save a recovery code after your first email sign-in
 
-Open [Account security](https://onepay-beta.firmsaffron7.chatgpt.site/security), enter your current password and click **生成恢复码**. Save the code in your password manager while it is visible. The [password reset page](https://onepay-beta.firmsaffron7.chatgpt.site/recover) asks for your email, saved code and new password.
+Open [Account security](https://onepay.runs-at.dev/security), enter your current password and click **生成恢复码**. Save the code in your password manager while it is visible. The [password reset page](https://onepay.runs-at.dev/recover) asks for your email, saved code and new password.
 
 Changing or resetting your password signs this email account out on every device and invalidates its old recovery code. Sign in again to generate a new one. Projects, orders and API keys stay intact. If you use ChatGPT sign-in, continue with ChatGPT.
 
@@ -154,7 +156,7 @@ Changing or resetting your password signs this email account out on every device
 <details>
 <summary>View the account security screen</summary>
 
-[![Active sessions, one-time code, password change and sign-out controls](docs/images/merchant-security.png)](https://onepay-beta.firmsaffron7.chatgpt.site/security)
+[![Active sessions, one-time code, password change and sign-out controls](docs/images/merchant-security.png)](https://onepay.runs-at.dev/security)
 
 </details>
 

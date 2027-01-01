@@ -1,4 +1,5 @@
 'use client';
+import { accessPaths } from './access-paths';
 import { useEffect, useRef, useState } from 'react';
 import { usageCSV, type usageReport } from './usage.mjs';
 
@@ -162,7 +163,8 @@ function UsagePanel({ projectId }: { projectId: string }) {
     return (
       <section className="op-usage alert between" role="alert">
         <p>
-          {error} {error.includes('登录') && <a href="/login">重新登录</a>}
+          {error}{' '}
+          {error.includes('登录') && <a href={accessPaths('usage', projectId).login}>重新登录</a>}
         </p>
         <button onClick={refresh}>重试</button>
       </section>

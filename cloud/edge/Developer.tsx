@@ -1,5 +1,6 @@
 'use client';
 import Usage from './Usage';
+import { accessPaths } from './access-paths';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   agentPrompt,
@@ -318,7 +319,8 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
       </section>
       {(error || invalid) && (
         <p className="alert" role="alert">
-          {error || invalid} {error.includes('登录') && <a href="/login">重新登录</a>}
+          {error || invalid}{' '}
+          {error.includes('登录') && <a href={accessPaths('developer', project.id).login}>重新登录</a>}
         </p>
       )}
       <div role="status" className="dc-status">
@@ -739,7 +741,18 @@ export default function Developer({ usage = false }: { usage?: boolean }) {
       </div>
       {failed ? (
         <p role="alert" className="alert">
-          暂时无法读取项目。请刷新页面或<a href="/login">重新登录</a>。
+          暂时无法读取项目。请刷新页面或
+          <a
+            href={
+              accessPaths(
+                usage ? 'usage' : 'developer',
+                new URLSearchParams(location.search).get('project'),
+              ).login
+            }
+          >
+            重新登录
+          </a>
+          。
         </p>
       ) : !projects ? (
         <p role="status">正在加载项目…</p>

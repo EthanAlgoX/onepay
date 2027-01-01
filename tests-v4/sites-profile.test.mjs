@@ -50,7 +50,12 @@ test('a public Site requires login at the merchant route and provisions only on 
   const { read, sync } = fixture(t);
   const route = sync('--public-beta');
   assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
-  assert.match(read('app/signup/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
+  for (const intent of ['signup', 'login']) {
+    const account = read('app/' + intent + '/page.tsx');
+    assert.ok(account.includes('accessPaths(next,project)'));
+    assert.ok(account.includes('chatGPTSignInPath(destination.returnTo)'));
+    assert.ok(account.includes('destination={destination}'));
+  }
   for (const page of ['app/page.tsx', 'app/pricing/page.tsx', 'app/integrations/page.tsx']) {
     assert.doesNotMatch(read(page), /merchantEmail|requireChatGPTUser|redirect\(/);
   }
@@ -66,11 +71,16 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(route, /defer:waitUntil/);
   assert.match(read('app/security/page.tsx'), /if\(!\(await merchantEmail\(\)\)\)redirect\('\/login'\)/);
   assert.match(read('app/recover/page.tsx'), /Security recover=\{true\}/);
-  assert.ok(
-    read('app/developer/page.tsx').includes(
-      "if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=developer')",
-    ),
-  );
+  for (const slug of ['developer', 'usage']) {
+    const page = read('app/' + slug + '/page.tsx');
+    assert.ok(
+      page.includes(
+        "if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect(accessPaths('" +
+          slug +
+          "',(await searchParams).project).login)",
+      ),
+    );
+  }
   assert.match(read('onepay/cloud/edge/explorer.mjs'), /export async function explore/);
   for (const page of ['Security', 'Access', 'Workspace', 'Developer'])
     assert.doesNotMatch(
@@ -80,7 +90,11 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(read('db/schema.ts'), /merchant_challenges/);
   assert.match(read('db/schema.ts'), /merchant_accounts/);
   const merchant = read('app/merchant/page.tsx');
-  assert.match(merchant, /if\(!account && !\(await getChatGPTUser\(\)\)\)redirect\('\/login'\)/);
+  assert.ok(
+    merchant.includes(
+      "if(!account && !(await getChatGPTUser()))redirect(accessPaths('merchant',(await searchParams).project).login)",
+    ),
+  );
   assert.match(merchant, /chatGPTSignOutPath/);
   assert.match(route, /getChatGPTUser/);
   assert.match(sync('--public-beta', '--service-grants'), /ONEPAY_SERVICE_GRANTS/);

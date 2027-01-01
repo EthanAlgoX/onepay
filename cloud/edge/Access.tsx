@@ -1,24 +1,16 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
+import type { accessPaths } from './access-paths';
 
 export default function Access({
   signup,
   chat,
-  developerChat,
-  usageChat,
-  plansChat,
-  analyticsChat,
-  referralsChat,
+  destination,
 }: {
   signup: boolean;
   chat: string;
-  developerChat?: string;
-  usageChat?: string;
-  plansChat?: string;
-  analyticsChat?: string;
-  referralsChat?: string;
+  destination: ReturnType<typeof accessPaths>;
 }) {
-  const [next, setNext] = useState('/merchant');
   const [referralCode, setReferralCode] = useState('');
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,11 +23,6 @@ export default function Access({
     if (!signup) {
       const params = new URLSearchParams(location.search);
       const status = params.get('status');
-      if (params.get('next') === 'developer') setNext('/developer');
-      else if (params.get('next') === 'usage') setNext('/usage');
-      else if (params.get('next') === 'plans') setNext('/plans');
-      else if (params.get('next') === 'analytics') setNext('/analytics');
-      else if (params.get('next') === 'referrals') setNext('/referrals');
       if (status === 'reset' || status === 'password')
         setNotice('密码已更新。请重新登录，在「账号安全」生成新恢复码。');
       if (status === 'logout') setNotice('此邮箱账号已在所有设备退出。ChatGPT 登录不受影响。');
@@ -95,7 +82,7 @@ export default function Access({
       } else {
         const check = await fetch('/console/projects', { redirect: 'error', cache: 'no-store' });
         if (check.ok) {
-          location.replace(next);
+          location.replace(destination.returnTo);
           return;
         }
         setError('浏览器未保存登录状态，请允许本站使用 Cookie 后重新登录。');
@@ -131,7 +118,9 @@ export default function Access({
           <p className="sub">
             {signup
               ? '每个账号都有独立的测试项目、订单和佣金账本。'
-              : '使用创建项目时的登录方式，查看自己的项目和账单。'}
+              : destination.returnTo === '/merchant'
+                ? '使用创建项目时的登录方式，查看自己的项目和账单。'
+                : '登录后返回「' + destination.label + '」。'}
           </p>
           <noscript>请启用 JavaScript 以登录或注册邮箱账号。</noscript>
           <form
@@ -207,32 +196,20 @@ export default function Access({
               </p>
             )}
             <button disabled={!ready || busy} className="primary">
-              {busy ? '处理中…' : signup ? '注册并进入工作台' : '邮箱登录'}
+              {busy ? '处理中…' : signup ? '注册并进入' + destination.label : '邮箱登录'}
             </button>
           </form>
           <div className="op-or">或</div>
-          <a
-            className="op-chat"
-            href={
-              (
-                {
-                  '/developer': developerChat,
-                  '/usage': usageChat,
-                  '/plans': plansChat,
-                  '/analytics': analyticsChat,
-                  '/referrals': referralsChat,
-                } as Record<string, string | undefined>
-              )[next] ?? chat
-            }
-            target="_top"
-          >
+          <a className="op-chat" href={chat} target="_top">
             用 ChatGPT 继续
           </a>
           <p className="sub">两种登录方式分别记账，即使邮箱相同也不会合并。</p>
         </section>
         <p>
           {signup ? '已有邮箱账号？' : '还没有账号？'}{' '}
-          <a href={signup ? '/login' : '/signup'}>{signup ? '邮箱登录' : '免费注册'}</a>
+          <a href={signup ? destination.login : destination.signup}>
+            {signup ? '邮箱登录' : '免费注册'}
+          </a>
         </p>
       </main>
     </div>

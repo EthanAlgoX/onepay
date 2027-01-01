@@ -8,13 +8,13 @@
   <a href="https://onepay.runs-at.dev/demo">交互演示</a> ·
   <a href="https://onepay.runs-at.dev/pricing">公开定价</a> ·
   <a href="https://onepay.runs-at.dev/integrations">AI 工具接入</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/referrals">邀请返佣</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/signup">邮箱注册</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/developer">接入向导与 API 调试</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/usage">用量统计</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/analytics">经营分析</a> ·
-  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/plans">开发者套餐</a> ·
+  <a href="https://onepay.runs-at.dev/referrals">邀请返佣</a> ·
+  <a href="https://onepay.runs-at.dev/signup">邮箱注册</a> ·
+  <a href="https://onepay.runs-at.dev/merchant">商户工作台</a> ·
+  <a href="https://onepay.runs-at.dev/developer">接入向导与 API 调试</a> ·
+  <a href="https://onepay.runs-at.dev/usage">用量统计</a> ·
+  <a href="https://onepay.runs-at.dev/analytics">经营分析</a> ·
+  <a href="https://onepay.runs-at.dev/plans">开发者套餐</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/ops">运营后台</a> ·
   <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -73,11 +73,13 @@ npm run ai -- cursor --ask
 
 核对生成的配置，在信任的工作区允许 `onepay-connect`，把工具页的指令发给 AI。确认生成后，带付费墙的应用副本保存在 `build/paid-工具名`，例如 `build/paid-cursor`。原项目和全局工具配置不变。省略 `--ask` 可试内置示例。移除配置用 `npm run ai -- cursor --remove`，副本会保留。
 
-这条本地路径只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)，或用[云端接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)测试微信支付和月订阅。
+这条本地路径只模拟支付宝和 Creem 次数包，无需密钥。查看[工具配置、撤销与限制](docs/ai-tools.md)，或用[云端接入向导](https://onepay.runs-at.dev/developer)测试微信支付和月订阅。
 
 ## 官网与服务地址
 
-[onepay.runs-at.dev](https://onepay.runs-at.dev/) 与[原测试站](https://onepay-beta.firmsaffron7.chatgpt.site/)共用同一套服务和项目数据。换域访问后台需要重新登录。已有应用可以沿用原 API 地址和回调，支付仍为模拟模式。
+[onepay.runs-at.dev](https://onepay.runs-at.dev/) 与[原测试站](https://onepay-beta.firmsaffron7.chatgpt.site/)共用同一套服务和项目数据。已有应用可以沿用原 API 地址和回调，支付仍为模拟模式。
+
+换域访问后台需要重新登录。打开收藏的接入向导、用量统计或工作台项目链接，登录后会返回对应项目。当前账号没有该项目时，页面会提示你选择自己的项目或创建第一个项目。也可以从[开发者套餐](https://onepay.runs-at.dev/plans)点 **免费注册**，注册后直接返回套餐页。
 
 `onepay.sitey.my` 是备用静态站，只展示官网、定价试算和 AI 工具指南，首次有效期至 **2027 年 2 月 1 日**。这项月度续期要求只适用于备用站。
 
@@ -85,10 +87,10 @@ npm run ai -- cursor --ask
 
 ## 在线试用多商户服务
 
-**[试用一句话定价](https://onepay.runs-at.dev/demo)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
+**[试用一句话定价](https://onepay.runs-at.dev/demo)**　·　**[进入商户工作台](https://onepay.runs-at.dev/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
 
 1. 在演示页修改报价，或点 **月订阅** 试用下方示例。点 **使用 1 次**，再选择支付方式。演示页预览只在浏览器里运行。
-2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。免费账号可建 10 个项目，[模拟升级 Pro](https://onepay-beta.firmsaffron7.chatgpt.site/plans) 后可建 30 个。
+2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay.runs-at.dev/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。免费账号可建 10 个项目，[模拟升级 Pro](https://onepay.runs-at.dev/plans) 后可建 30 个。
 3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
 
 > 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
@@ -99,17 +101,17 @@ npm run ai -- cursor --ask
 
 在工作台连续点两次 **精简文案**。第一次免费，第二次弹出付款选项。选 **微信支付 → 确认模拟支付**，原任务继续，20 次还剩 **19 次**。选择 **期末取消订阅** 后，仍可用完本期额度。此时再精简一次，余额变成 **18 次**。
 
-打开[用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage)，会看到 1 名客户共完成 3 次任务，其中 1 次免费、2 次来自微信支付。可切换近 7 天或 30 天，按天查看并导出 CSV。模拟退款会收回剩余次数，已完成的任务仍计入用量。
+打开[用量统计](https://onepay.runs-at.dev/usage)，会看到 1 名客户共完成 3 次任务，其中 1 次免费、2 次来自微信支付。可切换近 7 天或 30 天，按天查看并导出 CSV。模拟退款会收回剩余次数，已完成的任务仍计入用量。
 
-[![用量统计显示 3 次已完成任务，右侧按免费额度与支付渠道拆分。](docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
+[![用量统计显示 3 次已完成任务，右侧按免费额度与支付渠道拆分。](docs/images/usage.png)](https://onepay.runs-at.dev/usage)
 
-每期从模拟付款时起算一个 UTC 日历月，遇到下月没有对应日期时取月末。未用额度到期清零，终身试用不重置。**到期后手动续订，不会自动扣款。** 接入已有项目时在 [Sites 接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)复制指令，或用 [`connect --cloud`](docs/connect.md) 绑定同一项目。
+每期从模拟付款时起算一个 UTC 日历月，遇到下月没有对应日期时取月末。未用额度到期清零，终身试用不重置。**到期后手动续订，不会自动扣款。** 接入已有项目时在 [Sites 接入向导](https://onepay.runs-at.dev/developer)复制指令，或用 [`connect --cloud`](docs/connect.md) 绑定同一项目。
 
 ### 这笔订单赚了多少
 
-打开[经营分析](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)，选择近 7 天或 30 天，查看所有项目或单个项目。上面的微信订单成交 **¥19.90**，按默认 1% 逐单四舍五入，佣金 **¥0.20**，模拟净额 **¥19.70**。整单退款后，佣金和净额都归零，已完成的 3 次任务仍计入用量。
+打开[经营分析](https://onepay.runs-at.dev/analytics)，选择近 7 天或 30 天，查看所有项目或单个项目。上面的微信订单成交 **¥19.90**，按默认 1% 逐单四舍五入，佣金 **¥0.20**，模拟净额 **¥19.70**。整单退款后，佣金和净额都归零，已完成的 3 次任务仍计入用量。
 
-[![经营分析按人民币和美元分别显示净额、每日成交额、支付渠道和项目排名](docs/images/merchant-analytics.png)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)
+[![经营分析按人民币和美元分别显示净额、每日成交额、支付渠道和项目排名](docs/images/merchant-analytics.png)](https://onepay.runs-at.dev/analytics)
 
 图表按 UTC 下单日归组，退款回计到原订单日期。切换人民币和美元可分别查看渠道占比和项目排名。**导出 CSV** 会保留所选项目与时间范围内的两种币种，金额单位为分或美分。
 
@@ -119,25 +121,25 @@ npm run ai -- cursor --ask
 
 在[公开定价页](https://onepay.runs-at.dev/pricing)无需登录即可对比权益，切换人民币或美元，输入订单单价、数量和费率。试算器按每笔订单取整。例如 100 笔 ¥19.90 的订单按 1% 试算，每笔服务费 ¥0.20，模拟净额合计 **¥1,970.00**。
 
-在[开发者套餐](https://onepay-beta.firmsaffron7.chatgpt.site/plans)点 **升级到 Pro → 确认模拟开通**，即可把当前账号的项目上限从 **10 个**提高到 **30 个**。一次性模拟价格为 **US$9.90**，不扣款、不续费。可以取消待付订单，也可以在开通后申请模拟退款。
+在[开发者套餐](https://onepay.runs-at.dev/plans)点 **升级到 Pro → 确认模拟开通**，即可把当前账号的项目上限从 **10 个**提高到 **30 个**。一次性模拟价格为 **US$9.90**，不扣款、不续费。可以取消待付订单，也可以在开通后申请模拟退款。
 
-[![开发者套餐页显示免费额度、一次性模拟升级价格和套餐订单](docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
+[![开发者套餐页显示免费额度、一次性模拟升级价格和套餐订单](docs/images/developer-plans.png)](https://onepay.runs-at.dev/plans)
 
 退款后上限恢复为 10 个。原有项目仍可使用，达到或超过上限时无法新建。套餐订单单独记录，客户购买的次数、订阅和项目费率都不受影响。这里的额度适用于公网测试站，下文的自托管门户有独立配置。
 
 ### 邀请开发者，跟踪第一笔返佣
 
-1. 登录[邀请返佣](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)，点 **生成邀请链接**。复制链接或 16 位邀请码，自行分享给开发者。
+1. 登录[邀请返佣](https://onepay.runs-at.dev/referrals)，点 **生成邀请链接**。复制链接或 16 位邀请码，自行分享给开发者。
 2. 对方用新邮箱注册，首次模拟开通 Pro 后，返佣记录从 **已注册** 变为 **待发放**。一次性模拟价格 US$9.90，按 20% 计算为 **US$1.98**。
 3. [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops)确认模拟发放。发放前退款会自动撤销，发放后退款会标记为 **待冲回**，运营员确认后显示 **已冲回**。同一受邀账号再次开通不会重复计佣。
 
-[![邀请商户的模拟返佣统计与记录。示例中的邀请码和记录编号已遮挡](docs/images/merchant-referrals.png)](https://onepay-beta.firmsaffron7.chatgpt.site/referrals)
+[![邀请商户的模拟返佣统计与记录。示例中的邀请码和记录编号已遮挡](docs/images/merchant-referrals.png)](https://onepay.runs-at.dev/referrals)
 
 返佣只计算受邀商户的首次 Pro 升级。买家的项目订单和佣金单独核算。这里没有发信、转账或提现。详见[邀请规则与运营步骤](deploy/sites/public-beta.md#邀请返佣)。
 
 ### 用一个测试项目跑通接入
 
-[打开接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [手机预览](docs/images/developer-mobile.png) · [接入说明](docs/connect.md#使用公网接入向导)
+[打开接入向导](https://onepay.runs-at.dev/developer) · [手机预览](docs/images/developer-mobile.png) · [接入说明](docs/connect.md#使用公网接入向导)
 
 | 在向导中选择 | 可以验证什么 |
 | --- | --- |
@@ -147,14 +149,14 @@ npm run ai -- cursor --ask
 
 演练在独立的临时账本中运行。下图里模拟支付 $4.99 买入 20 次，同一个任务重试后还剩 **19 次**。商户订单、余额和佣金都保持原样。
 
-[![OnePay 接入向导演示。七步请求记录显示额度不足、付款和重复任务，右侧展示剩余 19 次的 JSON 响应。](docs/images/developer-flow.png)](https://onepay-beta.firmsaffron7.chatgpt.site/developer)
+[![OnePay 接入向导演示。七步请求记录显示额度不足、付款和重复任务，右侧展示剩余 19 次的 JSON 响应。](docs/images/developer-flow.png)](https://onepay.runs-at.dev/developer)
 
 ### 在 VS Code 或 Python 应用里试用
 
 | 你的项目 | 第一步 | 怎样验证 |
 | --- | --- | --- |
 | 已有 Next.js App Router 和 TypeScript 项目 | [从源码打包并安装 VS Code 扩展](packages/vscode)，运行 **OnePay: 一句话接入模拟收费** | 粘贴报价，检查路由和渠道。确认后只生成一个新目录，原工程保持不变 |
-| Python 3.9+ 后端 | 在仓库根目录运行 `python3 -m pip install ./packages/python` | 打开[接入应用](https://onepay-beta.firmsaffron7.chatgpt.site/developer)，选择 **Python SDK**。在服务端运行示例，核对项目编号、余额和近 7 天用量 |
+| Python 3.9+ 后端 | 在仓库根目录运行 `python3 -m pip install ./packages/python` | 打开[接入应用](https://onepay.runs-at.dev/developer)，选择 **Python SDK**。在服务端运行示例，核对项目编号、余额和近 7 天用量 |
 
 [![Python 接入示例，左侧为服务端配置模板，右侧是安装命令和只读查询](docs/images/developer-python.png)](packages/python)
 
@@ -166,7 +168,7 @@ Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites
 
 | 身份 | 在公网测试站可以做什么 |
 | --- | --- |
-| [商户](https://onepay-beta.firmsaffron7.chatgpt.site/login) | 注册后创建次数包项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
+| [商户](https://onepay.runs-at.dev/login) | 注册后创建次数包项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
 | [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops) | 使用独立运营口令审核店铺、调整项目费率、暂停项目、生成对账单，按人民币与美元登记模拟收款并导出 CSV。 |
 | 买家 | 通过收银台链接确认或取消模拟订单，无需商户账号。 |
 
@@ -185,8 +187,8 @@ Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites
 
 ### 首次用邮箱登录后，先保存恢复码
 
-1. 打开[账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security)，输入当前密码，点 **生成恢复码**。页面只显示一次，请立刻存进密码管理器。
-2. 忘记密码时，到[找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover)输入邮箱、恢复码和新密码。登录后重新生成恢复码。
+1. 打开[账号安全](https://onepay.runs-at.dev/security)，输入当前密码，点 **生成恢复码**。页面只显示一次，请立刻存进密码管理器。
+2. 忘记密码时，到[找回密码](https://onepay.runs-at.dev/recover)输入邮箱、恢复码和新密码。登录后重新生成恢复码。
 3. 修改或重设密码会撤销旧恢复码，并让该邮箱账号在所有设备退出。已有项目、订单和 API 密钥保持不变。
 
 **公网测试站尚未启用邮件找回。** 忘记密码前没有保存恢复码，就无法自助恢复。使用 ChatGPT 创建的项目请继续用 ChatGPT 登录，两种账号的数据各自独立。
@@ -194,7 +196,7 @@ Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites
 <details>
 <summary>查看账号安全页面和自托管邮件配置</summary>
 
-[![账号安全页面。查看活跃会话，生成恢复码，修改密码或退出所有设备。](docs/images/merchant-security.png)](https://onepay-beta.firmsaffron7.chatgpt.site/security)
+[![账号安全页面。查看活跃会话，生成恢复码，修改密码或退出所有设备。](docs/images/merchant-security.png)](https://onepay.runs-at.dev/security)
 
 [为自己的公网部署配置邮箱验证及邮件找回](deploy/sites/public-beta.md#可选的邮件验证和找回)
 
@@ -202,7 +204,7 @@ Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites
 
 ## 让编程助手接入收费
 
-首次使用，在[接入应用](https://onepay-beta.firmsaffron7.chatgpt.site/developer)中填写本机路径，或按 [MCP 说明](packages/mcp/README.md#一句话改造已有项目)预设可信的 Next.js 原项目和新目录。然后从工作台复制接入指令，发给编程助手。
+首次使用，在[接入应用](https://onepay.runs-at.dev/developer)中填写本机路径，或按 [MCP 说明](packages/mcp/README.md#一句话改造已有项目)预设可信的 Next.js 原项目和新目录。然后从工作台复制接入指令，发给编程助手。
 
 > 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 

@@ -437,7 +437,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   async function load(target?: string) {
     const { projects: list, plan: currentPlan } = await call<{ projects: Project[]; plan?: Plan }>('');
     const requested = shared && !loaded ? new URLSearchParams(location.search).get('project') : '';
-    const current = target ?? (list.find((entry) => entry.id === requested)?.id || list[0]?.id);
+    // Do not substitute a different project after signing into another merchant account.
+    const current =
+      target ?? (requested ? list.find((entry) => entry.id === requested)?.id : list[0]?.id);
     const view = current ? await call<Detail>('/' + current) : undefined;
     if (currentPlan) setPlan(currentPlan);
     setProjects(list);
@@ -447,7 +449,10 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
       setPrompt(draft);
       if (view) setName('');
     }
-    setNew(!view || !!draft);
+    if (shared && target && new URLSearchParams(location.search).has('project')) {
+      history.replaceState(null, '', '/merchant?project=' + target);
+    }
+    setNew(!list.length || !!draft);
     setLoaded(true);
   }
   useEffect(() => {
@@ -648,6 +653,11 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   });
                 }}
               >
+                {!id && (
+                  <option disabled value="">
+                    请选择
+                  </option>
+                )}
                 {projects.map((x) => (
                   <option value={x.id} key={x.id}>
                     {x.name}
@@ -677,6 +687,11 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
           </div>
         )}
         {!loaded && !alert && <p>正在读取云端项目…</p>}
+        {loaded && !newProject && !p && projects.length > 0 && (
+          <p role="alert" className="alert">
+            该项目不可用，请从列表选择自己的项目。
+          </p>
+        )}
         {key && (
           <aside className="card secure">
             <h2>保存项目密钥</h2>

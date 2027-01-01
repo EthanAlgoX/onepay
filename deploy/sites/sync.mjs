@@ -64,6 +64,7 @@ for (const file of [
         'cloud/edge/plan-orders.mjs',
         'cloud/edge/explorer.mjs',
         'cloud/edge/Access.tsx',
+        'cloud/edge/access-paths.ts',
         'cloud/edge/Security.tsx',
         'cloud/edge/account-security.mjs',
         'cloud/edge/account-common.mjs',
@@ -148,11 +149,12 @@ export async function merchantEmail(){return emailUser({headers:await headers()}
     `import {getChatGPTUser,chatGPTSignOutPath} from '../chatgpt-auth';
 import {redirect} from 'next/navigation';
 import {merchantEmail} from '../identity';
+import {accessPaths, type PageQuery} from '../../onepay/cloud/edge/access-paths';
 import Workspace from '../../onepay/cloud/edge/Workspace';
 export const dynamic='force-dynamic';
-export default async function Merchant(){
+export default async function Merchant({searchParams}:{searchParams:Promise<PageQuery>}){
   const account=await merchantEmail();
-  if(!account && !(await getChatGPTUser()))redirect('/login');
+  if(!account && !(await getChatGPTUser()))redirect(accessPaths('merchant',(await searchParams).project).login);
   return <Workspace email={account?.email} signOut={chatGPTSignOutPath('/')}/>;
 }
 `,
@@ -162,10 +164,11 @@ export default async function Merchant(){
     `import {getChatGPTUser} from '../chatgpt-auth';
 import {redirect} from 'next/navigation';
 import {merchantEmail} from '../identity';
+import {accessPaths, type PageQuery} from '../../onepay/cloud/edge/access-paths';
 import Developer from '../../onepay/cloud/edge/Developer';
 export const dynamic='force-dynamic';
-export default async function DeveloperPage(){
-  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=developer');
+export default async function DeveloperPage({searchParams}:{searchParams:Promise<PageQuery>}){
+  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect(accessPaths('developer',(await searchParams).project).login);
   return <Developer/>;
 }
 `,
@@ -175,10 +178,11 @@ export default async function DeveloperPage(){
     `import {getChatGPTUser} from '../chatgpt-auth';
 import {redirect} from 'next/navigation';
 import {merchantEmail} from '../identity';
+import {accessPaths, type PageQuery} from '../../onepay/cloud/edge/access-paths';
 import Developer from '../../onepay/cloud/edge/Developer';
 export const dynamic='force-dynamic';
-export default async function UsagePage(){
-  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=usage');
+export default async function UsagePage({searchParams}:{searchParams:Promise<PageQuery>}){
+  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect(accessPaths('usage',(await searchParams).project).login);
   return <Developer usage/>;
 }
 `,
@@ -230,9 +234,14 @@ export default function Tools(){return <Integrations/>;}
     await emit(
       'app/' + intent + '/page.tsx',
       `import {chatGPTSignInPath} from '../chatgpt-auth';
+import {accessPaths, type PageQuery} from '../../onepay/cloud/edge/access-paths';
 import Access from '../../onepay/cloud/edge/Access';
 export const dynamic='force-dynamic';
-export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')} plansChat={chatGPTSignInPath('/plans')} analyticsChat={chatGPTSignInPath('/analytics')} referralsChat={chatGPTSignInPath('/referrals')}/>;}
+export default async function Account({searchParams}:{searchParams:Promise<PageQuery>}){
+  const {next,project}=await searchParams;
+  const destination=accessPaths(next,project);
+  return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath(destination.returnTo)} destination={destination}/>;
+}
 `,
     );
   }
