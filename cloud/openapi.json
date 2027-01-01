@@ -637,6 +637,7 @@
           "amount": { "$ref": "#/components/schemas/Price" }, "pack": { "type": "integer", "minimum": 1 },
           "remaining": { "$ref": "#/components/schemas/Count" },
           "status": { "type": "string", "enum": ["pending", "paid", "cancelled", "refunded"] },
+          "feeBps": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "下单时记录的服务费率，100 表示 1%" },
           "fee": { "type": "integer", "minimum": 0, "description": "已支付订单的试算服务费，其他状态为 0" },
           "net": { "type": "integer", "minimum": 0, "description": "已支付金额减服务费，其他状态为 0" },
           "createdAt": { "type": "string", "format": "date-time" }, "checkoutUrl": { "type": "string", "format": "uri" }

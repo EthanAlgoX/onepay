@@ -131,6 +131,40 @@
 .op-store .link {
   justify-self: start;
 }
+.op-account-row {
+  margin: 8px 0 12px;
+}
+.op-account-row .op-identity {
+  margin: 0;
+  min-width: 0;
+  font-size: 0.88rem;
+}
+.op-shortcuts {
+  gap: 16px;
+  font-size: 0.93rem;
+}
+.op-shortcuts a {
+  padding-block: 10px;
+}
+.op-quota {
+  font-size: 0.88rem;
+  color: var(--brand);
+  background: #e9e7ff;
+  border-radius: 8px;
+  font-weight: 650;
+  padding: 7px 10px;
+}
+@media (max-width: 520px) {
+  .op-shortcuts {
+    width: 100%;
+    gap: 8px;
+    justify-content: space-between;
+    font-size: 0.875rem;
+  }
+  .op-quota {
+    padding: 6px;
+  }
+}
 .op-identity {
   font-weight: 500;
   color: var(--muted);

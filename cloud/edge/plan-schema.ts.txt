@@ -1,0 +1,16 @@
+import { sql as planSql } from "drizzle-orm";
+import { index as planIndex } from "drizzle-orm/sqlite-core";
+
+export const merchantPlanOrders = sqliteTable("merchant_plan_orders", {
+  id: text("id").primaryKey(),
+  owner: text("owner").notNull(),
+  requestId: text("request_id").notNull(),
+  status: text("status").notNull(),
+  amount: integer("amount").notNull(),
+  created: integer("created").notNull(),
+  updated: integer("updated").notNull(),
+}, t => [
+  uniqueIndex("plan_owner_request").on(t.owner, t.requestId),
+  uniqueIndex("plan_owner_active").on(t.owner).where(planSql`status IN ('pending','paid')`),
+  planIndex("plan_owner_created").on(t.owner, t.created),
+]);

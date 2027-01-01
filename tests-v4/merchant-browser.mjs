@@ -112,8 +112,28 @@ try {
   await ops.locator('.ops-detail').getByText(projectId, { exact: false }).first().waitFor();
   await click(ops, '通过申请');
   await show(ops, '店铺状态已更新。');
+  stage = 'operator rate and historic fees';
+  await show(ops, '开发者套餐 Free');
+  await click(ops, '调整费率');
+  await ops.getByLabel('新订单费率（%）').fill('2.50');
+  const preview = ops.locator('.ops-rate-preview');
+  for (const value of ['¥0.20', '¥0.50', '$0.05', '$0.12']) {
+    await preview.getByText(value, { exact: true }).waitFor();
+  }
+  if (local && !sandbox && process.argv.includes('--rate-preview')) {
+    await ops.locator('.ops-rate').screenshot({ path: 'docs/images/project-rate.png' });
+  }
+  await click(ops, '保存费率');
+  await show(ops, '新订单模拟费率已更新为 2.50%。');
+  await show(ops, '调整费率 · 1.00% 改为 2.50%');
   await click(m, '刷新绑定状态');
   await m.locator('.op-bound').filter({ hasText: '已通过' }).waitFor();
+  stage = 'merchant rate and prior order';
+  await click(m, '刷新订单');
+  await show(m, '新订单按 2.50% 试算服务费。已创建的订单保留下单时的费率。');
+  await m.locator('.orders summary').first().click();
+  await show(m, '下单费率 1.00% · 服务费 $0.05');
+  console.log('PASS project fee preview, audit and original commission retained');
   stage = 'filter outstanding commission';
   const filter = ops.getByLabel('筛选项目');
   await click(ops, /^筛选结果 1$/);

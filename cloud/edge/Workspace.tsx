@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
 import { agentPrompt, offerText, type Project as TestProject } from './onboarding';
 
-type Project = TestProject & { blocked?: boolean };
+type Project = TestProject & { blocked?: boolean; feeBps: number };
+type Plan = { tier: 'free' | 'pro'; limit: number };
+const percent = (bps: number) => (bps / 100).toFixed(2) + '%';
 const channels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 type Order = {
   channel: keyof typeof channels;
@@ -15,6 +17,7 @@ type Order = {
   currency: 'CNY' | 'USD';
   remaining: number;
   fee: number;
+  feeBps: number;
 };
 type Total = { count: number; amount: number; fee: number; net: number };
 type Bucket = {
@@ -349,6 +352,7 @@ console.log(available);`}</code>
 export default function Workspace({ signOut, email }: { signOut?: string; email?: string } = {}) {
   const shared = Boolean(signOut);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [plan, setPlan] = useState<Plan>({ tier: 'free', limit: 10 });
   const [detail, setDetail] = useState<Detail>();
   const [newProject, setNew] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -431,10 +435,11 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
     idem.current = {};
   }
   async function load(target?: string) {
-    const { projects: list } = await call<{ projects: Project[] }>('');
+    const { projects: list, plan: currentPlan } = await call<{ projects: Project[]; plan?: Plan }>('');
     const requested = shared && !loaded ? new URLSearchParams(location.search).get('project') : '';
     const current = target ?? (list.find((entry) => entry.id === requested)?.id || list[0]?.id);
     const view = current ? await call<Detail>('/' + current) : undefined;
+    if (currentPlan) setPlan(currentPlan);
     setProjects(list);
     setDetail(view);
     const draft = shared && !loaded && !requested && takeOffer();
@@ -601,7 +606,26 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
         <div className="kicker">
           <span className="dot" /> {shared ? '已登录 · 模拟交易 · 不会扣款' : '单人预演 · 不会扣款'}
         </div>
-        {shared && <p className="op-identity">{email ? '邮箱账号 · ' + email : 'ChatGPT 账号'}</p>}
+        {shared && (
+          <div className="between op-account-row">
+            <p className="op-identity">{email ? '邮箱账号 · ' + email : 'ChatGPT 账号'}</p>
+            <div className="actions op-shortcuts">
+              {loaded && (
+                <span className="op-quota">
+                  {plan.tier === 'pro' ? 'Pro' : 'Free'} · 项目 {projects.length} / {plan.limit}
+                </span>
+              )}
+              <a href="/plans">开发者套餐</a>
+              <a href="/analytics">经营分析</a>
+            </div>
+          </div>
+        )}
+        {shared && loaded && projects.length >= plan.limit && (
+          <p className="op-recovery-reminder">
+            已达到当前套餐的项目上限，已有项目可继续使用。
+            <a href="/plans">{plan.tier === 'free' ? '查看升级方案' : '查看套餐'}</a>
+          </p>
+        )}
         {email && needsRecovery && !key && (
           <p className="op-recovery-reminder">
             还没有恢复码。<a href="/security">生成并保存恢复码</a>，忘记密码时可用它找回账号。
@@ -731,7 +755,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   月订阅示例
                 </button>
               </div>
-              <button className="primary" disabled={busy}>
+              <button className="primary" disabled={busy || projects.length >= plan.limit}>
                 创建项目
               </button>
             </form>
@@ -743,7 +767,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 支付宝和微信支付共用人民币价格，Creem
                 使用美元。所有渠道均为模拟支付。月订阅自付款起有效一个月，用量不结转，到期后手动续订。
               </p>
-              <p>每个账号最多创建 10 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。</p>
+              <p>
+                当前账号最多创建 {plan.limit} 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。
+              </p>
               {shared && (
                 <p>请只用虚构数据。收银台链接持有人可以确认模拟付款，请勿用于交付真实商品或服务。</p>
               )}
@@ -981,6 +1007,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   <h2>订单明细</h2>
                   <span className="sub">最近 50 笔</span>
                 </div>
+                <p className="sub">
+                  新订单按 {percent(p.feeBps)} 试算服务费。已创建的订单保留下单时的费率。
+                </p>
                 {detail.orders.length === 0 && (
                   <p>尚无订单。先体验一次文案精简，或直接购买模拟次数包。</p>
                 )}
@@ -997,6 +1026,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                       </p>
                       <details>
                         <summary>订单编号</summary>
+                        <p>
+                          下单费率 {percent(o.feeBps)} · 服务费 {money(o.currency, o.fee)}
+                        </p>
                         <code>{o.id}</code>
                       </details>
                     </div>
@@ -1113,7 +1145,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
           )
         )}
         <footer>
-          <p>云端测试账本 · 服务费按 1% 试算 · 不产生真实交易</p>
+          <p>云端测试账本 · 服务费按下单时的费率试算 · 不产生真实交易</p>
           <a
             href="https://github.com/EthanAlgoX/onepay/blob/main/docs/cloud.md"
             target="_blank"

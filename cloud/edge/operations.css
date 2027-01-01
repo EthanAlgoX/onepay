@@ -221,6 +221,69 @@
 .ops .alert button {
   color: inherit;
 }
+.ops-rate {
+  background: #f6f6fc;
+  border-radius: 14px;
+  padding: 12px 16px;
+}
+.ops-rate b {
+  color: var(--brand);
+  padding-left: 4px;
+}
+.ops-rate form {
+  border-top: 1px solid var(--edge);
+  padding-block: 16px 4px;
+  margin-top: 12px;
+}
+.ops-rate input {
+  margin: 0;
+  background: white;
+  max-width: 128px;
+  text-align: right;
+}
+.ops-rate [aria-invalid='true'] {
+  border-color: #ab3141;
+}
+.ops-rate [role='alert'] {
+  color: #ab3141;
+}
+#ops-rate-guide {
+  margin-top: 6px;
+}
+.ops-rate-preview {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ops-rate-preview caption {
+  text-align: left;
+  padding-bottom: 6px;
+  font-weight: 600;
+}
+.ops-rate-preview th,
+.ops-rate-preview td {
+  padding: 9px 3px;
+  font-weight: 500;
+  text-align: inherit;
+  border-bottom: 1px solid var(--edge);
+}
+.ops-rate-preview thead {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.ops-rate-preview th:first-child {
+  text-align: left;
+}
+.ops-rate-preview td:last-child {
+  color: var(--brand);
+  font-weight: 700;
+}
+.ops-rate .primary {
+  align-self: flex-end;
+}
 @media (max-width: 800px) {
   .ops-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -308,6 +371,23 @@
   }
 }
 @media (max-width: 445px) {
+  .ops-rate {
+    padding: 12px;
+  }
+  .ops-rate button {
+    width: 100%;
+  }
+  .ops-rate input {
+    flex: 1 0 76px;
+    max-width: 110px;
+    padding-inline: 8px;
+  }
+  .ops-rate .between {
+    gap: 8px;
+  }
+  .ops-rate-preview {
+    font-size: 0.88rem;
+  }
   .ops-overview [data-currency] dl div {
     display: grid;
   }

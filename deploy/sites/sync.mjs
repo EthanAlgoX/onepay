@@ -29,6 +29,7 @@ async function emit(file, source) {
 }
 for (const file of [
   'cloud/edge/api.mjs',
+  'cloud/edge/tiers.mjs',
   'cloud/edge/pricing.mjs',
   'cloud/edge/usage.mjs',
   'cloud/edge/book.mjs',
@@ -40,6 +41,10 @@ for (const file of [
         'cloud/edge/PublicHome.tsx',
         'cloud/edge/Developer.tsx',
         'cloud/edge/Usage.tsx',
+        'cloud/edge/Analytics.tsx',
+        'cloud/edge/analytics.mjs',
+        'cloud/edge/Plans.tsx',
+        'cloud/edge/plan-orders.mjs',
         'cloud/edge/explorer.mjs',
         'cloud/edge/Access.tsx',
         'cloud/edge/Security.tsx',
@@ -70,7 +75,16 @@ await copyFile(resolve(root, 'app/icon.svg'), resolve(path, 'public/favicon.svg'
 const styles = [
   'workspace.css',
   ...(publicBeta
-    ? ['public-home.css', 'access.css', 'operations.css', 'security.css', 'developer.css', 'usage.css']
+    ? [
+        'public-home.css',
+        'access.css',
+        'operations.css',
+        'security.css',
+        'developer.css',
+        'usage.css',
+        'plans.css',
+        'analytics.css',
+      ]
     : []),
 ];
 await emit(
@@ -79,7 +93,10 @@ await emit(
     '\n',
   ),
 );
-const schemas = ['schema', ...(publicBeta ? ['email-schema', 'store-schema', 'ops-schema'] : [])];
+const schemas = [
+  'schema',
+  ...(publicBeta ? ['email-schema', 'store-schema', 'ops-schema', 'plan-schema'] : []),
+];
 await emit(
   'db/schema.ts',
   (
@@ -144,13 +161,29 @@ export default async function UsagePage(){
 }
 `,
   );
+  for (const page of ['Plans', 'Analytics']) {
+    const slug = page.toLowerCase();
+    await emit(
+      'app/' + slug + '/page.tsx',
+      `import {getChatGPTUser} from '../chatgpt-auth';
+import {redirect} from 'next/navigation';
+import {merchantEmail} from '../identity';
+import ${page} from '../../onepay/cloud/edge/${page}';
+export const dynamic='force-dynamic';
+export default async function MerchantPage(){
+  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=${slug}');
+  return <${page}/>;
+}
+`,
+    );
+  }
   for (const intent of ['signup', 'login']) {
     await emit(
       'app/' + intent + '/page.tsx',
       `import {chatGPTSignInPath} from '../chatgpt-auth';
 import Access from '../../onepay/cloud/edge/Access';
 export const dynamic='force-dynamic';
-export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')}/>;}
+export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')} plansChat={chatGPTSignInPath('/plans')} analyticsChat={chatGPTSignInPath('/analytics')}/>;}
 `,
     );
   }

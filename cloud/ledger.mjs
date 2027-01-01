@@ -230,6 +230,7 @@ export function openLedger({ file, origin, apiKey, adminKey, now = Date.now, hol
       pack: r.pack,
       remaining: r.remaining,
       status: r.status,
+      feeBps: r.bps,
       fee,
       net: paid - fee,
       createdAt: iso(r.created),

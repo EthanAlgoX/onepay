@@ -56,6 +56,7 @@ const order = z.object({
   remaining: count,
   status: z.enum(['pending', 'paid', 'refunded', 'cancelled']),
   createdAt: z.string(),
+  feeBps: count.optional(),
   fee: money,
   net: money,
 });

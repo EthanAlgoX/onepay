@@ -82,6 +82,8 @@ export interface Order {
   status: 'pending' | 'paid' | 'refunded' | 'cancelled';
   checkoutUrl: string;
   createdAt: string;
+  /** Commission rate in basis points, recorded at order creation. */
+  feeBps?: number;
   fee: number;
   net: number;
 }

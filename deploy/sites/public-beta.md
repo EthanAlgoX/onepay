@@ -1,8 +1,8 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [开发者套餐](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [经营分析](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
-这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和 1% 服务费试算。**支付宝、微信支付和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
+这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和服务费试算（默认 1%）。**支付宝、微信支付和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
 [![一句话设定双币价格并预览收费流程](../../docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
@@ -28,6 +28,35 @@
 - **期限**　从确认支付时起算一个 UTC 日历月，例如 1 月 31 日购买，到 2 月最后一天同一 UTC 时刻结束。用完后须等期满再手动续订。未用额度不累积，免费次数不重置。没有自动扣款。
 - **取消和退款**　点 **期末取消订阅** 后本期仍能使用。按订单退款则立即收回未用额度。存在未结清的任务预留时，请先完成或释放再退款。
 - **接入**　在[接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)复制项目指令，让 Agent 核对渠道和计费周期。价格相同、项目配置不一致也会拒绝生成。月订阅和微信模拟需要当前 Sites 服务，使用 [`connect --cloud`](../../docs/connect.md) 绑定项目。单独运行本机工作台或 Node.js 门户仅支持支付宝和 Creem 次数包。
+
+## 开发者套餐和项目额度
+
+在[开发者套餐](https://onepay-beta.firmsaffron7.chatgpt.site/plans)查看当前额度和最近 20 笔套餐订单。按账号计算项目数，含已暂停项目。商户在这里测试平台升级，买家仍在各项目自己的收银台购买次数或月订阅。
+
+| 操作 | 账号状态 | 对项目的影响 |
+| --- | --- | --- |
+| 注册成功或取消待付订单 | Free | 最多 10 个项目 |
+| 选择 **升级到 Pro → 确认模拟开通** | Pro | 一次性模拟 US$9.90，上限提高到 30 个，不续费 |
+| 选择 **申请模拟退款 → 确认模拟退款** | Free | 上限恢复为 10 个。原项目、密钥、买家额度和订单仍可用，达到或超过上限时无法新建 |
+
+套餐订单不产生项目佣金，不计入经营分析。重复提交同一次升级只生成一张订单。每个账号最多一笔待付或已开通的升级。如页面提示状态已变化，请刷新套餐查看结果。
+
+[![项目数和套餐订单](../../docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
+
+## 按项目查看收入和退款
+
+打开[经营分析](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)，选择全部项目或单个项目，查看近 7 天或 30 天的成交额、退款额、佣金和净额。点击柱形图查看当日汇总。切换币种查看对应的渠道占比和项目排名。
+
+| 指标 | 计算方法 |
+| --- | --- |
+| 成交额 | 统计已支付及后来退款的订单，排除待付款和取消单。按 UTC 下单日归组，含今天 |
+| 退款额 | 回计至原订单日期。在所选日期之前创建的订单即使今天退款，也不出现在此范围内 |
+| 佣金 | 每笔按下单时的费率四舍五入到分，已退款的订单归零 |
+| 模拟净额 | 成交额减退款额和佣金。人民币、美元分别计算，不换汇 |
+
+**导出 CSV** 按日期、项目编号、渠道和币种汇总，以分或美分计。切换图表币种不改变导出的币种。表内没有客户标识、项目名称、收银台链接或单笔订单号。对账单按出账批次记录退款抵扣，核对某次出账时请查看对应的对账单。
+
+[![微信支付成交 19.90 元，默认费率下净额 19.70 元](../../docs/images/merchant-analytics.png)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)
 
 ## 查看项目用量
 
@@ -77,11 +106,22 @@
 在独立浏览器窗口打开 [运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops)，使用部署者保管的运营口令。商户不能自行确认收讫。运营员不能在同一登录身份下审核该商户自己的申请。平台暂停项目后，商户不能自行恢复。平台解除限制时仍保留商户自己设置的暂停状态。
 
 1. 按申请状态筛选或按项目名搜索，核对测试店铺来源、脱敏编号、项目报价和商品金额，再决定 **通过申请** 或 **拒绝申请**。已通过的绑定可以单独暂停。
-2. 在商户工作台模拟 $4.99 的 Creem 订单。商户或运营员可生成对账单，按每笔订单 1% 四舍五入到分。本例佣金为 $0.05。
+2. 在商户工作台模拟 $4.99 的 Creem 订单。商户或运营员可生成对账单，按每笔订单的默认费率 1% 四舍五入到分。本例佣金为 $0.05。
 3. 运营员核对金额后点击 **模拟收款 USD**。系统只记录收据，未调用支付网关。若有新的待对账交易，请先重新对账。重复或过期的确认不会重复登记。
 4. 商户退款后再生成一批对账单。已模拟收取的 $0.05 记作美元抵扣，不抵人民币佣金。¥19.90 的订单按同样规则产生 ¥0.20 佣金。
 5. 列表按每页 10 个项目加载。先看 **待对账**，处理完新增交易和退款后，再看 **待收讫**。只要该项目有待对账变动，即使净额为零，两种币种都要等对账后才能登记收款。**有应收** 统计已出账的应收金额，**有抵扣** 可以查看同项目、同币种可用的余额。
 6. **已加载** 汇总当前加载的所有项目，**筛选结果** 只汇总符合搜索词和筛选条件的项目。可以按待办优先、人民币应收、美元应收排序。刷新会重新读取已加载的页数。CSV 始终导出当前筛选结果，每项目两行，金额单位为分。需要完整报表时先加载全部项目并清除筛选。
+
+### 调整单个项目的模拟佣金
+
+选中项目后点 **调整费率**，输入 0 至 10 的百分数，最多两位小数。核对人民币和美元示例，点 **保存费率** 后再次确认。新的百分比只影响后续创建的订单，改价前的待付款、已付款和退款订单沿用原费率。旧页面提交修改时若费率已变化，刷新后重新核对。最近运营记录可查看调整前后的费率。
+
+| 项目单价 | 默认 1.00% | 调整到 2.50% |
+| --- | --- | --- |
+| ¥19.90 | ¥0.20 | ¥0.50 |
+| US$4.99 | US$0.05 | US$0.12 |
+
+![试算区同时显示调整前后的单笔佣金](../../docs/images/project-rate.png)
 
 ![示例项目的运营审核、分币种汇总与佣金账单](../../docs/images/merchant-operations.png)
 
@@ -122,7 +162,7 @@ JS
 
 ## 数据与权限
 
-- 每个登录账号对应独立商户。商户可拥有 10 个项目，各自有独立的密钥、订单、余额、对账批次和测试账单。不同商户可以使用相同项目名。同一商户内不能重名。
+- 每个登录账号对应独立商户。Free 商户可创建 10 个项目，Pro 商户可创建 30 个项目，各自有独立的密钥、订单、余额、对账批次和测试账单。不同商户可以使用相同项目名。同一商户内不能重名。
 - 用 `/merchant` 登录管理项目。`/console/*` 使用邮箱会话或托管平台提供的账号身份，写操作还校验来源。`/v1/*` 项目 API 只供服务端调用，浏览器页面不应持有密钥。请勿在工单、日志或聊天中粘贴密钥或完整收银台链接。
 - 邮箱账号保存规范化邮箱、独立随机盐、口令校验值和会话摘要。恢复码只保存摘要，邮件验证码只保存带密钥的校验值及验证所需的状态。D1 保存账号标识摘要、项目名、报价、项目密钥摘要、测试用户标识和账本。CopyLab 预演会将文案发到站点处理，账本使用任务摘要。请勿输入个人信息或生产数据。单项目快照大小上限 1,000,000 字节。此服务用于小规模联调，不承诺永久保留数据。
 - 自托管版的邀请注册、商户直连、Pro 套餐和真实支付凭据均未在此开放。需要这些能力可查看 [Node.js 部署指南](../beta/README.md)。
@@ -135,7 +175,7 @@ JS
 node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 ```
 
-在目标站点生成并审阅迁移，应用到本地 D1 后启动开发预览。运行下面的测试时使用本地模拟登录，会在本地数据库中建一个项目。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。若从已有邮箱、店铺和运营表的上一版升级，只应新增[套餐订单表与三个索引](../../cloud/edge/plan-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。运行下面的测试时使用本地模拟登录，会在本地数据库中建一个项目。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
@@ -143,11 +183,14 @@ npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
 node tests-v4/developer-browser.mjs http://127.0.0.1:5185
 node tests-v4/period-browser.mjs http://127.0.0.1:5185
+node tests-v4/growth-browser.mjs http://127.0.0.1:5185
 python3 -B tests-v4/python-sites.py http://127.0.0.1:5185
 npm --prefix packages/mcp ci --ignore-scripts
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185 --monthly
 ```
+
+`growth-browser.mjs` 会创建虚构商户，测试取消升级、确认开通、模拟微信订单、分析和导出、两类退款及项目保留，最后暂停项目并退出。默认仅限本机预览。脚本只允许维护者显式传入 `--hosted-test` 在本仓库指定的公网测试站验收。多次连续验收触发注册限流时，请等 10 分钟再试。
 
 `python-sites.py` 仅接受本机环回预览。脚本通过 Python SDK 验证模拟购买、任务重试、用量和退款，结束时暂停合成项目并退出账号。
 
@@ -186,7 +229,7 @@ node deploy/sites/operator.mjs "$HOME/.config/onepay/your-site-operator.key"
 node tests-v4/merchant-browser.mjs http://127.0.0.1:5185 /private/path/local-operator.key
 ```
 
-默认使用示例申请。仅对本地环回预览可附加 `--local-creem`，读取已有 `.data/sandbox.json` 中的测试商品和密钥，实际核对官方测试接口。`--hosted-test` 是显式允许在自己管理的 HTTPS 测试实例上用示例申请写入新账本的选项。该脚本会留下已暂停的模拟项目。请核对站点域名和运营口令文件，切勿用于第三方站点。
+默认使用示例申请。测试将新项目费率从 1% 调整到 2.50%，检查旧订单仍按 1% 出账并抵扣。仅对本地环回预览可附加 `--local-creem`，读取已有 `.data/sandbox.json` 中的测试商品和密钥，实际核对官方测试接口。`--hosted-test` 是显式允许在自己管理的 HTTPS 测试实例上用示例申请写入新账本的选项。该脚本会留下已暂停的模拟项目。请核对站点域名和运营口令文件，切勿用于第三方站点。
 
 <details>
 <summary>可选的双商户公网验收，仅限自己管理的模拟实例</summary>

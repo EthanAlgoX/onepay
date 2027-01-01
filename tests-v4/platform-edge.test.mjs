@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
@@ -22,7 +22,7 @@ async function fixture(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   sql.exec('PRAGMA foreign_keys=ON');
-  for (const schema of ['schema', 'email-schema', 'store-schema', 'ops-schema']) {
+  for (const schema of ['schema', 'email-schema', 'store-schema', 'ops-schema', 'plan-schema']) {
     sql.exec(readFileSync(new URL('../cloud/edge/' + schema + '.sql', import.meta.url), 'utf8'));
   }
   const prepare = (statement, args = []) => ({
@@ -111,6 +111,222 @@ async function fixture(t) {
   };
   return { api, sql, cookie, secret, login, merchant, ops, summary, pay, pid, create, apiKey };
 }
+
+function planApi(api, who = owner) {
+  return (action = '', body, options = {}) =>
+    api('/console/plan' + (action ? '/' + action : ''), body, { who, ...options });
+}
+const startPlan = async (call) => {
+  const created = await call('checkout', { requestId: randomUUID() });
+  assert.equal(created.status, 200);
+  const [order] = created.data.orders;
+  assert.equal(order.status, 'pending');
+  assert.equal(order.amount, 990);
+  return { orderId: order.id, confirm: true };
+};
+
+test('developer plan checkout requires the merchant, same origin and an explicit decision', async (t) => {
+  const { api, cookie, apiKey, summary } = await fixture(t);
+  const call = planApi(api);
+  const empty = (await call()).data;
+  assert.deepEqual(empty, { tier: 'free', limit: 10, projects: 1, price: 990, orders: [] });
+  for (const options of [{ cookie }, { headers: { authorization: 'Bearer ' + apiKey } }, {}]) {
+    for (const path of ['/console/plan', '/console/analytics'])
+      assert.equal((await api(path, undefined, options)).status, 401);
+  }
+  assert.equal(
+    (await call('checkout', { requestId: randomUUID() }, { source: 'https://other.invalid' })).status,
+    403,
+  );
+  assert.equal((await call('checkout', { requestId: randomUUID(), amount: 1 })).status, 400);
+  assert.equal((await call('checkout', { requestId: 'not-a-uuid' })).status, 400);
+  assert.equal((await call('pay')).status, 405);
+  assert.equal((await call('', {})).status, 405);
+  const draft = await startPlan(call);
+  for (const body of [{ orderId: draft.orderId }, { ...draft, confirm: false }, { ...draft, price: 0 }])
+    assert.equal((await call('pay', body)).status, 400);
+  const other = planApi(api, 'outsider');
+  for (const action of ['pay', 'cancel', 'refund'])
+    assert.equal((await other(action, draft)).status, 404);
+  assert.equal((await other()).data.orders.length, 0);
+  assert.equal((await call('refund', draft)).status, 409);
+  assert.equal((await call('cancel', draft)).data.orders[0].status, 'cancelled');
+  assert.equal((await call('pay', draft)).status, 409);
+  assert.equal((await summary()).tier, 'free');
+});
+
+test('competing checkouts, replays and refunds cannot grant two active developer plans', async (t) => {
+  const { api, merchant, summary, sql } = await fixture(t);
+  const call = planApi(api);
+  const before = (await merchant()).data;
+  const requestId = randomUUID();
+  const repeat = await Promise.all(Array.from({ length: 5 }, () => call('checkout', { requestId })));
+  assert.ok(repeat.every((r) => r.status === 200 && r.data.orders.length === 1));
+  const draft = { orderId: repeat[0].data.orders[0].id, confirm: true };
+  assert.equal((await call('checkout', { requestId: randomUUID() })).status, 409);
+  const paid = await Promise.all([call('pay', draft), call('pay', draft)]);
+  assert.ok(paid.every((r) => r.data.tier === 'pro' && r.data.limit === 30));
+  assert.equal((await summary()).tier, 'pro');
+  assert.equal((await call('cancel', draft)).status, 409);
+  assert.equal((await call('refund', draft)).data.limit, 10);
+  assert.equal((await call('refund', draft)).status, 200);
+  assert.equal((await call('pay', draft)).status, 409);
+  assert.equal((await call('checkout', { requestId })).data.orders[0].status, 'refunded');
+  const next = await Promise.all(
+    Array.from({ length: 5 }, () => call('checkout', { requestId: randomUUID() })),
+  );
+  assert.equal(next.filter((r) => r.status === 200).length, 1);
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM merchant_plan_orders').get().n, 2);
+  assert.deepEqual((await merchant()).data, before);
+  const current = (await call()).data.orders[0];
+  const race = await Promise.all(
+    ['pay', 'cancel'].map((action) => call(action, { orderId: current.id, confirm: true })),
+  );
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+});
+
+test('a new merchant can upgrade before the first project and old requests cannot reopen orders', async (t) => {
+  const { api } = await fixture(t);
+  const who = 'empty-merchant';
+  const call = planApi(api, who);
+  const list = async () => (await api(consolePath, undefined, { who })).data;
+  assert.deepEqual(await list(), { projects: [], plan: { tier: 'free', limit: 10 } });
+  const requestId = randomUUID();
+  for (let i = 0; i < 21; i++) {
+    const pending = await call('checkout', { requestId: i ? randomUUID() : requestId });
+    assert.equal(pending.status, 200);
+    const cancelled = await call('cancel', { orderId: pending.data.orders[0].id, confirm: true });
+    assert.equal(cancelled.status, 200);
+  }
+  const current = await startPlan(call);
+  await call('pay', current);
+  const replay = await call('checkout', { requestId });
+  assert.equal(replay.data.orders.length, 20);
+  assert.equal(replay.data.orders[0].id, current.orderId);
+  assert.equal(replay.data.orders[0].status, 'paid');
+  assert.deepEqual(await list(), { projects: [], plan: { tier: 'pro', limit: 30 } });
+  await call('refund', current);
+  const refunded = await call('checkout', { requestId });
+  assert.equal(refunded.data.tier, 'free');
+  assert.ok(refunded.data.orders.every((o) => ['cancelled', 'refunded'].includes(o.status)));
+});
+
+test('free and Pro project limits survive concurrent inserts and downgrade retains existing projects', async (t) => {
+  const { api, merchant, pay, pid } = await fixture(t);
+  const call = planApi(api);
+  const orderId = await pay('creem');
+  const insert = (start, n) =>
+    Promise.all(
+      Array.from({ length: n }, (_, i) =>
+        api(consolePath, { ...input, name: 'Project ' + (i + start) }, { who: owner }),
+      ),
+    );
+  const count = async () => (await call()).data.projects;
+  const free = await insert(1, 15);
+  assert.equal(free.filter((x) => x.status === 200).length, 9);
+  assert.equal(await count(), 10);
+  const payment = await startPlan(call);
+  assert.equal((await insert(18, 1))[0].status, 409);
+  assert.equal((await call('pay', payment)).data.limit, 30);
+  const pro = await insert(20, 23);
+  assert.equal(pro.filter((x) => x.status === 200).length, 20);
+  assert.equal(await count(), 30);
+  assert.deepEqual((await api(consolePath, undefined, { who: owner })).data.plan, {
+    tier: 'pro',
+    limit: 30,
+  });
+  assert.equal((await call('refund', payment)).data.limit, 10);
+  assert.equal((await insert(55, 1))[0].status, 409);
+  assert.equal(await count(), 30);
+  const existing = (await merchant()).data;
+  assert.equal(existing.project.id, pid);
+  assert.equal(existing.orders[0].id, orderId);
+  assert.equal(existing.balance.available, 21);
+  assert.equal((await merchant('/run', { taskId: randomUUID(), text: '模拟' })).status, 200);
+  assert.equal((await planApi(api, 'other')()).data.projects, 0);
+});
+
+test('rate changes require operator confirmation, reject self-service and serialize against the prior revision', async (t) => {
+  const { api, ops, summary, pid } = await fixture(t);
+  const change = { feeBps: 250, revision: 0, confirm: true };
+  assert.equal((await api(adminPath + '/' + pid + '/rate', change, { who: owner })).status, 401);
+  assert.equal((await ops('rate', change, { who: owner })).status, 403);
+  for (const bad of [
+    { feeBps: -1 },
+    { feeBps: 1001 },
+    { feeBps: '300' },
+    { feeBps: 5.1 },
+    { revision: -1 },
+    { confirm: false },
+    { id: pid },
+  ])
+    assert.equal((await ops('rate', { ...change, ...bad })).status, 400);
+  const edits = await Promise.all([ops('rate', change), ops('rate', { ...change, feeBps: 0 })]);
+  assert.deepEqual(edits.map((r) => r.status).sort(), [200, 409]);
+  const item = await summary();
+  assert.equal(item.feeRevision, 1);
+  assert.equal(item.audit.length, 1);
+  assert.equal(item.audit[0].fromBps, 100);
+  assert.equal(item.audit[0].toBps, item.feeBps);
+  assert.equal((await ops('rate', { ...change, feeBps: 1000 })).status, 409);
+  assert.equal((await ops('rate', { ...change, feeBps: 1000, revision: 1 })).data.feeBps, 1000);
+  assert.equal((await ops('rate', change)).status, 409);
+});
+
+test('rates are locked at checkout, visible across interfaces and reused for refunds', async (t) => {
+  const { api, apiKey, merchant, ops, summary, pay } = await fixture(t);
+  const before = (await merchant('/checkout', { channel: 'alipay', requestId: hex() })).data.selectedId;
+  const change = async (feeBps, revision) => ops('rate', { feeBps, revision, confirm: true });
+  assert.equal((await change(250, 0)).data.feeBps, 250);
+  assert.equal(
+    (await api('/v1/project', undefined, { headers: { authorization: 'Bearer ' + apiKey } })).data
+      .feeBps,
+    250,
+  );
+  assert.equal((await api(consolePath, undefined, { who: owner })).data.projects[0].feeBps, 250);
+  const isolated = (await merchant('/explore', { action: 'flow', channel: 'alipay' })).data;
+  assert.equal(isolated.steps[2].result.fee, 50);
+  assert.equal((await merchant('/pay', { id: before })).status, 200);
+  const second = await pay('alipay');
+  const usd = await pay('creem');
+  assert.equal((await change(0, 1)).data.feeBps, 0);
+  const zero = await pay('creem');
+  const { orders } = (await merchant()).data;
+  for (const [id, feeBps, fee] of [
+    [before, 100, 20],
+    [second, 250, 50],
+    [usd, 250, 12],
+    [zero, 0, 0],
+  ]) {
+    const row = orders.find((order) => order.id === id);
+    assert.equal(row.feeBps, feeBps);
+    assert.equal(row.fee, fee);
+  }
+  const initial = await summary();
+  assert.equal(initial.statement.pending.CNY.fee, 70);
+  assert.equal(initial.statement.pending.USD.fee, 12);
+  const close = await ops('close', { revision: initial.statement.revision });
+  assert.equal(close.data.fees.buckets.CNY.due, 70);
+  assert.equal((await merchant('/refund', { id: second })).status, 200);
+  const after = await summary();
+  assert.equal(after.statement.pending.CNY.fee, -50);
+  assert.equal(
+    (await ops('close', { revision: after.statement.revision })).data.fees.buckets.CNY.due,
+    20,
+  );
+  const report = (await api('/console/analytics', undefined, { who: owner })).data;
+  assert.equal(
+    report.rows.reduce((n, r) => n + r.fee, 0),
+    32,
+  );
+  assert.equal(
+    report.rows.reduce((n, r) => n + r.refunded, 0),
+    1990,
+  );
+  assert.deepEqual((await api('/console/analytics', undefined, { who: 'other' })).data.projects, []);
+  assert.equal((await api('/console/analytics', {}, { who: owner })).status, 405);
+  assert.ok(!JSON.stringify(report).includes(before));
+});
 
 test('operators authenticate independently, lose access on expiry, logout or token change and cannot act as merchants', async (t) => {
   const { api, cookie, secret, sql, login, pid, apiKey } = await fixture(t);

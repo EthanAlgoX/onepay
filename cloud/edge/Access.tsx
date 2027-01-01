@@ -6,11 +6,15 @@ export default function Access({
   chat,
   developerChat,
   usageChat,
+  plansChat,
+  analyticsChat,
 }: {
   signup: boolean;
   chat: string;
   developerChat?: string;
   usageChat?: string;
+  plansChat?: string;
+  analyticsChat?: string;
 }) {
   const [next, setNext] = useState('/merchant');
   const [ready, setReady] = useState(false);
@@ -26,6 +30,8 @@ export default function Access({
       const status = params.get('status');
       if (params.get('next') === 'developer') setNext('/developer');
       else if (params.get('next') === 'usage') setNext('/usage');
+      else if (params.get('next') === 'plans') setNext('/plans');
+      else if (params.get('next') === 'analytics') setNext('/analytics');
       if (status === 'reset' || status === 'password')
         setNotice('密码已更新。请重新登录，在「账号安全」生成新恢复码。');
       if (status === 'logout') setNotice('此邮箱账号已在所有设备退出。ChatGPT 登录不受影响。');
@@ -175,11 +181,14 @@ export default function Access({
           <a
             className="op-chat"
             href={
-              next === '/developer' && developerChat
-                ? developerChat
-                : next === '/usage' && usageChat
-                  ? usageChat
-                  : chat
+              (
+                {
+                  '/developer': developerChat,
+                  '/usage': usageChat,
+                  '/plans': plansChat,
+                  '/analytics': analyticsChat,
+                } as Record<string, string | undefined>
+              )[next] ?? chat
             }
             target="_top"
           >

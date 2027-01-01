@@ -1,0 +1,147 @@
+.op-plans .bar,
+.op-plans main {
+  max-width: 980px;
+}
+.op-plans .brand {
+  color: #1e1d38;
+}
+.op-plans main {
+  font-variant-numeric: tabular-nums;
+}
+.op-plans .alert {
+  margin: 0;
+}
+.plan-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.13fr);
+  gap: 18px;
+}
+.plan-capacity {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: linear-gradient(125deg, #4734c8, #6752ef);
+  border-color: transparent;
+  color: #fff;
+}
+.plan-capacity .between {
+  margin-bottom: 24px;
+}
+.plan-capacity span,
+.plan-capacity p {
+  color: #f1efff;
+  font-size: 0.94rem;
+}
+.plan-count {
+  margin: 4px 0 14px;
+  font-size: 1.15rem;
+}
+.plan-count strong {
+  font-size: 2.8rem;
+  line-height: 1.2;
+  margin-right: 4px;
+  letter-spacing: -0.04em;
+}
+.plan-track,
+.plan-track div {
+  height: 9px;
+  border-radius: 10px;
+  background: #ffffff40;
+}
+.plan-track {
+  margin-bottom: 12px;
+}
+.plan-track div {
+  background: white;
+}
+.plan-offer {
+  justify-content: center;
+}
+.plan-offer p {
+  line-height: 1.7;
+}
+.plan-offer code,
+.plan-history code {
+  color: var(--muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.plan-price {
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+.plan-price strong {
+  font-size: 1.8rem;
+  line-height: 1.2;
+  color: #1e1d38;
+  margin-right: 6px;
+}
+.plan-offer .plan-refund {
+  color: #aa3242;
+  border-color: #eec6cc;
+}
+.plan-offer .plan-refund:hover:not(:disabled) {
+  background: #fff0f2;
+  border-color: #da97a0;
+}
+.plan-history ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.plan-history li,
+.plan-history > p {
+  margin-top: 18px;
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+}
+.plan-history li .sub {
+  margin-top: 7px;
+}
+.plan-tag {
+  color: #555773;
+  background: #f1f2f8;
+  border-radius: 8px;
+  padding: 3px 9px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.plan-history [data-status='paid'] .plan-tag {
+  color: #05614b;
+  background: #e2f8ed;
+}
+.plan-history [data-status='pending'] .plan-tag {
+  color: #865004;
+  background: #fff2db;
+}
+.plan-history [data-status='refunded'] .plan-tag {
+  color: #5037c2;
+  background: #efedff;
+}
+@media (max-width: 740px) {
+  .plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .plan-capacity .between {
+    margin-bottom: 15px;
+  }
+  .plan-count strong {
+    font-size: 2.2rem;
+  }
+  .plan-history li .between {
+    gap: 5px 10px;
+  }
+}
+@media (max-width: 450px) {
+  .op-plans .brand span {
+    display: none;
+  }
+  .plan-offer .actions button {
+    flex-grow: 1;
+  }
+  .plan-offer .actions .sub {
+    flex-basis: 100%;
+    text-align: center;
+  }
+}

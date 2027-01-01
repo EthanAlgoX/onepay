@@ -51,6 +51,7 @@ class Balance(_BalanceExtras):
 
 
 class _Period(_Plan, total=False):
+    feeBps: int
     periodStart: Optional[str]
     periodEnd: Optional[str]
 

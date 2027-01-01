@@ -186,6 +186,8 @@ if (current.status === 'paid') {
 - `client.listOrders({ customerId, limit: 20, cursor })` 返回 `items` 和 `nextCursor`。参数均可省略，分页大小 1 至 100。下一页沿用筛选条件，传回上一页的 `nextCursor`，为 `null` 时停止。
 - `client.refund(order.id)` 模拟整单退款，撤销该笔订单的未用额度。有活动预留时请先处理预留。金额、试算服务费和净额按分或美分表示。
 
+读取模拟订单时，`order.feeBps` 表示下单时的服务费率，100 对应 1%。`project.feeBps` 是新订单适用的费率。老版本服务可能不返回订单费率，请直接读取 `order.fee` 核对金额。请勿用项目的当前费率重算旧订单。
+
 ## 读取模拟对账单
 
 使用 OnePay v0.6 或更新服务时，`client.settlements()` 可读取本项目尚未归入批次的模拟交易和最近 20 个已生成批次，无需参数。查询不会新建对账单、收取服务费或划转资金。

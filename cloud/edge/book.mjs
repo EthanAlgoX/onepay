@@ -221,6 +221,7 @@ export function createBook(project, state, origin, now = Date.now()) {
       pack: row.pack,
       remaining: row.remaining,
       status: row.status,
+      feeBps: row.bps,
       fee,
       net: row.status === 'paid' ? row.amount - fee : 0,
       createdAt: iso(row.created),

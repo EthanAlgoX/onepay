@@ -76,7 +76,7 @@ export async function explore(db, origin, owner, id, data) {
     .first();
   if (!row) missing();
   const state = JSON.parse(row.state);
-  const project = dto({ ...row, blocked: state.operatorBlocked });
+  const project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
   if (data.action === 'flow') {
     fields(data, ['action', 'channel']);
     check(project.channels.includes(data.channel), '请选择已启用的模拟支付渠道。');

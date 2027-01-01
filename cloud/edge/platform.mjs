@@ -16,6 +16,9 @@ import {
   missing,
 } from './api.mjs';
 import { EdgeError } from './book.mjs';
+import { merchantPlan } from './plan-orders.mjs';
+import { quota } from './tiers.mjs';
+import { merchantAnalytics } from './analytics.mjs';
 import { explore } from './explorer.mjs';
 import { emailRoute, emailUser } from './email.mjs';
 import { getStore, bindStore, removeStore, reviewStore } from './store.mjs';
@@ -88,7 +91,7 @@ async function operator(request, db, url, headers, secret) {
   return principal;
 }
 
-async function operatorProject(db, origin, id, principal, actor, action, data) {
+async function operatorProject(db, origin, id, principal, actor, action, data, tier) {
   // A review is a separate compare-and-swap on the immutable application id.
   // Never issue a second review from a ledger retry.
   if (action === 'review') {
@@ -101,8 +104,28 @@ async function operatorProject(db, origin, id, principal, actor, action, data) {
     await reviewStore(db, dto(row), principal, data);
   }
   return projectOp(db, origin, 'id=?', [id], async (book, project, row, state) => {
-    let event;
-    if (action === 'status') {
+    let event,
+      details = {};
+    if (action === 'rate') {
+      if (row.owner === actor) fail(403, 'self_rate', '请使用独立运营员身份调整费率。');
+      fields(data, ['feeBps', 'revision', 'confirm']);
+      const { feeBps, revision, confirm } = data;
+      check(
+        Number.isSafeInteger(feeBps) &&
+          feeBps >= 0 &&
+          feeBps <= 1000 &&
+          Number.isSafeInteger(revision) &&
+          revision >= 0 &&
+          confirm === true,
+      );
+      if (revision !== (state.feeRevision ?? 0) || feeBps === project.feeBps) stale();
+      const fromBps = project.feeBps;
+      state.feeBps = feeBps;
+      state.feeRevision = revision + 1;
+      project.feeBps = feeBps;
+      event = 'rate';
+      details = { fromBps, toBps: feeBps };
+    } else if (action === 'status') {
       fields(data, ['enabled']);
       check(typeof data.enabled === 'boolean');
       if (!!state.operatorBlocked === !data.enabled) stale();
@@ -131,15 +154,18 @@ async function operatorProject(db, origin, id, principal, actor, action, data) {
       event = data.action;
     }
     if (event)
-      state.operatorEvents = [{ action: event, at: Date.now() }, ...(state.operatorEvents || [])].slice(
-        0,
-        24,
-      );
+      state.operatorEvents = [
+        { action: event, ...details, at: Date.now() },
+        ...(state.operatorEvents || []),
+      ].slice(0, 24);
     return {
       id,
       name: project.name,
       merchantId: 'm_' + row.owner.slice(0, 16),
       offer: project.offer,
+      tier: tier ?? (await quota(db, row.owner)).tier,
+      feeBps: project.feeBps,
+      feeRevision: state.feeRevision ?? 0,
       enabled: project.enabled,
       blocked: !!state.operatorBlocked,
       store: await getStore(db, id),
@@ -157,16 +183,29 @@ async function operations(request, db, url, headers, secret, actor) {
     const cursor = url.searchParams.get('cursor') || '';
     check(!url.search || (url.searchParams.size === 1 && /^prj_[0-9a-f]{32}$/.test(cursor)));
     const { results } = await db
-      .prepare('SELECT id FROM projects WHERE id>? ORDER BY id LIMIT 11')
+      .prepare(
+        "SELECT id, EXISTS(SELECT 1 FROM merchant_plan_orders p WHERE p.owner=projects.owner AND p.status='paid') AS pro FROM projects WHERE id>? ORDER BY id LIMIT 11",
+      )
       .bind(cursor)
       .all();
     const items = [];
-    for (const { id } of results.slice(0, 10))
-      items.push(await operatorProject(db, url.origin, id, principal, actor));
+    for (const { id, pro } of results.slice(0, 10))
+      items.push(
+        await operatorProject(
+          db,
+          url.origin,
+          id,
+          principal,
+          actor,
+          undefined,
+          undefined,
+          pro ? 'pro' : 'free',
+        ),
+      );
     return { items, nextCursor: results.length > 10 ? items.at(-1).id : null };
   }
   const route = url.pathname.match(
-    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect)$/,
+    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect|rate)$/,
   );
   if (request.method !== 'POST' || !route) missing();
   return operatorProject(db, url.origin, route[1], principal, actor, route[2], await body(request));
@@ -198,6 +237,15 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await operations(request, db, url, headers, config.operatorHash, actor));
     }
     const owner = await ownerHash(user);
+    const plan = path.match(/^\/console\/plan(?:\/(checkout|pay|cancel|refund))?$/);
+    if (plan) {
+      if (post !== !!plan[1]) fail(405, 'method_not_allowed', '不支持的套餐操作。');
+      return json(await merchantPlan(db, owner, plan[1], post ? await body(request) : undefined));
+    }
+    if (path === '/console/analytics') {
+      if (post) fail(405, 'method_not_allowed', '经营分析仅支持查询。');
+      return json(await merchantAnalytics(db, owner));
+    }
     const explorer = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/explore$/);
     if (explorer) {
       if (!post) fail(405, 'method_not_allowed', '请使用 POST 请求。');
@@ -228,7 +276,7 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
           : await bindStore(db, project, owner, data),
       });
     }
-    return await handle(request, db, user, parsePrompt, rewrite, config.serviceGrants);
+    return await handle(request, db, user, parsePrompt, rewrite, config.serviceGrants, true);
   } catch (e) {
     const safe = e instanceof EdgeError;
     return Response.json(

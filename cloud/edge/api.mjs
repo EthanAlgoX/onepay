@@ -2,6 +2,7 @@
 // All balance changes and the order/reservation that caused them commit together.
 import { containsCredential, createBook, EdgeError } from './book.mjs';
 import { cloudPricing } from './pricing.mjs';
+import { FREE_LIMIT, PRO_LIMIT, planInfo } from './tiers.mjs';
 import { usageReport } from './usage.mjs';
 import { checkoutPage } from '../pages.mjs';
 
@@ -54,7 +55,7 @@ const dto = (r) => {
     enabled: !!r.enabled && !r.blocked,
     ...(r.blocked ? { blocked: true } : {}),
     channels: wechat === true ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
-    feeBps: 100,
+    feeBps: r.feeBps ?? 100,
     mode: 'test',
   };
 };
@@ -101,7 +102,7 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
       missing();
     }
     const state = JSON.parse(row.state),
-      project = dto({ ...row, blocked: state.operatorBlocked });
+      project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
     const book = createBook(project, state, origin);
     const result = await operation(book, project, row, state);
     const updated = JSON.stringify(state);
@@ -161,16 +162,26 @@ export async function statementRevision(projectId, book) {
 
 export { projectOp, body, fields, check, ownerHash, hash, random, dto, originCheck, missing };
 
-async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite) {
+async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite, publicPlans = false) {
   if (path === '/console/projects') {
     if (!post) {
+      // Read the quota and the matching project list from a single snapshot,
+      // even for a Pro merchant who has not created any projects yet.
+      const membership = publicPlans
+        ? "SELECT EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND status='paid') AS pro"
+        : 'SELECT 0 AS pro';
       const { results } = await db
         .prepare(
-          "SELECT id,name,offer,enabled,json_extract(state,'$.operatorBlocked') AS blocked FROM projects WHERE owner=? ORDER BY created DESC,id DESC",
+          `SELECT q.pro,p.id,p.name,p.offer,p.enabled,json_extract(p.state,'$.operatorBlocked') AS blocked,
+            json_extract(p.state,'$.feeBps') AS feeBps FROM (${membership}) q
+            LEFT JOIN projects p ON p.owner=? ORDER BY p.created DESC,p.id DESC`,
         )
-        .bind(owner)
+        .bind(...(publicPlans ? [owner, owner] : [owner]))
         .all();
-      return { projects: results.map(dto) };
+      return {
+        projects: results.filter((r) => r.id).map(dto),
+        ...(publicPlans ? { plan: planInfo(results[0].pro) } : {}),
+      };
     }
     fields(data, ['name', 'prompt']);
     const name = typeof data.name === 'string' && data.name.trim();
@@ -191,15 +202,29 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
     }
     const key = 'op_test_' + random(32),
       id = 'prj_' + random(16);
+    // Check the current plan and the project count in the INSERT itself.
+    // Concurrent refunds and project creations cannot bypass this limit.
+    const cap = publicPlans
+      ? `CASE WHEN EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND status='paid') THEN ${PRO_LIMIT} ELSE ${FREE_LIMIT} END`
+      : String(FREE_LIMIT);
     const result = await db
       .prepare(
         `INSERT INTO projects(id,owner,name,offer,auth,created)
-    SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM projects WHERE owner=?) < 10
+    SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM projects WHERE owner=?) < ${cap}
     ON CONFLICT(owner,name) DO NOTHING`,
       )
-      .bind(id, owner, name, JSON.stringify(offer), await hash(key), Date.now(), owner)
+      .bind(
+        id,
+        owner,
+        name,
+        JSON.stringify(offer),
+        await hash(key),
+        Date.now(),
+        owner,
+        ...(publicPlans ? [owner] : []),
+      )
       .run();
-    if (!result.meta.changes) fail(409, 'project_conflict', '项目重名或已达到 10 个测试项目的上限。');
+    if (!result.meta.changes) fail(409, 'project_conflict', '项目重名或已达到当前套餐的项目上限。');
     return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
   }
   const route = path.match(
@@ -306,7 +331,15 @@ async function serviceOwner(request, grants) {
   return hash('onepay-service/' + digest);
 }
 
-export async function handle(request, db, ownerId, parsePrompt, rewrite, serviceGrants = '') {
+export async function handle(
+  request,
+  db,
+  ownerId,
+  parsePrompt,
+  rewrite,
+  serviceGrants = '',
+  publicPlans = false,
+) {
   const requestId = crypto.randomUUID();
   const headers = {
     'X-Request-Id': requestId,
@@ -381,6 +414,7 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite, service
           owner,
           parsePrompt,
           rewrite,
+          publicPlans,
         ),
       });
     }

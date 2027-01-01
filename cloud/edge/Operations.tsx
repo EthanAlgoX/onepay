@@ -20,9 +20,12 @@ type Project = {
   id: string;
   name: string;
   merchantId: string;
+  tier: 'free' | 'pro';
   enabled: boolean;
   blocked: boolean;
-  audit: { action: string; at: number }[];
+  feeBps: number;
+  feeRevision: number;
+  audit: { action: string; at: number; fromBps?: number; toBps?: number }[];
   offer: { usd: number; cny: number; pack: number; free: number };
   store: Store | null;
   fees: {
@@ -33,10 +36,19 @@ type Project = {
   statement: { revision: string | null; pending: Record<Unit, { fee: number }> };
 };
 type Page = { items: Project[]; nextCursor: string | null };
-type Action = 'status' | 'review' | 'close' | 'collect';
+type Action = 'status' | 'review' | 'close' | 'collect' | 'rate';
 type Update = (action: Action, data: object, confirmation: string, message: string) => void;
 const money = (currency: Unit, cents: number) =>
   (cents < 0 ? '−' : '') + (currency === 'USD' ? '$' : '¥') + (Math.abs(cents) / 100).toFixed(2);
+const percent = (bps: number) => (bps / 100).toFixed(2) + '%';
+const fee = (cents: number, bps: number) => Math.floor((cents * bps + 5000) / 10000);
+function parseBps(raw: string) {
+  const value = raw.normalize('NFKC').trim().replace(',', '.');
+  if (!/^(?:\d{1,2}(?:\.\d{1,2})?|\.\d{1,2})$/.test(value)) return null;
+  const [whole, decimals = ''] = value.split('.');
+  const bps = Number(whole) * 100 + Number(decimals.padEnd(2, '0'));
+  return bps <= 1000 ? bps : null;
+}
 const time = (value: string | number) => new Date(value).toLocaleString('zh-CN', { hour12: false });
 const filters: Record<string, [string, (project: Project) => boolean]> = {
   all: ['全部项目', () => true],
@@ -84,6 +96,7 @@ const auditNames: Record<string, string> = {
   resume: '恢复项目',
   close: '生成对账单',
   collect: '模拟收款',
+  rate: '调整费率',
 };
 const state = (p: Project) => (p.blocked ? '平台暂停' : p.enabled ? '运行中' : '商户暂停');
 function exportFees(projects: Project[]) {
@@ -242,14 +255,107 @@ function Review({ p, busy, update }: { p: Project; busy: boolean; update: Update
   );
 }
 
+function RateControl({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
+  // Tie edits to a specific fetched snapshot. Refreshing the same project or
+  // saving a change replaces it, so an old draft cannot inherit a new revision.
+  const [draft, setDraft] = useState<{ project: Project; value: string }>();
+  const editing = draft?.project === p;
+  const bps = editing ? parseBps(draft.value) : null;
+  const changed = bps !== null && bps !== p.feeBps;
+  return (
+    <div className="ops-rate">
+      <div className="between">
+        <span>
+          新订单模拟费率 <b>{percent(p.feeBps)}</b>
+        </span>
+        <button
+          type="button"
+          disabled={busy}
+          aria-expanded={editing}
+          onClick={() =>
+            setDraft(editing ? undefined : { project: p, value: (p.feeBps / 100).toFixed(2) })
+          }
+        >
+          {editing ? '取消调整' : '调整费率'}
+        </button>
+      </div>
+      {editing && (
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!changed || busy) return;
+            update(
+              'rate',
+              { feeBps: bps, revision: p.feeRevision, confirm: true },
+              '确认将新订单模拟费率从 ' +
+                percent(p.feeBps) +
+                ' 调整为 ' +
+                percent(bps) +
+                '？\n仅影响此项目后续创建的订单。已有订单（含待付款）及其退款沿用下单时的费率。',
+              '新订单模拟费率已更新为 ' + percent(bps) + '。',
+            );
+          }}
+        >
+          <div>
+            <div className="between">
+              <label htmlFor="ops-rate-value">新订单费率（%）</label>
+              <input
+                id="ops-rate-value"
+                name="feeRate"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-invalid={bps === null}
+                aria-describedby="ops-rate-guide"
+                value={draft.value}
+                disabled={busy}
+                onChange={(e) => setDraft({ project: p, value: e.target.value })}
+              />
+            </div>
+            <p className="sub" id="ops-rate-guide" role={bps === null ? 'alert' : undefined}>
+              {bps === null
+                ? '请输入 0 至 10 之间的数字，最多两位小数。'
+                : '可设 0% 至 10%，最小调整幅度为 0.01%。'}
+            </p>
+          </div>
+          <table className="ops-rate-preview" aria-live="polite">
+            <caption>按项目单价试算每笔佣金，四舍五入到分</caption>
+            <thead>
+              <tr>
+                <th scope="col">订单金额</th>
+                <th scope="col">当前 {percent(p.feeBps)}</th>
+                <th scope="col">调整后 {bps !== null ? percent(bps) : '—'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {units.map((unit) => {
+                const price = unit === 'CNY' ? p.offer.cny : p.offer.usd;
+                return (
+                  <tr key={unit}>
+                    <th scope="row">{money(unit, price)}</th>
+                    <td>{money(unit, fee(price, p.feeBps))}</td>
+                    <td>{bps !== null ? money(unit, fee(price, bps)) : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="sub">只对该项目的新订单生效。已有订单（含待付款）及其退款沿用下单时的费率。</p>
+          <button className="primary" type="submit" disabled={busy || !changed}>
+            保存费率
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
   const { revision, pending } = p.statement;
   return (
     <section className="card stack">
-      <div className="between">
-        <h2>佣金管理</h2>
-        <span className="pill">1% 试算</span>
-      </div>
+      <h2>佣金管理</h2>
+      <RateControl p={p} busy={busy} update={update} />
       {revision ? (
         <div className="ops-post between">
           <div>
@@ -654,12 +760,15 @@ export default function Operations() {
                   <section className="card stack">
                     <div className="between">
                       <h2>{active.name}</h2>
-                      <span
-                        className="ops-state"
-                        data-state={active.enabled && !active.blocked ? 'approved' : 'suspended'}
-                      >
-                        {state(active)}
-                      </span>
+                      <div className="actions">
+                        <span className="pill">开发者套餐 {active.tier === 'pro' ? 'Pro' : 'Free'}</span>
+                        <span
+                          className="ops-state"
+                          data-state={active.enabled && !active.blocked ? 'approved' : 'suspended'}
+                        >
+                          {state(active)}
+                        </span>
+                      </div>
                     </div>
                     <div className="sub">
                       <p>
@@ -668,6 +777,7 @@ export default function Operations() {
                       <p>
                         项目编号 <code>{active.id}</code>
                       </p>
+                      <p>新订单模拟费率 {percent(active.feeBps)}</p>
                     </div>
                     <div className="between">
                       <span>
@@ -698,7 +808,13 @@ export default function Operations() {
                       <h2>最近运营记录</h2>
                       {active.audit.map((log, i) => (
                         <div className="between" key={i}>
-                          <span>{auditNames[log.action] || '运营操作'}</span>
+                          <span>
+                            {auditNames[log.action] || '运营操作'}
+                            {log.action === 'rate' &&
+                              log.fromBps !== undefined &&
+                              log.toBps !== undefined &&
+                              ' · ' + percent(log.fromBps) + ' 改为 ' + percent(log.toBps)}
+                          </span>
                           <span className="sub">{time(log.at)}</span>
                         </div>
                       ))}

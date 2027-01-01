@@ -18,9 +18,9 @@ The self-hosted service also supports [merchant Creem checkout](docs/direct.md) 
 
 ## Try the public beta
 
-[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
+[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Sales analytics](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) · [Developer plans](https://onepay-beta.firmsaffron7.chatgpt.site/plans) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
-Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
+Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create 10 test projects on Free or 30 on Pro. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
 [![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
@@ -50,6 +50,22 @@ Only committed tasks count toward usage. Pending, released and expired reservati
 
 For the same report on your server, call `client.usage()` or `GET /v1/usage` with a Sites project key. On monthly projects, `client.subscription(customerId)` returns the current status, period and remaining credits. Use `client.cancelSubscription(customerId, orderId)` for period-end cancellation.
 
+### Check what you earned
+
+Open [经营分析 (sales analytics)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics) for one project or your whole account. The ¥19.90 WeChat Pay order above earns **¥19.70** after a **¥0.20** fee at the default 1% rate. A full refund brings the fee and net amount to zero. Completed tasks still count toward usage.
+
+[![Separate totals for CNY and USD, daily sales, channel breakdown and project rankings](docs/images/merchant-analytics.png)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)
+
+Choose the last 7 or 30 UTC days. Refunds appear on the original order date. Switch currency to see channel shares and project rankings. **导出 CSV** exports both currencies for the selected projects and dates, grouped by channel and day. Monetary values use minor units.
+
+### Create an eleventh project
+
+Open [开发者套餐 (developer plans)](https://onepay-beta.firmsaffron7.chatgpt.site/plans) and select **升级到 Pro → 确认模拟开通**. A one-time simulated **US$9.90** upgrade raises your account limit from **10 to 30 projects**. There is no real payment or renewal. You can cancel a pending order or simulate a refund after activation.
+
+[![Developer plan with remaining project slots and a separate order history](docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
+
+Refunding the upgrade restores the Free limit. Existing projects remain usable, even above the limit. You can add projects when you have fewer than 10, or upgrade again. Developer plan orders have their own history and leave customer credits, subscriptions and commission rates unchanged. The self-hosted Node.js portal has separate limits.
+
 ### Test an integration before you change your app
 
 [Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with any channel enabled on the project. Inspect each request and response from the initial 402 through the retry and balance check. With the 20-credit example, replaying the same task leaves 19 credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
@@ -74,6 +90,10 @@ For a one-time pack project, open the [merchant console](https://onepay-beta.fir
 The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency. Filter outstanding work, switch between loaded and filtered totals, and export two currency rows per matching project.
 
 [![Test store application and simulated CNY and USD fees in the operator console](docs/images/merchant-operations.png)](deploy/sites/public-beta.md)
+
+Select **调整费率** on a project to preview a new commission rate from 0% to 10% in 0.01% increments. At 2.50%, a new $4.99 order incurs a $0.12 fee. Existing orders, including pending checkouts and later refunds, retain their original rates. The operator history records both rates.
+
+<a href="docs/images/project-rate.png"><img src="docs/images/project-rate.png" width="520" alt="Commission preview at 1% and 2.50% for CNY and USD"></a>
 
 ### Save a recovery code after your first email sign-in
 
@@ -186,7 +206,7 @@ Leave the [service](http://127.0.0.1:8787/) running. Keep `.data/cloud.env` priv
 
 ### Try a Pro upgrade
 
-Free accounts can create **1 project**. Pro raises the limit to **10 projects** for a one-time **US$9.90** by default. In `mock` mode, select **模拟升级 Pro** → **打开模拟收银台** → **确认模拟升级**. Return to the portal and refresh to see the new limit. No money changes hands.
+On the self-hosted Node.js portal, Free accounts can create **1 project**. Pro raises the limit to **10 projects** for a one-time **US$9.90** by default. In `mock` mode, select **模拟升级 Pro** → **打开模拟收银台** → **确认模拟升级**. Return to the portal and refresh to see the new limit. No money changes hands.
 
 | Platform plan mode | How the operator sells Pro |
 | --- | --- |

@@ -9,6 +9,8 @@
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/developer">接入向导与 API 调试</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/usage">用量统计</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/analytics">经营分析</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/plans">开发者套餐</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/ops">运营后台</a> ·
   <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -46,7 +48,7 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 **[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
 
 1. 在首页修改报价，或点 **月订阅** 试用下方示例。点 **使用 1 次**，再选择支付方式。首页预览只在浏览器里运行。
-2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。每个账号最多建 10 个项目。
+2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。免费账号可建 10 个项目，[模拟升级 Pro](https://onepay-beta.firmsaffron7.chatgpt.site/plans) 后可建 30 个。
 3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
 
 > 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
@@ -62,6 +64,22 @@ OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助
 [![用量统计显示 3 次已完成任务，右侧按免费额度与支付渠道拆分。](docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
 
 每期从模拟付款时起算一个 UTC 日历月，遇到下月没有对应日期时取月末。未用额度到期清零，终身试用不重置。**到期后手动续订，不会自动扣款。** 接入已有项目时在 [Sites 接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)复制指令，或用 [`connect --cloud`](docs/connect.md) 绑定同一项目。
+
+### 这笔订单赚了多少
+
+打开[经营分析](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)，选择近 7 天或 30 天，查看所有项目或单个项目。上面的微信订单成交 **¥19.90**，按默认 1% 逐单四舍五入，佣金 **¥0.20**，模拟净额 **¥19.70**。整单退款后，佣金和净额都归零，已完成的 3 次任务仍计入用量。
+
+[![经营分析按人民币和美元分别显示净额、每日成交额、支付渠道和项目排名](docs/images/merchant-analytics.png)](https://onepay-beta.firmsaffron7.chatgpt.site/analytics)
+
+图表按 UTC 下单日归组，退款回计到原订单日期。切换人民币和美元可分别查看渠道占比和项目排名。**导出 CSV** 会保留所选项目与时间范围内的两种币种，金额单位为分或美分。
+
+### 需要第 11 个项目时
+
+在[开发者套餐](https://onepay-beta.firmsaffron7.chatgpt.site/plans)点 **升级到 Pro → 确认模拟开通**，即可把当前账号的项目上限从 **10 个**提高到 **30 个**。一次性模拟价格为 **US$9.90**，不扣款、不续费。可以取消待付订单，也可以在开通后申请模拟退款。
+
+[![开发者套餐页显示免费额度、一次性模拟升级价格和套餐订单](docs/images/developer-plans.png)](https://onepay-beta.firmsaffron7.chatgpt.site/plans)
+
+退款后上限恢复为 10 个。原有项目仍可使用，达到或超过上限时无法新建。套餐订单单独记录，客户购买的次数、订阅和项目费率都不受影响。这里的额度适用于公网测试站，下文的自托管门户有独立配置。
 
 ### 用一个测试项目跑通接入
 
@@ -95,10 +113,14 @@ Python SDK 支持测试下单、预留、扣次、释放和退款。使用 Sites
 | 身份 | 在公网测试站可以做什么 |
 | --- | --- |
 | [商户](https://onepay-beta.firmsaffron7.chatgpt.site/login) | 注册后创建次数包项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
-| [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops) | 使用独立运营口令审核店铺、暂停项目、生成对账单，按人民币与美元登记模拟收款并导出 CSV。 |
+| [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops) | 使用独立运营口令审核店铺、调整项目费率、暂停项目、生成对账单，按人民币与美元登记模拟收款并导出 CSV。 |
 | 买家 | 通过收银台链接确认或取消模拟订单，无需商户账号。 |
 
-公网版只读核验 Creem 测试商品和店铺标识，不保存测试密钥。**审核通过后仍然模拟支付。** 一笔 $4.99 的订单按 1% 试算，佣金为 $0.05。模拟收讫后若整单退款，重新对账会产生 $0.05 美元抵扣。
+公网版只读核验 Creem 测试商品和店铺标识，不保存测试密钥。**审核通过后仍然模拟支付。** 一笔 $4.99 的订单按默认 1% 试算，佣金为 $0.05。模拟收讫后若整单退款，重新对账会产生 $0.05 美元抵扣。
+
+[运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops)的 **调整费率** 支持 0% 至 10%，精度为 0.01%。例如改为 2.50% 后，新建的 $4.99 订单预计佣金为 $0.12。调费前创建的订单即使尚未付款，也沿用原费率。运营记录可查每次调整前后的费率。
+
+<a href="docs/images/project-rate.png"><img src="docs/images/project-rate.png" width="520" alt="保存前核对两种币种按 1% 和 2.50% 试算的单笔佣金"></a>
 
 运营员可以把范围从 **已加载** 切换到 **筛选结果**，按待对账、待收讫或有抵扣筛选项目。人民币和美元分别列示。导出 CSV 时只包含当前筛选的项目，每个项目两行。
 
@@ -229,7 +251,7 @@ macOS 也可以双击 [启动开发者控制台.command](启动开发者控制�
 3. 保存只显示一次的项目配置。可将两行配置放到[已生成的项目副本](docs/cloud.md#一句话创建自己的项目)的 `.env.local`，请勿粘贴到聊天里。
 4. 点击 **模拟支付宝支付** 或 **模拟 Creem 支付**，在新窗口确认。回到控制台点 **刷新订单**。可分别核对人民币和美元的成交额、试算服务费、预计净额，或导出 CSV。
 
-每个免费账号能创建 1 个项目。点击 **模拟升级 Pro**，在模拟收银台确认后返回查单，就可以创建最多 10 个项目。默认套餐价为一次性 US$9.90，可由运营者调整。详见 [套餐、密钥管理与部署](docs/portal.md)。
+在 Node.js 自托管门户中，每个免费账号能创建 1 个项目。点击 **模拟升级 Pro**，在模拟收银台确认后返回查单，就可以创建最多 10 个项目。默认套餐价为一次性 US$9.90，可由运营者调整。详见 [套餐、密钥管理与部署](docs/portal.md)。
 
 ### 对账和退款
 
