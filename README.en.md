@@ -4,7 +4,7 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.5 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
+**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.5.1 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
 
 **All customer payments through the standalone API are simulated.** Try Alipay in CNY or Creem in USD without logging in to a provider or entering a card. Only the operator’s Pro plan supports optional live Creem payments. OnePay runs on your machine or server and has no public SaaS endpoint.
 
@@ -41,7 +41,11 @@ Free accounts can create **1 project**. Pro raises the limit to **10 projects** 
 | `test` | Opt-in Creem test checkout with test credentials |
 | `live` | Real charges for Pro only. Requires explicit live enablement, HTTPS and live credentials. |
 
+**Check your upgrade under 套餐订单 (plan orders).** The portal shows the last five purchases for your account in the current mode. Creem test and live checkouts are rechecked automatically for 24 hours. If a payment is still pending, use **查询付款结果** to refresh its status before trying again. [View a simulated receipt](docs/images/portal-plan.png).
+
 Each mode tracks Pro access separately. The Pro adapter has been checked against Creem's test product and pending checkout APIs. Paid and refunded states are covered by offline fixtures. No live charges have been made. OnePay does not process payouts or collect commissions. See the [portal deployment and configuration guide in Chinese](docs/portal.md) for registration, credentials and webhooks.
+
+To host your own demo, follow the [Docker Compose instructions](docs/cloud.md#自托管与数据持久化) or the [Railway setup guide](deploy/railway/README.md). Use a dedicated Railway project. The example manages the full environment and keeps both project and plan payments simulated.
 
 ## Run the API demo
 
@@ -209,7 +213,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 
 ## Supported projects
 
-| Area | OnePay 0.5 project generator |
+| Area | OnePay 0.5.1 project generator |
 | --- | --- |
 | Framework | Next.js App Router, TypeScript, Node.js runtime |
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |

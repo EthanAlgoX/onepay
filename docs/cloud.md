@@ -1,4 +1,4 @@
-# OnePay v0.5 自托管计费服务
+# OnePay v0.5.1 自托管计费服务
 
 给 AI 工具加上「每人免费 1 次，用完购买 20 次包」。开发者负责用户登录、执行业务和保存结果，OnePay 负责项目、余额、订单、预留和扣次。一个实例可以为多个项目分别记账。
 
@@ -177,7 +177,7 @@ Compose 只向本机发布端口。数据保存在命名卷 `onepay-data`，与�
 | `ONEPAY_DB` | 数据库文件路径，容器默认为 `/data/cloud.sqlite` |
 | `ONEPAY_HOLD_SECONDS` | 预留有效秒数，1 至 3600，默认 300 |
 
-将 [Dockerfile](../Dockerfile) 部署到自己的容器平台时，设置独立的测试密钥、准确的 HTTPS 源地址和持久卷。让容器中的 `node` 用户有权写入 `/data`。保持单实例，配置 `/healthz` 探活。仓库提供 [Railway 配置](../railway.json)，域名、环境变量和[持久卷](https://docs.railway.com/volumes/reference)需在自己的平台配置。[部署配置说明](https://docs.railway.com/reference/config-as-code)可用于核对参数。
+将 [Dockerfile](../Dockerfile) 部署到自己的容器平台时，设置独立的测试密钥、准确的 HTTPS 源地址和持久卷。让容器中的 `node` 用户有权写入 `/data`。保持单实例，配置 `/healthz` 探活。使用 Railway 时，请按 [Railway 部署指引](../deploy/railway/README.md) 在独立空项目里配置域名和私有变量，再核对[环境配置](../deploy/railway/.railway/railway.ts)的变更计划。容器仅在以 root 初始化卷时修改挂载目录的所有者，随即切换到普通用户启动服务。
 
 反向代理负责 TLS，限制管理路由的访问范围，屏蔽 `Authorization`、`/checkout/*`、请求体及响应中的私有字段。不要公开本地工作台或测试数据库。容器包含计费 API、开发者门户、模拟收银台及可选的 Creem 套餐适配器，不含工作台、MCP 和本机配置。公网的注册与套餐设置参阅[门户部署指南](portal.md)。本仓库不提供长期托管地址。
 

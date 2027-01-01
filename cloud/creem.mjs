@@ -17,7 +17,7 @@ function requireMatch(ok) {
 
 // https://docs.creem.io/code/webhooks
 // Return only a locator for a fresh API read, never a payment decision.
-function webhookLocator(raw, signature, secret, environment) {
+function webhookLocator(raw, signature, secret, matchesMode) {
   const invalid = () => {
     throw Error('Invalid Creem webhook');
   };
@@ -39,7 +39,7 @@ function webhookLocator(raw, signature, secret, environment) {
   const obj = event.object;
   if (!['checkout.completed', 'refund.created', 'dispute.created'].includes(event.eventType))
     return null;
-  if (!obj || obj.mode !== environment) invalid();
+  if (!obj || !matchesMode(obj.mode)) invalid();
   if (event.eventType === 'checkout.completed') {
     if (obj.object !== 'checkout' || obj.status !== 'completed' || !checkoutIdOK(obj.id)) invalid();
     return obj.id;
@@ -55,7 +55,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
   const { mode, apiKey, productId, amount, origin, allowLive, webhookSecret } = config;
   const live = mode === 'live';
   const base = live ? 'https://api.creem.io/v1' : 'https://test-api.creem.io/v1';
-  const environment = live ? 'prod' : 'test';
+  const matchesMode = (value) => (live ? value === 'prod' : value === 'test' || value === 'sandbox');
   const site = typeof origin === 'string' && URL.parse(origin);
   if (
     (!live && mode !== 'test') ||
@@ -98,7 +98,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
   function matchProduct(p) {
     requireMatch(
       p?.object === 'product' &&
-        p.mode === environment &&
+        matchesMode(p.mode) &&
         p.id === productId &&
         p.billing_type === 'onetime' &&
         !p.pay_what_you_want &&
@@ -109,7 +109,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
   function matchCheckout(c, reference) {
     requireMatch(
       c?.object === 'checkout' &&
-        c.mode === environment &&
+        matchesMode(c.mode) &&
         checkoutIdOK(c.id) &&
         c.request_id === reference &&
         (c.units ?? 1) === 1 &&
@@ -146,7 +146,8 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
     requireMatch(
       c.status === 'pending' &&
         (c.checkout_url === 'https://creem.io' + path ||
-          c.checkout_url === 'https://www.creem.io' + path),
+          c.checkout_url === 'https://www.creem.io' + path ||
+          (live && c.checkout_url === 'https://checkout.creem.io/' + c.id)),
     );
     return { checkoutId: c.id, url: c.checkout_url };
   }
@@ -163,7 +164,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
       c.status === 'completed' &&
         o?.object === 'order' &&
         orderIdOK(o.id) &&
-        o.mode === environment &&
+        matchesMode(o.mode) &&
         o.type === 'onetime' &&
         o.product === productId &&
         o.currency === 'USD' &&
@@ -178,7 +179,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
       Number.isSafeInteger(tax) &&
         tax >= 0 &&
         Number.isSafeInteger(o.amount_paid) &&
-        o.amount_due === o.amount_paid &&
+        (o.amount_due === undefined || o.amount_due === o.amount_paid) &&
         (o.amount_paid === amount || o.amount_paid === amount + tax),
     );
 
@@ -187,7 +188,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
     const tx = await request('/transactions?transaction_id=' + o.transaction);
     requireMatch(
       tx?.object === 'transaction' &&
-        tx.mode === environment &&
+        matchesMode(tx.mode) &&
         tx.id === o.transaction &&
         tx.type === 'payment' &&
         !tx.subscription &&
@@ -211,6 +212,6 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
     return { status: 'paid', orderId: o.id };
   }
 
-  const webhook = (raw, signature) => webhookLocator(raw, signature, webhookSecret, environment);
+  const webhook = (raw, signature) => webhookLocator(raw, signature, webhookSecret, matchesMode);
   return Object.freeze({ mode, productId, amount, create, verify, webhook });
 }

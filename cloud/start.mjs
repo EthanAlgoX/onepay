@@ -19,6 +19,7 @@ const server = createCloud({
     apiKey: env.ONEPAY_CREEM_API_KEY,
     productId: env.ONEPAY_CREEM_PRODUCT_ID,
     webhookSecret: env.ONEPAY_CREEM_WEBHOOK_SECRET,
+    autoSync: (env.ONEPAY_PLAN_AUTO_SYNC || '1') === '1',
     allowLive: env.ONEPAY_ENABLE_LIVE === '1',
   },
   origin,
@@ -29,7 +30,7 @@ const server = createCloud({
 });
 server.listen(port, host, () =>
   console.log(
-    'OnePay 0.5 / project orders: simulated / platform plan: ' + mode + ' / ' + new URL(origin).origin,
+    'OnePay 0.5.1 / project orders: simulated / platform plan: ' + mode + ' / ' + new URL(origin).origin,
   ),
 );
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close());

@@ -36,11 +36,7 @@ test('mock Pro is account-scoped, cannot be confirmed after cancellation, and su
   await assert.rejects(plans.upgrade('alice'), { status: 409 });
 });
 
-test('Creem Pro requires a matching verified receipt, isolates mock upgrades and rechecks signed refund events', async (t) => {
-  const opts = fixture(t);
-  const mock = createPlans(opts);
-  await mock.upgrade('alice');
-  mock.mock(mock.plan('alice').pending.id, 'alice', 'pay');
+function provider() {
   const secret = token();
   const billing = {
     mode: 'test',
@@ -101,11 +97,20 @@ test('Creem Pro requires a matching verified receipt, isolates mock upgrades and
     } else ++queries;
     return Response.json(url.pathname === '/v1/transactions' ? tx : checkout);
   };
+  return { billing, secret, checkout, order, tx, fetchImpl, calls: () => ({ created, queries }) };
+}
+
+test('Creem Pro requires a matching verified receipt, isolates mock upgrades and rechecks signed refund events', async (t) => {
+  const opts = fixture(t);
+  const mock = createPlans(opts);
+  await mock.upgrade('alice');
+  mock.mock(mock.plan('alice').pending.id, 'alice', 'pay');
+  const { billing, secret, checkout, order, tx, fetchImpl, calls } = provider();
   const plans = createPlans({ ...opts, billing, fetchImpl });
   assert.equal(plans.plan('alice').tier, 'free');
   await Promise.all([plans.upgrade('alice'), assert.rejects(plans.upgrade('alice'), { status: 409 })]);
   const { id } = plans.plan('alice').pending;
-  assert.equal(created, 1);
+  assert.equal(calls().created, 1);
   assert.throws(() => plans.mock(id, 'alice', 'pay'), { status: 404 });
   assert.equal(await plans.sync(id, 'alice'), 'pending');
   const event = Buffer.from(
@@ -116,9 +121,9 @@ test('Creem Pro requires a matching verified receipt, isolates mock upgrades and
     }),
   );
   const sign = (body) => createHmac('sha256', secret).update(body).digest('hex');
-  const before = queries;
+  const before = calls().queries;
   await assert.rejects(plans.webhook(event, token()), { status: 400 });
-  assert.equal(queries, before);
+  assert.equal(calls().queries, before);
   await plans.webhook(event, sign(event));
   assert.equal(plans.plan('alice').tier, 'free');
   Object.assign(checkout, { status: 'completed', order });
@@ -139,4 +144,129 @@ test('Creem Pro requires a matching verified receipt, isolates mock upgrades and
   await plans.webhook(event, sign(event));
   assert.equal(plans.plan('alice').tier, 'free');
   assert.equal(mock.plan('alice').tier, 'pro');
+});
+
+test('automatic checks resume after restart, share concurrent reads and revoke a refunded purchase after a price change', async (t) => {
+  const fixtureData = fixture(t);
+  const { billing, fetchImpl, calls, checkout, order, tx } = provider();
+  let clock = 1_800_000_000_000;
+  const options = { ...fixtureData, now: () => clock, billing, fetchImpl };
+  let plans = createPlans(options);
+  await plans.upgrade('alice');
+  const { id } = plans.plan('alice').pending;
+  assert.equal(plans.plan('alice').autoSync, true);
+  assert.deepEqual(plans.plan('bob').history, []);
+  assert.deepEqual(createPlans(fixtureData).plan('alice').history, []);
+  await plans.reconcile();
+  assert.deepEqual(calls(), { created: 1, queries: 0 });
+  clock += 30_000;
+  await Promise.all([
+    plans.reconcile(),
+    plans.sync(id, 'alice'),
+    assert.rejects(plans.sync(id, 'bob'), { status: 404 }),
+  ]);
+  assert.deepEqual(calls(), { created: 1, queries: 1 });
+  assert.equal(plans.plan('alice').tier, 'free');
+  await plans.stop();
+  plans = createPlans(options);
+  await plans.reconcile();
+  assert.equal(calls().queries, 1);
+  Object.assign(checkout, { status: 'completed', order });
+  clock += 30_000;
+  await plans.reconcile();
+  assert.equal(plans.plan('alice').limit, 10);
+  assert.deepEqual(calls(), { created: 1, queries: 3 });
+  assert.equal(plans.plan('alice').history[0].lastCheckedAt, new Date(clock).toISOString());
+  assert.equal(plans.plan('alice').history[0].checkFailed, false);
+  assert.equal(JSON.stringify(plans.plan('alice')).includes(checkout.id), false);
+  plans = createPlans({ ...options, billing: { ...billing, productId: 'prod_new', amount: 1990 } });
+  tx.refunded_amount = 1;
+  clock += 3600_000;
+  await plans.reconcile();
+  assert.equal(calls().queries, 3);
+  clock += 11 * 3600_000;
+  await plans.reconcile();
+  const state = plans.plan('alice');
+  assert.equal(state.tier, 'free');
+  assert.equal(state.amount, 1990);
+  assert.equal(state.history[0].amount, 990);
+  assert.equal(state.history[0].status, 'refunded');
+  clock += 86400_000;
+  await plans.reconcile();
+  assert.deepEqual(calls(), { created: 1, queries: 5 });
+});
+
+test('failed checks back off across restarts, and old or disabled checks require explicit refresh', async (t) => {
+  const { billing, checkout, fetchImpl, calls } = provider();
+  let clock = 1_800_000_000_000;
+  const options = { ...fixture(t), now: () => clock, billing, fetchImpl };
+  const plans = createPlans(options);
+  await plans.upgrade('alice');
+  const { id } = plans.plan('alice').pending;
+  let failures = 0;
+  const offline = createPlans({
+    ...options,
+    fetchImpl: async (_url, init) => {
+      if (init.method === 'GET') failures++;
+      throw Error('private upstream service failure');
+    },
+  });
+  clock += 30_000;
+  await offline.reconcile();
+  assert.equal(offline.plan('alice').history[0].checkFailed, true);
+  assert.ok(!JSON.stringify(offline.plan('alice')).includes('private'));
+  clock += 30_000;
+  await offline.reconcile();
+  assert.equal(failures, 2);
+  clock += 30_000;
+  const restarted = createPlans(options);
+  await restarted.reconcile();
+  assert.equal(calls().queries, 0);
+  clock += 30_000;
+  const disabled = createPlans({ ...options, billing: { ...billing, autoSync: false } });
+  assert.equal(disabled.plan('alice').autoSync, false);
+  await disabled.reconcile();
+  assert.equal(calls().queries, 0);
+  await restarted.reconcile();
+  assert.equal(calls().queries, 1);
+  assert.equal(restarted.plan('alice').history[0].checkFailed, false);
+  clock += 86400_000;
+  checkout.status = 'expired';
+  await restarted.reconcile();
+  assert.equal(restarted.plan('alice').autoSync, false);
+  assert.equal(calls().queries, 1);
+  assert.equal(await restarted.sync(id, 'alice'), 'cancelled');
+  assert.deepEqual(calls(), { created: 1, queries: 2 });
+});
+
+test('history is capped at five even with identical timestamps and abandoned creates never trigger a POST', async (t) => {
+  const options = { ...fixture(t), now: () => 100 };
+  const mock = createPlans(options);
+  const ids = [];
+  for (let index = 0; index < 7; index++) {
+    await mock.upgrade('alice');
+    const { id } = mock.plan('alice').pending;
+    ids.unshift(id);
+    mock.mock(id, 'alice', 'cancel');
+  }
+  assert.deepEqual(
+    mock.plan('alice').history.map((r) => r.id),
+    ids.slice(0, 5),
+  );
+  assert.equal(mock.plan('alice').autoSync, false);
+  let attempts = 0;
+  const { billing } = provider();
+  const external = createPlans({
+    ...options,
+    billing,
+    fetchImpl: async () => {
+      attempts++;
+      throw Error('offline');
+    },
+  });
+  await assert.rejects(external.upgrade('alice'), { status: 502 });
+  assert.equal(external.plan('alice').history[0].status, 'creating');
+  assert.equal(external.plan('alice').history.length, 1);
+  await external.reconcile();
+  assert.equal(attempts, 1);
 });

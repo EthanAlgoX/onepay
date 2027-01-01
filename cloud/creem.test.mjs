@@ -133,6 +133,72 @@ test('live mode needs an explicit boolean, HTTPS site and matching credentials',
   assert.ok(calls.every(({ url }) => new URL(url).origin === 'https://api.creem.io'));
 });
 
+test('test API accepts sandbox entities and events, but production never accepts them', async () => {
+  const mode = 'sandbox';
+  const item = { ...product, mode };
+  const receipt = { ...completed, mode, product: item, order: { ...order, mode } };
+  const transaction = { ...tx, mode };
+  const event = Buffer.from(
+    JSON.stringify({ id: 'evt_test', eventType: 'checkout.completed', object: receipt }),
+  );
+  const signature = createHmac('sha256', config.webhookSecret).update(event).digest('hex');
+  const { provider, calls } = stub([item, { ...checkout, mode }, receipt, transaction]);
+  assert.equal((await provider.create(args)).checkoutId, checkout.id);
+  assert.equal(provider.webhook(event, signature), checkout.id);
+  assert.deepEqual(await provider.verify(lookup), settled);
+  assert.ok(calls.every(({ url }) => new URL(url).origin === 'https://test-api.creem.io'));
+  const live = { apiKey: key('live'), mode: 'live', origin: 'https://billing.example', allowLive: true };
+  const production = stub([receipt, transaction], live).provider;
+  assert.throws(() => production.webhook(event, signature), /Invalid Creem webhook/);
+  await assert.rejects(production.verify(lookup), /mismatch/);
+  await assert.rejects(
+    stub([receipt, { ...transaction, mode: 'prod' }]).provider.verify(lookup),
+    /mismatch/,
+  );
+});
+
+test('only production accepts an exact Creem hosted URL for the requested checkout ID', async () => {
+  const live = { apiKey: key('live'), mode: 'live', origin: 'https://billing.example', allowLive: true };
+  const liveArgs = { reference, returnUrl: live.origin + '/app/return' };
+  const hosted = 'https://checkout.creem.io/' + checkout.id;
+  const create = (url) =>
+    stub(
+      [
+        { ...product, mode: 'prod' },
+        { ...checkout, mode: 'prod', checkout_url: url },
+      ],
+      live,
+    ).provider.create(liveArgs);
+  assert.deepEqual(await create(hosted), { checkoutId: checkout.id, url: hosted });
+  for (const url of [
+    hosted + '_other',
+    hosted + '?next=other',
+    hosted + '#fragment',
+    'http://checkout.creem.io/' + checkout.id,
+    'https://checkout.creem.io.example/' + checkout.id,
+    'https://buyer@checkout.creem.io/' + checkout.id,
+  ])
+    await assert.rejects(create(url), /mismatch/);
+  await assert.rejects(
+    stub([product, { ...checkout, checkout_url: hosted }]).provider.create(args),
+    /mismatch/,
+  );
+});
+
+test('absent amount_due still requires both the paid order and full matching transaction', async () => {
+  const receipt = { ...completed, order: { ...order, amount_due: undefined } };
+  assert.deepEqual(await stub([receipt, tx]).provider.verify(lookup), settled);
+  for (const amount_paid of [undefined, 0, order.amount - 1, order.amount + 1]) {
+    const underpaid = { ...receipt, order: { ...receipt.order, amount_paid } };
+    await assert.rejects(stub([underpaid, { ...tx, amount_paid }]).provider.verify(lookup), /mismatch/);
+    await assert.rejects(stub([receipt, { ...tx, amount_paid }]).provider.verify(lookup), /mismatch/);
+  }
+  await assert.rejects(
+    stub([receipt, { ...tx, order: 'ord_other' }]).provider.verify(lookup),
+    /mismatch/,
+  );
+});
+
 test('rejects wrong site, SKU, price, checkout identity or checkout destination', async () => {
   const { provider, calls } = stub([]);
   for (const returnUrl of ['https://other.example', 'http://buyer@127.0.0.1:8787/pay', '/bad'])

@@ -1,4 +1,4 @@
-# OnePay v0.5 开发者控制台
+# OnePay v0.5.1 开发者控制台
 
 [中文首页](../README.md) · [自托管与开发者 API](cloud.md) · [SDK](../packages/sdk/README.md) · [MCP](../packages/mcp/README.md)
 
@@ -67,9 +67,21 @@ macOS 可双击 [启动开发者控制台.command](../启动开发者控制台.c
 | `ONEPAY_CREEM_API_KEY` | 平台店铺的服务端密钥。仅 `test` 和 `live` 需要。授予商品读取、收银台读写和交易读取权限 |
 | `ONEPAY_CREEM_PRODUCT_ID` | 对应店铺的已启用、一次性、固定价格美元商品。不支持订阅、折扣或自定价 |
 | `ONEPAY_CREEM_WEBHOOK_SECRET` | Webhook 签名密钥。测试模式可留空并使用手动查单，正式模式必填 |
+| `ONEPAY_PLAN_AUTO_SYNC` | 默认 `1`。测试和正式模式定期核对已有套餐订单，设为 `0` 关闭。模拟环境不请求网关 |
 | `ONEPAY_ENABLE_LIVE` | 正式模式必须另外显式设为 `1`，默认关闭。正式模式还要求非本机的 HTTPS 源地址 |
 
 套餐权益按运行模式隔离。测试升级不会自动开通正式 Pro。请勿在有待处理订单时更换商品或价格。`GET /healthz` 的 `mode` 表示业务订单模式，`planMode` 表示平台套餐模式。
+
+### 核对套餐订单
+
+**套餐订单**显示当前账号、当前运行模式下最近 5 笔记录，时间为 UTC。点订单号查看完整编号。下图是模拟升级后的示例。
+
+![模拟 Pro 套餐订单](images/portal-plan.png)
+
+- **待确认**时可手动点 **查询付款结果**。服务只查询已有收银台，确认到账后才开通 Pro。网络异常会保留此前状态并显示核对失败提示。请勿重复支付。
+- **已支付**时可以点 **刷新套餐订单状态** 核实退款或拒付。核实后套餐回到免费版，已有项目和历史记录保留。
+- 服务运行时每 30 秒选取最多 5 笔到期订单。下单后前 5 分钟约每 30 秒核对，之后逐步降至每 5 分钟、每小时一次。24 小时后停止主动查询待付订单。已支付订单自下单起 30 天内每 12 小时复查一次。手动查询和已验签的回调仍可触发核对。
+- 连续失败会延长等待时间，最长 15 分钟。核对时间和重试进度保存在 SQLite 中。服务休眠或停机时后台任务暂停，恢复运行后仅处理仍在上述时间范围内的订单。自动核对不会创建收银台或提交支付。
 
 ### 在本站模拟升级
 
@@ -91,11 +103,11 @@ node --experimental-strip-types --env-file=.data/plan-test.env cloud/start.mjs
 
 ### 配置公网服务
 
-1. 使用 [Dockerfile](../Dockerfile) 以单实例运行，持久卷挂载到 `/data`，确保容器的 `node` 用户可写。使用已有的 [Railway 配置](../railway.json) 时，仍需在自己的工作区设置可写卷、域名和私有变量。参考 [Railway 持久卷](https://docs.railway.com/volumes/reference) 及 [套餐说明](https://docs.railway.com/pricing/plans) 核对容量和费用。
+1. 使用 [Dockerfile](../Dockerfile) 以单实例运行，持久卷挂载到 `/data`，确保容器的 `node` 用户可写。也可以按 [Railway 部署指引](../deploy/railway/README.md) 配置独立的模拟服务。
 2. 将 `ONEPAY_PUBLIC_URL` 固定为公开 HTTPS 源地址，给默认项目配置全新的 `ONEPAY_API_KEY`。不使用管理 API 时省略 `ONEPAY_ADMIN_KEY`。先在 `mock` 模式验证探活、数据卷和重启，再显式开放注册。无需将 Next.js 工作台暴露到公网。
 3. 在反向代理上限制注册和登录流量。内部的地址限流以直接连接 IP 计数，经过代理的多个用户可能共享额度。避免记录 Cookie、Authorization、表单正文、收银台链接和回跳查询字符串。
 4. 使用 Creem 时按 [官方 Webhook 文档](https://docs.creem.io/code/webhooks) 将 `checkout.completed`、`refund.created` 和 `dispute.created` 事件投递到 `https://你的域名/webhooks/creem`，对应环境的签名密钥仅存放在服务端。保留请求原始字节。
-5. 服务先验签，再通过 [收银台查询](https://docs.creem.io/api-reference/endpoint/get-checkout) 与 [交易查询](https://docs.creem.io/api-reference/endpoint/get-transaction) 核对订单。只有商品、金额、币种、模式、订单归属和交易状态通过验证才会激活。退款、部分退款或拒付核实后撤回权益。当前没有后台轮询任务，需监控回调送达和重试。
+5. 服务先验签，再通过 [收银台查询](https://docs.creem.io/api-reference/endpoint/get-checkout) 与 [交易查询](https://docs.creem.io/api-reference/endpoint/get-transaction) 核对订单。只有商品、金额、币种、模式、订单归属和交易状态通过验证才会激活。退款、部分退款或拒付核实后撤回权益。后台查单有时间和批量限制，仍需监控回调送达和重试。
 6. 正式模式会真实扣款。上线前先在自己的测试店铺验证支付成功、查单、Webhook、退款和拒付，再配置正式商品和商户凭据。仓库默认配置未启用正式收款。
 
 ## 可重复的验证

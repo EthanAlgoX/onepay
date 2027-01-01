@@ -1,6 +1,7 @@
 **
 !cloud/
 cloud/**
+!cloud/container.mjs
 !cloud/start.mjs
 !cloud/ledger.mjs
 !cloud/server.mjs

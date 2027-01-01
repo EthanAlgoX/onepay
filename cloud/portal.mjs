@@ -301,5 +301,5 @@ export function createPortal(ledger, options) {
       return dashboard(e.status, { error });
     }
   }
-  return { handle, webhook: plans.webhook };
+  return { handle, webhook: plans.webhook, start: plans.start, stop: plans.stop };
 }

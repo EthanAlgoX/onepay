@@ -100,6 +100,11 @@ test('plan upgrade is distinct from test project checkout and pending payments c
   assert.match(live, /真实扣款/);
   assert.match(live, /Pro · \$9.90/);
   assert.match(live, /href="https:\/\/www.creem.io\/checkout\/pro\/ch_5"/);
+  const hosted = 'https://checkout.creem.io/ch_5';
+  assert.ok(render('live', hosted).includes(hosted));
+  assert.ok(!render('test', hosted).includes(hosted));
+  assert.ok(!render('live', hosted + '?redirect=foo').includes(hosted));
+  assert.ok(!render('test', 'https://creem.io/checkout/pro/ch_5').includes('href="https://creem.io/'));
   const sandbox = render('test', 'https://creem.io/test/checkout/pro/ch_5');
   assert.match(sandbox, /Creem 测试卡/);
   for (const html of [
@@ -131,4 +136,94 @@ test('untrusted portal fields are escaped and cannot introduce markup', () => {
     assert.match(html, /&lt;img src=x onerror=bad\(\)&gt; &amp; &lt;script&gt;/);
     assert.doesNotMatch(html, /<img|<script/);
   }
+});
+
+const examplePurchase = {
+  id: 'pro_' + '1'.repeat(32),
+  status: 'pending',
+  amount: 990,
+  createdAt: '2027-01-02T11:18:32.000Z',
+  lastCheckedAt: null,
+  checkFailed: false,
+};
+const showPlan = (settings) => dashboardPage({ ...user, plan: { ...plan, ...settings } });
+const pending = { id: examplePurchase.id, url: 'https://creem.io/test/checkout/product/checkout' };
+const syncCount = (html) => (html.match(/action="\/portal\/purchases\/[^"]+\/sync"/g) ?? []).length;
+
+test('plan history stays hidden until an order exists and only displays the latest five receipts', () => {
+  assert.doesNotMatch(showPlan({ history: [] }), /aria-label="套餐订单"/);
+  const history = ['pending', 'creating', 'refunded', 'cancelled', 'paid', 'cancelled'].map(
+    (status, index) => ({
+      ...examplePurchase,
+      status,
+      id: 'pro_' + String(index + 1).repeat(32),
+      amount: 990 + index,
+    }),
+  );
+  const html = showPlan({ mode: 'test', pending, history, autoSync: true });
+  assert.equal((html.match(/class="planOrder"/g) ?? []).length, 5);
+  assert.match(html, /最近 5 笔 · UTC/);
+  assert.match(html, /更早的 4 笔订单/);
+  assert.match(html, /pro_1111…11111/);
+  assert.ok(html.includes('<code>' + examplePurchase.id + '</code>'));
+  assert.ok(!html.includes(history[5].id));
+  for (const text of ['待确认', '创建中', '已支付', '已退款', '已取消', '$9.94', '尚未核对'])
+    assert.ok(html.includes(text), text);
+  assert.match(html, /<time datetime="2027-01-02T11:18:32.000Z">2027-01-02 11:18<\/time>/);
+  assert.equal(syncCount(html), 1);
+});
+
+test('pending plans keep one manual check and show the background setting and failed attempt', () => {
+  const history = [
+    {
+      ...examplePurchase,
+      lastCheckedAt: '2027-01-02T11:22:48.000Z',
+      checkFailed: true,
+    },
+  ];
+  for (const autoSync of [true, false]) {
+    const html = showPlan({ mode: 'test', pending, history, autoSync });
+    assert.match(html, autoSync ? /已开启自动核对/ : /仅手动核对/);
+    assert.match(html, /上次核对失败/);
+    assert.match(html, /2027-01-02 11:22/);
+    assert.match(html, /请勿重复付款/);
+    assert.match(html, /查询付款结果/);
+    assert.doesNotMatch(html, /刷新套餐订单状态|action="\/portal\/upgrade"/);
+    assert.equal(syncCount(html), 1);
+  }
+});
+
+test('only settled external Pro accounts get a single status refresh with CSRF protection', () => {
+  const settings = { tier: 'pro', limit: 10, history: [{ ...examplePurchase, status: 'paid' }] };
+  for (const mode of ['test', 'live']) {
+    const html = showPlan({ ...settings, mode });
+    assert.equal(syncCount(html), 1);
+    assert.ok(html.includes('action="/portal/purchases/' + examplePurchase.id + '/sync"'));
+    assert.match(html, /\/sync">\s*<input type="hidden" name="csrf" value="sample-token">/);
+    assert.match(html, /刷新套餐订单状态/);
+    assert.doesNotMatch(html, /查询付款结果|action="\/portal\/upgrade"/);
+  }
+  assert.equal(syncCount(showPlan({ ...settings, mode: 'mock' })), 0);
+  const refunded = showPlan({ mode: 'live', history: [{ ...examplePurchase, status: 'refunded' }] });
+  assert.equal(syncCount(refunded), 0);
+});
+
+test('history displays inert text without disclosing checkout links or arbitrary fields', () => {
+  const input = '"><script>alert(1)</script>';
+  const html = showPlan({
+    ...plan,
+    history: [
+      {
+        ...examplePurchase,
+        id: input,
+        status: '__proto__',
+        createdAt: input,
+        lastCheckedAt: input,
+        checkoutUrl: 'sensitive-link',
+      },
+    ],
+  });
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /未知/);
+  assert.doesNotMatch(html, /<script|sensitive-link|\[object Object\]/);
 });

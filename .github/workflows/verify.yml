@@ -27,6 +27,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm --prefix packages/mcp ci --no-audit --no-fund
+      - name: Check Railway deployment configuration
+        run: |
+          npm --prefix deploy/railway ci --ignore-scripts --no-audit --no-fund
+          npm --prefix deploy/railway run check
       - name: Cloud API, SDK and MCP
         run: |
           npm run test:cloud-stack
@@ -37,6 +41,21 @@ jobs:
           compose() { docker compose --env-file .data/cloud.env "$@"; }
           trap 'compose down -v' EXIT
           compose up -d --build --wait --wait-timeout 90
+          # An empty volume mounted without copy-up starts out owned by root on Railway.
+          image=$(compose images -q api | head -1)
+          docker run --rm --user 0:0 --mount type=volume,destination=/data,volume-nocopy \
+            --env-file .data/cloud.env -e ONEPAY_PUBLIC_URL=http://127.0.0.1:8787 \
+            "$image" node --input-type=module -e '
+              import {statSync} from "node:fs";
+              if (statSync("/data").uid !== 0) throw Error("Expected a root-owned volume");
+              await import("./cloud/container.mjs");
+              if (process.getuid() !== 1000 || process.getgid() !== 1000 || process.getgroups().includes(0))
+                throw Error("Unexpected container privileges");
+              if (statSync("/data/cloud.sqlite").uid !== 1000) throw Error("Wrong database owner");
+              const result = await fetch("http://127.0.0.1:8787/healthz").then(r => r.json());
+              if (!result.ok || result.planMode !== "mock") throw Error("Health check failed");
+              process.emit("SIGTERM");
+            '
           npm run cloud:project -- CopyLab '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
           npm run cloud:demo
           compose down

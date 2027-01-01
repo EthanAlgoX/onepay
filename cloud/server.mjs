@@ -6,7 +6,7 @@ import { checkoutPage, errorPage, landingPage } from './pages.mjs';
 
 import { createPortal } from './portal.mjs';
 
-export const version = '0.5.0';
+export const version = '0.5.1';
 const isLocal = (host) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function serviceOrigin(input) {
   const url = new URL(input);
@@ -193,6 +193,7 @@ export function createCloud(options) {
       }
     },
   );
-  server.on('close', () => ledger.close());
+  server.on('listening', portal.start);
+  server.on('close', () => portal.stop().then(() => ledger.close()));
   return server;
 }

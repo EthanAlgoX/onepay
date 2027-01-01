@@ -175,6 +175,22 @@ details > form{padding-top:14px}
 .billing .cost{padding-top:12px;border-top:1px solid var(--line)}
 .billing .btn{font-size:14px}
 .billing p,.help{font-size:13px}
+.history{border-top:1px solid var(--line);padding-top:14px}
+.history h3{font-size:14px}
+.history .between{gap:6px}
+.planOrder{margin-top:10px;padding:12px;background:#f6f7fb;border-radius:10px;font-variant-numeric:tabular-nums}
+.planOrder b{font-size:16px}
+.planStatus{border-radius:6px;padding:2px 7px;color:#50556c;background:#e8eaf2;font-size:12px}
+.planStatus.paid{color:#11684e;background:#e0f5ea}
+.planStatus.pending,.planStatus.creating{color:#874608;background:#ffedcc}
+.planOrder summary,.planOrder code,.planOrder dl{font-size:12px}
+.planOrder code{display:block;user-select:all;margin-top:3px}
+.planOrder dl{margin-top:6px}
+.planOrder .between{gap:2px}
+.planOrder dd{color:#474960}
+.planOrder .warning{margin-top:7px;color:#a12d26;font-size:12px}
+.history details{margin-top:8px}
+.earlier>summary{padding:4px 0;font-size:13px}
 .big{font-size:16px;line-height:1.8}
 .intro{padding:clamp(20px,4vw,42px);max-width:720px}
 .intro h2{font-size:21px;margin-top:8px}
@@ -212,13 +228,16 @@ td .paid{background:#e4f8ed;color:#11684e}
 td .pending{background:#fff2d8;color:#91520e}
 @media(max-width:940px){
   main{grid-template-columns:225px minmax(0,1fr);gap:15px}
+  aside.billing{padding-inline:14px}
+  .billing .btn{padding-inline:8px}
+  .planOrder{padding-inline:10px}
   .stats .card{padding:16px}
   .stats dl{gap:8px 20px}
 }
 @media(max-width:810px){
   main{grid-template-columns:minmax(0,1fr);grid-template-areas:"projects" "workspace" "billing";padding-top:18px}
   nav.card{gap:12px}.projectList{display:flex;flex-wrap:wrap;max-height:155px}
-  .projectList a{max-width:100%}.billing .full{width:auto}
+  .projectList a{max-width:100%}
 }
 @media(max-width:610px){
   .stats{grid-template-columns:minmax(0,1fr);gap:10px}
@@ -294,21 +313,77 @@ function paymentLink(plan, origin) {
         target.pathname !== '/portal/purchases/' + encodeURIComponent(plan.pending.id)
       )
         return '';
-    } else if (
-      target.protocol !== 'https:' ||
-      target.port ||
-      !['creem.io', 'www.creem.io'].includes(target.hostname)
-    )
-      return '';
+    } else {
+      if (target.protocol !== 'https:' || target.port || target.search || target.hash) return '';
+      if (target.hostname === 'checkout.creem.io') {
+        if (plan.mode !== 'live' || !/^\/ch(?:k)?_[a-zA-Z0-9_-]{1,120}$/.test(target.pathname))
+          return '';
+      } else if (
+        !['creem.io', 'www.creem.io'].includes(target.hostname) ||
+        !target.pathname.startsWith(plan.mode === 'test' ? '/test/checkout/' : '/checkout/')
+      )
+        return '';
+    }
     return esc(target.href);
   } catch {
     return '';
   }
 }
 
+const planStatuses = {
+  creating: '创建中',
+  pending: '待确认',
+  paid: '已支付',
+  cancelled: '已取消',
+  refunded: '已退款',
+};
+
+function planTime(iso) {
+  if (!iso) return '尚未核对';
+  const display = String(iso).slice(0, 16).replace('T', ' ');
+  return `<time datetime="${esc(iso)}">${esc(display)}</time>`;
+}
+
+function planOrder(order) {
+  const status = Object.hasOwn(planStatuses, order.status) ? order.status : '';
+  const id = String(order.id);
+  return `<article class="planOrder">
+    <div class="between">
+      <b>${money('USD', order.amount)}</b>
+      <span class="planStatus ${status}">${planStatuses[status] ?? '未知'}</span>
+    </div>
+    <details>
+      <summary title="展开完整订单号">订单号 · ${esc(id.slice(0, 8))}…${esc(id.slice(-5))}</summary>
+      <code>${esc(id)}</code>
+    </details>
+    <dl>
+      <div class="between"><dt>下单</dt><dd>${planTime(order.createdAt)}</dd></div>
+      <div class="between"><dt>上次核对</dt><dd>${planTime(order.lastCheckedAt)}</dd></div>
+    </dl>
+    ${order.checkFailed ? '<p class="warning">上次核对失败，显示的是此前记录。请稍后再查询。</p>' : ''}
+  </article>`;
+}
+
+function planHistory(history) {
+  if (!history.length) return '';
+  return `<section class="history" aria-label="套餐订单">
+    <div class="between"><h3>套餐订单</h3><small>最近 ${history.length} 笔 · UTC</small></div>
+    ${planOrder(history[0])}
+    ${
+      history.length > 1
+        ? `<details class="earlier">
+      <summary>更早的 ${history.length - 1} 笔订单</summary>
+      ${history.slice(1).map(planOrder).join('')}
+    </details>`
+        : ''
+    }
+  </section>`;
+}
+
 function planCard(plan, csrf, origin) {
   const live = plan.mode === 'live';
   const mock = plan.mode === 'mock';
+  const history = (plan.history ?? []).slice(0, 5);
   const mode = live ? '正式支付' : mock ? '模拟环境' : 'Creem 测试';
   const amount = money('USD', plan.amount);
   const cost = `<div class="cost">
@@ -331,15 +406,24 @@ function planCard(plan, csrf, origin) {
     const url = paymentLink(plan, origin);
     purchase = `${cost}
       ${url ? `<a class="btn primary full" href="${url}" target="_blank" rel="noopener noreferrer">${mock ? '打开模拟收银台' : live ? '前往 Creem 付款' : '打开 Creem 测试收银台'} ↗</a>` : ''}
-      <p>确认完成后回到这里查单，避免重复购买。</p>
+      <p>${plan.autoSync && !mock ? '已开启自动核对，刷新页面可查看最新记录。' : '仅手动核对，付款后请在此查询。'}请勿重复付款。</p>
       ${post('/portal/purchases/' + segment(plan.pending.id) + '/sync', csrf, '<button class="full" type="submit">查询付款结果</button>')}`;
   } else if (plan.tier === 'free') {
     const label = mock ? '模拟升级 Pro' : live ? '创建 Pro 付款订单' : '测试升级 Pro';
     purchase =
       cost +
       post('/portal/upgrade', csrf, `<button class="primary full" type="submit">${label}</button>`);
+  } else if (!mock) {
+    const paid = history.find((order) => order.status === 'paid');
+    if (paid) {
+      purchase = post(
+        '/portal/purchases/' + segment(paid.id) + '/sync',
+        csrf,
+        '<button class="full" type="submit">刷新套餐订单状态</button>',
+      );
+    }
   }
-  return `<aside aria-labelledby="plan" class="card stack billing">${summary}${purchase}</aside>`;
+  return `<aside aria-labelledby="plan" class="card stack billing">${summary}${purchase}${planHistory(history)}</aside>`;
 }
 
 function welcome(csrf) {

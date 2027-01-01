@@ -11,6 +11,9 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
   if (!['mock', 'test', 'live'].includes(mode)) throw Error('Invalid platform checkout mode');
   if (mode === 'live' && !billing.webhookSecret?.trim()) throw Error('Set the platform webhook secret');
   const gateway = mode === 'mock' ? null : createCreem({ ...billing, mode, amount, origin }, fetchImpl);
+  const autoSync = Boolean(gateway) && (billing.autoSync ?? true);
+  const day = 86_400_000;
+  const interval = 30_000;
   const product = gateway?.productId ?? 'local-pro';
   db.exec(`
     CREATE TABLE IF NOT EXISTS plan_purchases (
@@ -22,6 +25,12 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
     );
     CREATE UNIQUE INDEX IF NOT EXISTS one_open_plan ON plan_purchases(developer,mode)
       WHERE status IN ('creating','pending','paid');
+    CREATE INDEX IF NOT EXISTS plan_history ON plan_purchases(developer, mode, created);
+    CREATE INDEX IF NOT EXISTS plan_reconcile ON plan_purchases(mode, status, created);
+    CREATE TABLE IF NOT EXISTS plan_checks (
+      purchase TEXT PRIMARY KEY REFERENCES plan_purchases(id),
+      checked INTEGER NOT NULL, due INTEGER NOT NULL, failures INTEGER NOT NULL
+    );
   `);
   const lookup = (id, developer) => {
     const row = db
@@ -37,11 +46,25 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
       )
       .get(developer, mode);
   const busy = new Set();
+  const inFlight = new Map();
+  const history = db.prepare(`
+    SELECT p.id,p.status,p.amount,p.created,c.checked,c.failures
+    FROM plan_purchases p LEFT JOIN plan_checks c ON c.purchase=p.id
+    WHERE p.developer=? AND p.mode=? ORDER BY p.created DESC,p.rowid DESC LIMIT 5`);
   function plan(developer) {
     const row = current(developer);
     const pro = row?.status === 'paid';
     return {
       mode,
+      autoSync: autoSync && row?.status === 'pending' && row.created >= now() - day,
+      history: history.all(developer, mode).map((item) => ({
+        id: item.id,
+        amount: item.amount,
+        status: item.status,
+        createdAt: new Date(item.created).toISOString(),
+        lastCheckedAt: item.checked == null ? null : new Date(item.checked).toISOString(),
+        checkFailed: item.failures > 0,
+      })),
       tier: pro ? 'pro' : 'free',
       limit: pro ? 10 : 1,
       amount: row?.amount ?? amount,
@@ -94,14 +117,61 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
     const { status, amount } = lookup(row.id, developer);
     return { id, status, amount };
   }
+  function record(id, status, failed) {
+    const checked = now();
+    const previous = db.prepare('SELECT failures FROM plan_checks WHERE purchase=?').get(id);
+    const failures = failed ? Math.min((previous?.failures ?? 0) + 1, 6) : 0;
+    const created = db.prepare('SELECT created FROM plan_purchases WHERE id=?').get(id).created;
+    const age = checked - created;
+    const pendingDelay = age < 300_000 ? interval : age < 3_600_000 ? 300_000 : 3_600_000;
+    const delay = failed
+      ? Math.min(interval * 2 ** (failures - 1), 900_000)
+      : status === 'paid'
+        ? day / 2
+        : pendingDelay;
+    db.prepare(
+      `INSERT INTO plan_checks(purchase,checked,due,failures) VALUES(?,?,?,?)
+      ON CONFLICT(purchase) DO UPDATE SET checked=excluded.checked,due=excluded.due,failures=excluded.failures`,
+    ).run(id, checked, checked + delay, failures);
+  }
   async function sync(id, developer) {
     const row = lookup(id, developer);
-    if (!gateway || ['cancelled', 'refunded'].includes(row.status)) return row.status;
+    if (!gateway) {
+      record(id, row.status, false);
+      return row.status;
+    }
+    if (['cancelled', 'refunded'].includes(row.status)) return row.status;
     if (!row.checkout) fail(409, 'not_ready', '订单暂未创建完成。');
-    sameOffer(row);
+    // Always authorize before joining a check, including webhook and timer races.
+    if (inFlight.has(id)) return inFlight.get(id);
+    const task = verify(row)
+      .then(
+        (status) => {
+          record(id, status, false);
+          return status;
+        },
+        (error) => {
+          record(id, row.status, true);
+          throw error;
+        },
+      )
+      .finally(() => inFlight.delete(id));
+    inFlight.set(id, task);
+    return task;
+  }
+  async function verify(row) {
+    const { id, developer } = row;
+    // Existing checkouts are verified against their original, server-stored offer.
+    const verifier =
+      row.product === product && row.amount === amount
+        ? gateway
+        : createCreem(
+            { ...billing, mode, origin, amount: row.amount, productId: row.product },
+            fetchImpl,
+          );
     let result;
     try {
-      result = await gateway.verify({ reference: id, checkoutId: row.checkout });
+      result = await verifier.verify({ reference: id, checkoutId: row.checkout });
     } catch {
       fail(502, 'verification_failed', '尚未核实付款，请稍后再查询，不要重复付款。');
     }
@@ -138,5 +208,39 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
             .get(mode, checkout.orderId);
     if (row) await sync(row.id, row.developer);
   }
-  return { plan, upgrade, mock, sync, webhook };
+  // Poll existing references only. Never create a checkout, retry a charge or
+  // infer payment from the age of an order or the contents of a webhook.
+  async function reconcile() {
+    if (!autoSync) return;
+    const time = now();
+    const due = db
+      .prepare(
+        `
+      SELECT p.id,p.developer FROM plan_purchases p LEFT JOIN plan_checks c ON c.purchase=p.id
+      WHERE p.mode=? AND p.checkout IS NOT NULL AND (
+        (p.status='pending' AND p.created>=?) OR (p.status='paid' AND p.created>=?)
+      ) AND coalesce(c.due,p.created+?)<=?
+      ORDER BY coalesce(c.due,p.created),p.rowid LIMIT 5`,
+      )
+      .all(mode, time - day, time - 30 * day, interval, time);
+    const results = await Promise.allSettled(due.map((row) => sync(row.id, row.developer)));
+    for (const result of results) {
+      if (result.status === 'rejected' && result.reason?.code !== 'verification_failed')
+        console.error('OnePay plan check failed');
+    }
+  }
+  let timer;
+  function start() {
+    if (!autoSync || timer) return;
+    timer = setInterval(() => {
+      reconcile().catch(() => console.error('OnePay plan reconciliation unavailable'));
+    }, interval);
+    timer.unref();
+  }
+  function stop() {
+    clearInterval(timer);
+    timer = undefined;
+    return Promise.allSettled([...inFlight.values()]);
+  }
+  return { plan, upgrade, mock, sync, webhook, reconcile, start, stop };
 }

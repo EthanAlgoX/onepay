@@ -18,7 +18,7 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.5 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.5.1 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
 **默认全程模拟。** 业务项目的支付宝和 Creem 订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
 
@@ -45,6 +45,17 @@ macOS 也可以双击 [启动开发者控制台.command](启动开发者控制�
 4. 点击 **模拟支付宝支付** 或 **模拟 Creem 支付**，在新窗口确认。回到控制台点 **刷新订单**。可分别核对人民币和美元的成交额、试算服务费、预计净额，或导出 CSV。
 
 每个免费账号能创建 1 个项目。点击 **模拟升级 Pro**，在模拟收银台确认后返回查单，就可以创建最多 10 个项目。默认套餐价为一次性 US$9.90，可由运营者调整。详见 [套餐、密钥管理与部署](docs/portal.md)。
+
+### 付款后如何确认
+
+「套餐订单」显示当前账号在当前模式下的最近 5 笔订单。点开订单号可以查看完整编号。在 Creem 测试或正式模式下，服务会定期核对新订单。若仍显示 **待确认**，请点 **查询付款结果**，避免重复付款。项目买家的订单在上方项目列表中单独核算。
+
+<details>
+<summary>查看模拟升级后的套餐订单</summary>
+
+![模拟 Pro 升级后的订单金额、支付状态和核对时间](docs/images/portal-plan.png)
+
+</details>
 
 ### 在终端快速验证
 
@@ -87,7 +98,7 @@ flowchart LR
 | 让多款应用分别管理客户、订单和余额 | [项目管理与开发者 API](docs/cloud.md) · [OpenAPI 3.1](cloud/openapi.json) |
 | 在 Node.js 后端预留、扣次和退款 | [SDK 示例与 TypeScript 类型](packages/sdk/README.md) |
 | 让 AI 助手查订单或创建模拟收银台 | [MCP 客户端配置](packages/mcp/README.md)，默认只开放 5 个查询工具，另有 4 个可选写入工具 |
-| 将计费服务部署到自己的服务器 | [部署指南](docs/cloud.md#自托管与数据持久化) · [Docker Compose](compose.yaml) · [Railway 配置](railway.json) |
+| 将计费服务部署到自己的服务器 | [部署指南](docs/cloud.md#自托管与数据持久化) · [Docker Compose](compose.yaml) · [Railway 部署](deploy/railway/README.md) |
 
 **用一句话创建独立项目**。在服务运行时执行以下命令。每个新项目有独立密钥和账本数据。
 
@@ -178,7 +189,7 @@ npm run showcase
 
 ## 继续探索
 
-- [v0.5 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
+- [v0.5.1 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)
