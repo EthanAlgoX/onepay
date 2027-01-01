@@ -1,0 +1,5 @@
+export const operatorSessions = sqliteTable("operator_sessions", {
+  digest: text("digest").primaryKey(),
+  principal: text("principal").notNull(),
+  expires: integer("expires").notNull(),
+});

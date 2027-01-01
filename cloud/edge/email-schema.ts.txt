@@ -1,0 +1,25 @@
+import { index as merchantIndex } from 'drizzle-orm/sqlite-core';
+
+export const merchantAccounts = sqliteTable('merchant_accounts', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull().unique(),
+  salt: text('salt').notNull(),
+  rounds: integer('rounds').notNull(),
+  verifier: text('verifier').notNull(),
+  created: integer('created').notNull(),
+});
+
+export const merchantSessions = sqliteTable('merchant_sessions', {
+  digest: text('digest').primaryKey(),
+  account: text('account').notNull().references(() => merchantAccounts.id, { onDelete: 'cascade' }),
+  expires: integer('expires').notNull(),
+}, t => [
+  merchantIndex('merchant_session_expiry').on(t.expires),
+  merchantIndex('merchant_session_account').on(t.account),
+]);
+
+export const merchantAttempts = sqliteTable('merchant_attempts', {
+  bucket: text('bucket').primaryKey(),
+  hits: integer('hits').notNull(),
+  expires: integer('expires').notNull(),
+}, t => [merchantIndex('merchant_attempt_expiry').on(t.expires)]);

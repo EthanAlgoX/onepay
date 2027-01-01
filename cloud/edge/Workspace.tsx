@@ -1,10 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import StoreCard from './StoreCard';
 
 type Project = {
   id: string;
   name: string;
   enabled: boolean;
+  blocked?: boolean;
   offer: { free: number; pack: number; cny: number; usd: number };
 };
 type Order = {
@@ -205,12 +207,13 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
           到 <a href="#statements">模拟对账</a> 生成对账单，下载 CSV 核对交易。
         </li>
         <li>
-          到 <a href="#fees">服务费账单</a> 分币种确认模拟收款。退款后再出账，查看抵扣。
+          到 <a href="#fees">服务费账单</a>{' '}
+          {shared ? '查看平台确认的模拟收款。' : '分币种确认模拟收款。'}退款后再出账，查看抵扣。
         </li>
       </ol>
       {shared ? (
         <p className="sub">
-          每个 ChatGPT 账号对应一个独立商户。分享<a href="/">首页</a>
+          每个账号对应一个独立商户。分享<a href="/">首页</a>
           即可邀请其他开发者试用，请勿分享项目密钥。
         </p>
       ) : (
@@ -239,7 +242,7 @@ function FeeBill({
   fees: Fees;
   pending: boolean;
   busy: boolean;
-  onCollect: (currency: Unit) => void;
+  onCollect?: (currency: Unit) => void;
 }) {
   return (
     <section className="card stack orders statement" id="fees" aria-label="服务费账单">
@@ -248,7 +251,8 @@ function FeeBill({
         <span className="pill">累计 {fees.batchCount} 批 · 仅模拟</span>
       </div>
       <p className="sub">
-        按已生成的对账单累计。退款冲减服务费，多收部分抵扣同币种后续账单。确认只记录模拟收讫，不会扣款。
+        按已生成的对账单累计。退款冲减服务费，多收部分抵扣同币种后续账单。
+        {onCollect ? '确认只记录模拟收讫' : '模拟收款由平台运营员确认'}，不会扣款或转账。
       </p>
       {pending && (
         <p className="sub">
@@ -269,9 +273,11 @@ function FeeBill({
               <p className="sub">
                 累计计费 {money(unit, b.fee)}　模拟已收 {money(unit, b.collected)}
               </p>
-              <button disabled={busy || pending || !b.due} onClick={() => onCollect(unit)}>
-                模拟收款 {unit}
-              </button>
+              {onCollect && (
+                <button disabled={busy || pending || !b.due} onClick={() => onCollect(unit)}>
+                  模拟收款 {unit}
+                </button>
+              )}
             </article>
           );
         })}
@@ -330,7 +336,7 @@ console.log(available);`}</code>
   );
 }
 
-export default function Workspace({ signOut }: { signOut?: string } = {}) {
+export default function Workspace({ signOut, email }: { signOut?: string; email?: string } = {}) {
   const shared = Boolean(signOut);
   const [projects, setProjects] = useState<Project[]>([]);
   const [detail, setDetail] = useState<Detail>();
@@ -510,9 +516,31 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
           {signOut ? (
             <nav aria-label="商户导航" className="actions">
               <a href="/">回首页</a>
-              <a href={signOut} target="_top" onClick={() => setKey('')}>
-                退出登录
-              </a>
+              {email ? (
+                <button
+                  className="link"
+                  disabled={busy}
+                  onClick={() =>
+                    work(async () => {
+                      setKey('');
+                      const r = await fetch('/account/logout', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: '{}',
+                        redirect: 'error',
+                      });
+                      if (!r.ok) throw Error();
+                      location.replace('/login');
+                    })
+                  }
+                >
+                  退出登录
+                </button>
+              ) : (
+                <a href={signOut} target="_top" onClick={() => setKey('')}>
+                  退出登录
+                </a>
+              )}
             </nav>
           ) : (
             <a href="https://github.com/EthanAlgoX/onepay" target="_blank" rel="noreferrer">
@@ -525,6 +553,7 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
         <div className="kicker">
           <span className="dot" /> {shared ? '已登录 · 模拟交易 · 不会扣款' : '单人预演 · 不会扣款'}
         </div>
+        {shared && <p className="op-identity">{email ? '邮箱账号 · ' + email : 'ChatGPT 账号'}</p>}
         <div className="between head">
           <h1>{newProject ? '创建测试项目' : p?.name || '开发者控制台'}</h1>
           {loaded && projects.length > 0 && (
@@ -634,7 +663,7 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
             </form>
             <section className="card stack guide">
               <h2>从试用到付费</h2>
-              {shared && <p>每个 ChatGPT 账号对应一个独立商户。其他商户无法查看你的项目和账单。</p>}
+              {shared && <p>每个账号对应一个独立商户。其他商户无法查看你的项目和账单。</p>}
               <p>写明每位用户的免费次数、一个次数包的用量，以及人民币和美元的价格。</p>
               <p>
                 创建项目后，使用内置的 CopyLab 测试付费墙。可以分别模拟支付宝和 Creem
@@ -660,6 +689,10 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
                 </button>
               </div>
               <AgentCard key={id} offer={p.offer} busy={busy} />
+              {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
+              {shared && (
+                <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />
+              )}
               {shared && <PublicSdkGuide />}
               <Guide detail={detail} shared={shared} />
               <div className="grid">
@@ -906,7 +939,7 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
                 fees={detail.fees}
                 pending={!!detail.statement.revision}
                 busy={busy}
-                onCollect={(unit) => void work(() => collect(unit))}
+                onCollect={shared ? undefined : (unit) => void work(() => collect(unit))}
               />
               <details className="card manage">
                 <summary>项目设置与 API 密钥</summary>
@@ -915,7 +948,7 @@ export default function Workspace({ signOut }: { signOut?: string } = {}) {
                 </p>
                 <div className="actions">
                   <button
-                    disabled={busy}
+                    disabled={busy || p.blocked}
                     onClick={() =>
                       work(async () => {
                         setDetail(await call<Detail>(url + '/status', { enabled: !p.enabled }));

@@ -88,6 +88,9 @@ try {
     await fits();
     await expectSignedOut();
     await page.getByRole('link', { name: '免费创建项目' }).click();
+    await page.waitForURL((url) => url.origin === origin && url.pathname === '/signup');
+    await fits();
+    await page.getByRole('link', { name: '用 ChatGPT 继续' }).click();
     await page.waitForURL((url) => url.origin === origin && url.pathname === '/merchant');
   }
   await button('新建项目').or(button('创建项目')).first().waitFor();
@@ -169,7 +172,12 @@ try {
     await fits();
     await sdkGuide.click();
   }
-  assert.ok(await button('模拟收款 USD').isDisabled());
+  const expectReadOnlyFees = async () => {
+    assert.equal(await button(/^模拟收款/).count(), 0);
+    assert.equal(await page.locator('#fees .receipt').count(), 0);
+  };
+  if (publicBeta) await expectReadOnlyFees();
+  else assert.ok(await button('模拟收款 USD').isDisabled());
   await click('精简文案');
   await show('剩余 0 次');
   await click('精简文案');
@@ -189,14 +197,18 @@ try {
   assert.equal(prior.batches[0].totals.USD.net, 494);
   assert.equal(prior.batches[0].totals.USD.fee, 5);
   await show('USD 应收 $0.05');
-  declineFee = true;
-  const [prompt] = await Promise.all([page.waitForEvent('dialog'), click('模拟收款 USD')]);
-  assert.match(prompt.message(), /USD 服务费 \$0\.05/);
-  declineFee = false;
-  assert.equal(await page.locator('#fees .receipt').count(), 0);
-  await click('模拟收款 USD');
-  await page.locator('#fees summary').filter({ hasText: '模拟收讫 $0.05' }).waitFor();
-  assert.ok(await button('模拟收款 USD').isDisabled());
+  if (publicBeta) {
+    await expectReadOnlyFees();
+  } else {
+    declineFee = true;
+    const [prompt] = await Promise.all([page.waitForEvent('dialog'), click('模拟收款 USD')]);
+    assert.match(prompt.message(), /USD 服务费 \$0\.05/);
+    declineFee = false;
+    assert.equal(await page.locator('#fees .receipt').count(), 0);
+    await click('模拟收款 USD');
+    await page.locator('#fees summary').filter({ hasText: '模拟收讫 $0.05' }).waitFor();
+    assert.ok(await button('模拟收款 USD').isDisabled());
+  }
   assert.deepEqual(await sdk.settlements(), prior);
   await fits();
   await click('模拟退款');
@@ -218,17 +230,31 @@ try {
   await click('生成对账单');
   await show('当前没有待对账的交易。');
   await show('CNY 应收 ¥0.20');
-  await page.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
+  if (publicBeta) {
+    // No operator receipt was issued. The refund clears the USD fee without creating credit.
+    await show('USD 应收 $0.00');
+    await expectReadOnlyFees();
+    assert.equal(await page.locator('#fees small').count(), 0);
+  } else {
+    await page.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
+  }
   await picture('sites-mobile');
   await page.setViewportSize({ width: 1340, height: 980 });
   await picture('sites-console');
-  await click('模拟收款 CNY');
-  const yuanReceipt = page.locator('#fees summary').filter({ hasText: '模拟收讫 ¥0.20' });
-  await yuanReceipt.waitFor();
-  await page.reload();
-  await yuanReceipt.waitFor();
-  assert.equal(await page.locator('#fees .receipt').count(), 2);
-  assert.ok(await button('模拟收款 CNY').isDisabled());
+  if (publicBeta) {
+    await page.reload();
+    await show('CNY 应收 ¥0.20');
+    await show('USD 应收 $0.00');
+    await expectReadOnlyFees();
+  } else {
+    await click('模拟收款 CNY');
+    const yuanReceipt = page.locator('#fees summary').filter({ hasText: '模拟收讫 ¥0.20' });
+    await yuanReceipt.waitFor();
+    await page.reload();
+    await yuanReceipt.waitFor();
+    assert.equal(await page.locator('#fees .receipt').count(), 2);
+    assert.ok(await button('模拟收款 CNY').isDisabled());
+  }
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     page.getByText('下载明细 CSV').first().click(),
@@ -263,10 +289,14 @@ try {
     await page.getByRole('link', { name: '退出登录' }).click();
     await show('收银台预览');
     await expectSignedOut();
-    console.log('Passed anonymous preview, dual pricing, local sign-in, merchant preset and sign-out.');
+    console.log(
+      'Passed anonymous preview, signup handoff, local sign-in, merchant preset, read-only fees and sign-out.',
+    );
+  } else {
+    console.log('Passed private fee confirmation, credits and receipts.');
   }
   console.log(
-    'Passed copy-safe agent prompt, manual selection, mobile and desktop onboarding, checkout, refunds, fee confirmation, credits, receipts, SDK, pause and rotation.',
+    'Passed copy-safe agent prompt, manual selection, mobile and desktop onboarding, checkout, refunds, statements, SDK, pause and rotation.',
   );
 } finally {
   await browser.close();

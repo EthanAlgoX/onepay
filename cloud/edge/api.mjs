@@ -46,7 +46,8 @@ const dto = (r) => ({
   id: r.id,
   name: r.name,
   offer: JSON.parse(r.offer),
-  enabled: !!r.enabled,
+  enabled: !!r.enabled && !r.blocked,
+  ...(r.blocked ? { blocked: true } : {}),
   channels: ['alipay', 'creem'],
   feeBps: 100,
   mode: 'test',
@@ -94,9 +95,9 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
       missing();
     }
     const state = JSON.parse(row.state),
-      project = dto(row);
+      project = dto({ ...row, blocked: state.operatorBlocked });
     const book = createBook(project, state, origin);
-    const result = await operation(book, project, row);
+    const result = await operation(book, project, row, state);
     const updated = JSON.stringify(state);
     if (row.state === updated && !row.changed) return result;
     if (encoder.encode(updated).length > 1_000_000)
@@ -139,12 +140,19 @@ function apiCall(book, project, path, post, data, key, query) {
   missing();
 }
 
+export async function statementRevision(projectId, book) {
+  const items = book.unposted();
+  return items.length ? hash(JSON.stringify([projectId, items])) : null;
+}
+
+export { projectOp, body, fields, check, ownerHash, hash, random, dto, originCheck, missing };
+
 async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite) {
   if (path === '/console/projects') {
     if (!post) {
       const { results } = await db
         .prepare(
-          'SELECT id,name,offer,enabled FROM projects WHERE owner=? ORDER BY created DESC,id DESC',
+          "SELECT id,name,offer,enabled,json_extract(state,'$.operatorBlocked') AS blocked FROM projects WHERE owner=? ORDER BY created DESC,id DESC",
         )
         .bind(owner)
         .all();
@@ -182,10 +190,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
   const action = route[2];
   let rotatingFrom;
   return projectOp(db, origin, 'id=? AND owner=?', [route[1], owner], async (book, project, row) => {
-    const revision = async () => {
-      const items = book.unposted();
-      return items.length ? hash(JSON.stringify([project.id, items])) : null;
-    };
+    const revision = () => statementRevision(project.id, book);
     const summary = async () => ({
       statement: { ...book.report(), revision: await revision() },
       fees: book.fees(),
@@ -221,6 +226,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
     if (action === 'status') {
       fields(data, ['enabled']);
       check(typeof data.enabled === 'boolean');
+      if (project.blocked) fail(403, 'operator_paused', '平台已暂停该项目，请联系运营员。');
       row.enabled = Number(data.enabled);
       project.enabled = data.enabled;
       row.changed = true;

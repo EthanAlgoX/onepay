@@ -208,7 +208,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
               免费创建项目 <Icon name="forward" />
             </a>
             <span>
-              {typeof offer === 'string' ? '请先修正上方定价' : '用 ChatGPT 登录，管理独立项目'}
+              {typeof offer === 'string' ? '请先修正上方定价' : '用邮箱或 ChatGPT 创建独立项目'}
             </span>
           </div>
         </section>
@@ -233,6 +233,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
       <footer className="op-width">
         <span>OnePay · 开源计次收费工具</span>
         <div>
+          <a href="/ops">运营后台</a>
           <a href={docs + 'sdk'} target="_blank" rel="noopener noreferrer">
             Node.js SDK <Icon name="external" />
           </a>

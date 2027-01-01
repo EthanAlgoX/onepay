@@ -1,0 +1,14 @@
+export const merchantStores = sqliteTable("merchant_stores", {
+  projectId: text("project_id").primaryKey().references(() => projects.id),
+  id: text("id").notNull().unique(),
+  owner: text("owner").notNull(),
+  source: text("source").notNull(),
+  storeHash: text("store_hash").notNull(),
+  productHash: text("product_hash").notNull(),
+  storeLabel: text("store_label").notNull(),
+  productLabel: text("product_label").notNull(),
+  amount: integer("amount").notNull(),
+  status: text("status").notNull(),
+  created: integer("created").notNull(),
+  updated: integer("updated").notNull(),
+}, t => [uniqueIndex("merchant_store_project").on(t.storeHash, t.projectId)]);

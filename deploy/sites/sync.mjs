@@ -31,7 +31,17 @@ for (const file of [
   'cloud/edge/api.mjs',
   'cloud/edge/book.mjs',
   'cloud/edge/Workspace.tsx',
-  ...(publicBeta ? ['cloud/edge/PublicHome.tsx'] : []),
+  'cloud/edge/StoreCard.tsx',
+  ...(publicBeta
+    ? [
+        'cloud/edge/PublicHome.tsx',
+        'cloud/edge/Access.tsx',
+        'cloud/edge/Operations.tsx',
+        'cloud/edge/email.mjs',
+        'cloud/edge/store.mjs',
+        'cloud/edge/platform.mjs',
+      ]
+    : []),
   'cloud/pages.mjs',
   'cloud/settlements.mjs',
   'lib/prompt.ts',
@@ -46,14 +56,25 @@ await emit(
   source.split('export async function POST(')[0] + '\nexport {rewrite};\n',
 );
 await copyFile(resolve(root, 'app/icon.svg'), resolve(path, 'public/favicon.svg'));
-const styles = ['workspace.css', ...(publicBeta ? ['public-home.css'] : [])];
+const styles = [
+  'workspace.css',
+  ...(publicBeta ? ['public-home.css', 'access.css', 'operations.css'] : []),
+];
 await emit(
   'app/globals.css',
   (await Promise.all(styles.map((file) => readFile(resolve(root, 'cloud/edge', file), 'utf8')))).join(
     '\n',
   ),
 );
-await copyFile(resolve(root, 'cloud/edge/schema.ts.txt'), resolve(path, 'db/schema.ts'));
+const schemas = ['schema', ...(publicBeta ? ['email-schema', 'store-schema', 'ops-schema'] : [])];
+await emit(
+  'db/schema.ts',
+  (
+    await Promise.all(
+      schemas.map((file) => readFile(resolve(root, 'cloud/edge', file + '.ts.txt'), 'utf8')),
+    )
+  ).join('\n'),
+);
 await emit(
   'app/layout.tsx',
   `import "./globals.css";
@@ -63,26 +84,55 @@ export default function Layout({children}:{children:React.ReactNode}){return <ht
 );
 if (publicBeta) {
   await emit(
+    'app/identity.ts',
+    `import {headers} from 'next/headers';
+import {env} from 'cloudflare:workers';
+import {emailUser} from '../onepay/cloud/edge/email.mjs';
+export async function merchantEmail(){return emailUser({headers:await headers()},env.DB)}
+`,
+  );
+  await emit(
     'app/merchant/page.tsx',
-    `import {requireChatGPTUser,chatGPTSignOutPath} from '../chatgpt-auth';
+    `import {getChatGPTUser,chatGPTSignOutPath} from '../chatgpt-auth';
+import {redirect} from 'next/navigation';
+import {merchantEmail} from '../identity';
 import Workspace from '../../onepay/cloud/edge/Workspace';
 export const dynamic='force-dynamic';
 export default async function Merchant(){
-  await requireChatGPTUser('/merchant');
-  return <Workspace signOut={chatGPTSignOutPath('/')}/>;
+  const account=await merchantEmail();
+  if(!account && !(await getChatGPTUser()))redirect('/login');
+  return <Workspace email={account?.email} signOut={chatGPTSignOutPath('/')}/>;
 }
+`,
+  );
+  for (const intent of ['signup', 'login']) {
+    await emit(
+      'app/' + intent + '/page.tsx',
+      `import {chatGPTSignInPath} from '../chatgpt-auth';
+import Access from '../../onepay/cloud/edge/Access';
+export const dynamic='force-dynamic';
+export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')}/>;}
+`,
+    );
+  }
+  await emit(
+    'app/ops/page.tsx',
+    `import Operations from '../../onepay/cloud/edge/Operations';
+export const dynamic='force-dynamic';
+export default function Ops(){return <Operations/>;}
 `,
   );
 }
 await emit(
   'app/page.tsx',
   publicBeta
-    ? `import {getChatGPTUser,chatGPTSignInPath} from './chatgpt-auth';
+    ? `import {getChatGPTUser} from './chatgpt-auth';
+import {merchantEmail} from './identity';
 import PublicHome from '../onepay/cloud/edge/PublicHome';
 export const dynamic='force-dynamic';
 export default async function Home(){
-  const url = await getChatGPTUser() ? '/merchant' : chatGPTSignInPath('/merchant');
-  return <PublicHome signIn={url} signUp={url}/>;
+  const signedIn=await merchantEmail()||await getChatGPTUser();
+  return <PublicHome signIn={signedIn?'/merchant':'/login'} signUp={signedIn?'/merchant':'/signup'}/>;
 }
 `
     : `import {requireChatGPTUser} from './chatgpt-auth';
@@ -91,22 +141,28 @@ export const dynamic='force-dynamic';
 export default async function Home(){await requireChatGPTUser('/'); return <Workspace/>;}
 `,
 );
+const adapter = publicBeta
+  ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"
+  : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
+const call = publicBeta
+  ? `const runtime=env as {ONEPAY_OPS_HASH?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
+  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
+  : 'return handle(req,env.DB,owner,parsePrompt,rewrite);';
 await emit(
   'app/[...onepay]/route.ts',
   `import {env} from 'cloudflare:workers';
 import {getChatGPTUser} from '../chatgpt-auth';
-import {handle} from '../../onepay/cloud/edge/api.mjs';
+${adapter}
 import {parsePrompt} from '../../onepay/lib/prompt';
 import {rewrite} from '../../onepay/rewrite';
 export const dynamic='force-dynamic';
 async function dispatch(req:Request) {
-  const owner = new URL(req.url).pathname.startsWith('/console/') ? (await getChatGPTUser())?.userId : undefined;
-  return handle(req, env.DB, owner, parsePrompt, rewrite${serviceGrants ? ', (env as {ONEPAY_SERVICE_GRANTS?:string}).ONEPAY_SERVICE_GRANTS' : ''});
+  const path=new URL(req.url).pathname;
+  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/') ? (await getChatGPTUser())?.userId : undefined;
+  ${call}
 }
 export const GET=dispatch;
 export const POST=dispatch;
 `,
 );
-console.log(
-  'Copied OnePay Worker sources. Generate and inspect migrations before the first deployment.',
-);
+console.log('Copied OnePay Worker sources. Inspect migration changes before deployment.');

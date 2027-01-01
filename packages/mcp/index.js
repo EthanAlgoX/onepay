@@ -137,7 +137,7 @@ async function main() {
       async (args) => {
         try {
           const output = outputSchema.parse(await action(args));
-          if (/op_(?:test|admin|direct|service)_[0-9a-f]{64}/i.test(JSON.stringify(output)))
+          if (/op_(?:test|admin|direct|service|ops)_[0-9a-f]{64}/i.test(JSON.stringify(output)))
             throw new Error();
           return result(output);
         } catch (cause) {

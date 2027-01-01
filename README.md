@@ -5,7 +5,9 @@
 <p align="center">
   <a href="README.en.md">English</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/">公网测试站</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/signup">邮箱注册</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/ops">运营后台</a> ·
   <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
@@ -35,10 +37,25 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 **[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
 
 1. 在首页修改上面的报价，点击 **使用 1 次**，再选择支付宝或 Creem。首页预览只在浏览器里运行。
-2. 点击 **免费创建项目**，用 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。每个账号最多建 10 个项目。
+2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。每个账号最多建 10 个项目。
 3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
 
 [![OnePay 公网测试站。左边输入一句话，右边预览免费次数和人民币、美元价格。](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+
+### 商户绑定店铺，运营员核对佣金
+
+| 身份 | 在公网测试站可以做什么 |
+| --- | --- |
+| [商户](https://onepay-beta.firmsaffron7.chatgpt.site/login) | 注册后创建项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
+| [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops) | 使用独立运营口令审核店铺、暂停项目、生成对账单，按人民币与美元登记模拟收款并导出 CSV。 |
+| 买家 | 通过收银台链接确认或取消模拟订单，无需商户账号。 |
+
+公网版只读核验 Creem 测试商品和店铺标识，不保存测试密钥。**审核通过后仍然模拟支付。** 一笔 $4.99 的订单按 1% 试算，佣金为 $0.05。模拟收讫后若整单退款，重新对账会产生 $0.05 美元抵扣。
+
+邮箱仅作登录名，不发送验证码或找回邮件。邮箱和 ChatGPT 登录对应不同商户。详见[店铺绑定和运营指南](deploy/sites/public-beta.md#绑定测试店铺)。
+
+<a href="docs/images/merchant-registration.png"><img src="docs/images/merchant-registration.png" width="24%" align="top" alt="在手机上创建独立邮箱账号"></a>
+<a href="docs/images/merchant-operations.png"><img src="docs/images/merchant-operations.png" width="69%" align="top" alt="运营概览、示例申请审核和双币种模拟佣金账单"></a>
 
 ## 让编程助手接入收费
 
@@ -105,7 +122,7 @@ npm run cloud:saas-demo
 
 | 用途 | 登录和存储 | 接入方式 |
 | --- | --- | --- |
-| 直接创建独立商户，测试公网 API 和模拟收银台 | ChatGPT 登录，按账号隔离账本 | [进入公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/) |
+| 直接创建独立商户，测试公网 API 和模拟收银台 | 邮箱或 ChatGPT 登录，按账号隔离账本 | [进入公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/) |
 | 用手机测试定价、退款和服务费收讫，回电脑继续看账 | ChatGPT 登录，独立 D1 数据库 | [部署私有云工作台](deploy/sites/README.md) |
 | 让多位开发者自行注册，管理套餐或导出 CSV | 实例账号，SQLite 持久卷 | [启动自托管门户](#快速开始) |
 

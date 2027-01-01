@@ -37,9 +37,12 @@ test('a public Site requires login at the merchant route and provisions only on 
   const { read, sync } = fixture(t);
   const route = sync('--public-beta');
   assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
-  assert.match(read('app/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
+  assert.match(read('app/signup/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
+  assert.match(read('app/page.tsx'), /merchantEmail/);
+  assert.match(route, /ONEPAY_OPS_HASH/);
+  assert.match(read('db/schema.ts'), /merchant_accounts/);
   const merchant = read('app/merchant/page.tsx');
-  assert.match(merchant, /requireChatGPTUser\('\/merchant'\)/);
+  assert.match(merchant, /if\(!account && !\(await getChatGPTUser\(\)\)\)redirect\('\/login'\)/);
   assert.match(merchant, /chatGPTSignOutPath/);
   assert.match(route, /getChatGPTUser/);
   assert.match(sync('--public-beta', '--service-grants'), /ONEPAY_SERVICE_GRANTS/);

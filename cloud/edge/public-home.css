@@ -297,6 +297,8 @@
   border-top: 1px solid var(--edge);
 }
 .onepay-home footer div {
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 23px;
 }
 .onepay-home footer a {

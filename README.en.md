@@ -12,11 +12,19 @@
 
 [Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
-Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. Sign in with ChatGPT, name the project and confirm the offer. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
+Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Email is an unverified login name. There is no email delivery or password recovery yet. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
 [![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
 The hosted beta only simulates payments. Anyone with the full checkout link can confirm or cancel that test order. Use fictional data and never fulfill a real purchase based on a simulated payment.
+
+### Test store onboarding and commission reporting
+
+In the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant), submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
+
+The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency.
+
+[![Test store application and simulated CNY and USD fees in the operator console](docs/images/merchant-operations.png)](deploy/sites/public-beta.md)
 
 ## Connect an existing app with one prompt
 
@@ -77,7 +85,7 @@ The [educational example](docs/playground) runs in your browser and clears all d
 
 | Goal | Sign-in and storage | Guide |
 | --- | --- | --- |
-| Create a merchant project and test public checkout without hosting a server | ChatGPT account and an isolated D1 ledger | [Public beta](https://onepay-beta.firmsaffron7.chatgpt.site/) |
+| Create a merchant project and test public checkout without hosting a server | Email or ChatGPT and an isolated D1 ledger | [Public beta](https://onepay-beta.firmsaffron7.chatgpt.site/) |
 | Test a pricing prompt on your phone and inspect orders on another device | ChatGPT account and D1 | [Private Sites workspace](deploy/sites/README.md) |
 | Let developers register, manage plans and export CSV files | Instance accounts and a persistent SQLite volume | [Self-hosted portal](#start-the-portal) |
 

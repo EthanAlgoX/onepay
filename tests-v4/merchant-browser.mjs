@@ -1,0 +1,169 @@
+// Run only on your own dedicated test deployment. Writes a new simulated ledger.
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+const base = process.argv[2],
+  url = new URL(base);
+const local = url.hostname === '127.0.0.1' && url.protocol === 'http:';
+assert.ok(
+  url.origin === base &&
+    (local || (url.protocol === 'https:' && process.argv.includes('--hosted-test'))),
+);
+const operator = readFileSync(process.argv[3], 'utf8').trim();
+assert.ok(/^op_ops_[a-f0-9]{64}$/.test(operator));
+const sandbox = process.argv.includes('--local-creem') && local;
+const password = randomBytes(24).toString('hex');
+const tag = randomBytes(6).toString('hex');
+const email = 'onepay-' + tag + '@example.test';
+const name = 'CopyLab · ' + tag;
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+async function openPage(path, width) {
+  const context = await browser.newContext({
+    viewport: { width, height: 860 },
+    serviceWorkers: 'block',
+  });
+  await context.route('**/*', (r) =>
+    new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
+  );
+  const page = await context.newPage();
+  page.setDefaultTimeout(18000);
+  page.on('dialog', (dialog) => dialog.accept());
+  page.on('response', (r) => {
+    if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/')[1]);
+  });
+  await page.goto(base + path, { waitUntil: 'networkidle', timeout: 30000 });
+  return page;
+}
+const click = (p, name) => p.getByRole('button', { name, exact: typeof name === 'string' }).click();
+const show = (p, text) => p.getByText(text, { exact: true }).first().waitFor();
+const fits = async (page) =>
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+async function capture(p, name) {
+  await fits(p);
+  if (local && !sandbox && process.argv.includes('--screenshots')) {
+    await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    const visible = await p.locator('body').innerText();
+    assert.ok(!/(op_(test|ops|service)_|creem_test_)[0-9a-z_-]{15,}/i.test(visible));
+    await p.screenshot({ path: 'docs/images/' + name + '.png', fullPage: true });
+  }
+}
+let stage = 'signup';
+try {
+  const m = await openPage('/signup', 390);
+  const credentials = async () => {
+    await m.locator('input[name=email]').fill(email);
+    await m.locator('input[name=password]').fill(password);
+  };
+  await capture(m, 'merchant-registration');
+  await credentials();
+  await click(m, '注册并进入工作台');
+  await m.waitForURL(base + '/merchant');
+  await m.getByLabel('项目名').fill(name);
+  await click(m, '创建项目');
+  await click(m, '已保存，隐藏密钥');
+  await fits(m);
+  const projectId = await m.getByLabel('切换项目').inputValue();
+  assert.ok(/^prj_[a-f0-9]{32}$/.test(projectId));
+  assert.equal((await m.request.get(base + '/ops-api/projects')).status(), 401);
+  console.log('PASS independent email signup, isolated merchant and operator permissions');
+  stage = 'store';
+  const openStore = () => m.locator('.op-store summary').click();
+  await openStore();
+  if (sandbox) {
+    // Only a loopback Worker may receive the existing test credential.
+    const { CREEM_TEST_API_KEY: key, CREEM_TEST_PRODUCT_ID: productId } = JSON.parse(
+      readFileSync('.data/sandbox.json', 'utf8'),
+    );
+    assert.ok(/^creem_test_/.test(key));
+    await click(m, '绑定我的测试店铺');
+    await m.locator('[name=productId]').fill(productId);
+    await m.locator('[name=apiKey]').fill(key);
+    await click(m, '核验并提交审核');
+  } else await click(m, '提交示例申请');
+  await m.locator('.op-bound').filter({ hasText: '待运营审核' }).waitFor();
+  await fits(m);
+  console.log('PASS', sandbox ? 'Creem test API verification' : 'demo store submission');
+  stage = 'checkout';
+  await click(m, '精简文案');
+  await show(m, '剩余 0 次');
+  await click(m, '精简文案');
+  await click(m, /^Creem/);
+  await click(m, '确认模拟支付');
+  await show(m, '任务已完成，剩余 19 次。');
+  assert.equal(await m.getByRole('button', { name: '模拟收款 USD' }).count(), 0);
+  stage = 'operator';
+  const ops = await openPage('/ops', 1350);
+  await ops.getByLabel('运营口令').fill(operator);
+  await click(ops, '登录运营后台');
+  await show(ops, '运营概览');
+  await ops.getByLabel('搜索已加载项目').fill(name);
+  const select = ops.locator('.ops-select').filter({ hasText: name });
+  for (let i = 0; i < 10 && !(await select.count()); i++) {
+    const more = ops.getByRole('button', { name: '加载更多' });
+    if (!(await more.isVisible())) break;
+    await Promise.all([
+      ops.waitForResponse((r) => r.url().includes('/ops-api/projects?')),
+      more.click(),
+    ]);
+    await ops.getByLabel('搜索已加载项目').isEnabled();
+  }
+  await select.click();
+  await ops.locator('.ops-detail').getByText(projectId, { exact: false }).first().waitFor();
+  await click(ops, '通过申请');
+  await show(ops, '店铺状态已更新。');
+  await click(m, '刷新绑定状态');
+  await m.locator('.op-bound').filter({ hasText: '已通过' }).waitFor();
+  stage = 'commission';
+  await click(ops, '生成对账单');
+  await show(ops, '已生成对账单。');
+  await capture(ops, 'merchant-operations');
+  await click(ops, '模拟收款 USD');
+  await show(ops, '已记录模拟收款 $0.05。');
+  const [dl] = await Promise.all([ops.waitForEvent('download'), click(ops, '导出 CSV')]);
+  const csv = readFileSync(await dl.path(), 'utf8');
+  assert.ok(csv.includes(projectId) && !csv.includes(email) && !csv.includes(operator));
+  await dl.delete();
+  await ops.setViewportSize({ width: 390, height: 820 });
+  await fits(ops);
+  console.log('PASS approval, close statement, simulated 5-cent commission, CSV');
+  stage = 'refund';
+  await click(m, '刷新订单');
+  await m.locator('#fees summary').filter({ hasText: '模拟收讫 $0.05' }).waitFor();
+  await click(m, '模拟退款');
+  await show(m, '已退款');
+  await click(m, '生成对账单');
+  await m.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
+  stage = 'relogin';
+  await click(m, '退出登录');
+  await m.waitForURL(base + '/login');
+  assert.equal((await m.request.get(base + '/console/projects')).status(), 401);
+  await credentials();
+  await click(m, '邮箱登录');
+  await m.waitForURL(base + '/merchant');
+  await m.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
+  await openStore();
+  await click(m, '解除绑定');
+  await show(m, '未绑定');
+  await click(ops, '暂停项目');
+  await ops.getByRole('button', { name: '恢复项目', exact: true }).waitFor();
+  await click(ops, '退出登录');
+  await ops.getByLabel('运营口令').waitFor();
+  assert.equal((await ops.request.get(base + '/ops-api/projects')).status(), 401);
+  await click(m, '退出登录');
+  await m.waitForURL(base + '/login');
+  console.log('PASS refund offset, persisted login, unbinding, pause and both logouts');
+} catch (error) {
+  console.log(
+    'Failed during',
+    stage,
+    error.name,
+    error.stack
+      ?.split('\n')
+      .find((s) => s.includes('merchant-browser.mjs:'))
+      ?.match(/:\d+:\d+/)?.[0],
+  );
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}
