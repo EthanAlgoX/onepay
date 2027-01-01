@@ -59,7 +59,7 @@ const excludedDir =
 const privateName =
   /(?:^|[._-])(?:private|secrets?|credentials?|cookies?|tokens?|keystore|service[-_]?account|id_rsa|id_ed25519|passwords?|backup|dump|local|sandbox|auth[-_]?state|env|wallet|database[-_]?dump|session[-_]?state)(?:[._-]|$)|\.(?:pem|key|pfx|p12|crt|der|cer|sqlite\d*|db|lnk|symlink|jks|kdbx|bak|sql|mobileprovision)(?:[.-]|$)|^(?:session|sessions)\.(?:json|txt|log)$/i;
 const suspicious =
-  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|oplocal_[0-9a-f]{64}|creem_(?:test|live|claim)_[\w-]{10,}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:oplocal|op_test|op_admin)_[0-9a-f]{64}|creem_(?:test|live|claim)_[\w-]{10,}|(?:sk_(?:test|live)_|ghp_|github_pat_|sk-)[\w-]{12,}|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^\s/]+:[^\s/]+@|(?:password|api[_-]?key|private[_-]?key|secret|access[_-]?token|authorization|auth[_-]?token|client[_-]?secret)["']?\s*[:=]\s*["'\x60](?!local-test-only["'\x60])[^"'\x60\r\n]{4,}/i;
 
 function chooseFiles(list: FileList): Folder {
   const files: Asset[] = [];

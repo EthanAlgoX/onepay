@@ -28,7 +28,7 @@ const read = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : 
 try {
   process.umask(0o077);
   mkdirSync('.data', { recursive: true, mode: 0o700 });
-  console.log('OnePay 0.3  ·  仅供沙箱测试。不要输入正式密钥、买家账号或支付密码。');
+  console.log('OnePay 0.4  ·  仅供沙箱测试。不要输入正式密钥、买家账号或支付密码。');
   console.log(
     '1  支付宝沙箱（默认）\n2  自有 Creem 测试店铺\n3  另建免注册 Creem 测试店铺（已配置时跳过）',
   );

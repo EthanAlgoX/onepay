@@ -6,6 +6,8 @@ import styles from './PayPage.module.css';
 type View = Pick<Snapshot, 'offer' | 'free' | 'alipay' | 'creem' | 'sandbox' | 'orders'> & {
   channels?: Channel[];
   syncPending?: boolean;
+  cloud?: boolean;
+  selectedId?: string;
 };
 const name = (c: Channel) => (c === 'alipay' ? '支付宝' : 'Creem');
 const price = (c: Channel, n: number) => (c === 'alipay' ? '¥' : '$') + (n / 100).toFixed(2);
@@ -68,8 +70,13 @@ export function Purchase({
       const id = action === 'checkout' ? crypto.randomUUID() : selected;
       const next = await api({ action, id, channel, taskId });
       set(next);
-      const match = next.orders.find((o) => o.id === id);
-      if (action === 'checkout') pick(id);
+      const orderId = next.selectedId ?? id;
+      const match = next.orders.find((o) => o.id === orderId);
+      if (action === 'checkout') pick(orderId);
+      if (match?.status === 'cancelled' || match?.status === 'refunded') {
+        pick('');
+        notify(label[match.status]);
+      }
       if (action === 'cancel') pick('');
       if (action === 'sync' && match?.status === 'pending') notify('暂未确认付款，请稍后再次查询。');
       if (match?.status === 'paid') {
@@ -85,7 +92,9 @@ export function Purchase({
   }
   const balance = state ? state.free + state.alipay + state.creem : 0;
   const displayOrders =
-    state?.orders.filter((o) => !taskId || (o.status === 'pending' && o.taskId === taskId)) ?? [];
+    state?.orders.filter(
+      (o) => !taskId || (o.status === 'pending' && (state.cloud || o.taskId === taskId)),
+    ) ?? [];
   return (
     <section className={styles.card}>
       <div className={styles.top}>
@@ -99,11 +108,18 @@ export function Purchase({
       <h1>{order ? '确认订单' : '购买次数包'}</h1>
       {state && (
         <p>
-          {state.sandbox ? '官方沙箱 · 仅限测试账号' : '本地模拟 · 不会跳转或扣款'} · 剩余 {balance} 次
+          {state.cloud
+            ? '云端模拟 · 不会扣款'
+            : state.sandbox
+              ? '官方沙箱 · 仅限测试账号'
+              : '本地模拟 · 不会跳转或扣款'}{' '}
+          · 剩余 {balance} 次
         </p>
       )}
       {state?.syncPending && <p role="status">订单已在本机保存，控制台将在下次连接时同步。</p>}
-      {state?.channels?.length === 0 && <p role="status">新购买已暂停，已有次数仍可使用。</p>}
+      {state?.channels?.length === 0 && (
+        <p role="status">{state.cloud ? '云端项目已暂停。' : '新购买已暂停，已有次数仍可使用。'}</p>
+      )}
       {error && (
         <p role="alert" className={styles.problem}>
           {error}
@@ -121,11 +137,11 @@ export function Purchase({
           <p>
             {name(order.channel)} · {order.pack} 次 · 一次性购买
           </p>
-          {state.sandbox ? (
+          {state.sandbox || state.cloud ? (
             <>
               {order.checkoutUrl && (
                 <a className={styles.action} href={order.checkoutUrl} target="_blank" rel="noreferrer">
-                  打开官方测试收银台 ↗
+                  {state.cloud ? '打开云端模拟收银台 ↗' : '打开官方测试收银台 ↗'}
                 </a>
               )}
               <button disabled={busy} className={styles.action} onClick={() => transact('sync')}>
@@ -144,9 +160,9 @@ export function Purchase({
           <button
             disabled={busy}
             className={styles.secondary}
-            onClick={() => (state.sandbox ? pick('') : transact('cancel'))}
+            onClick={() => (state.sandbox || state.cloud ? pick('') : transact('cancel'))}
           >
-            {state.sandbox ? '返回' : '取消订单'}
+            {state.sandbox || state.cloud ? '返回' : '取消订单'}
           </button>
         </div>
       ) : state && state.offer ? (

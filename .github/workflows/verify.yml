@@ -37,6 +37,7 @@ jobs:
           compose() { docker compose --env-file .data/cloud.env "$@"; }
           trap 'compose down -v' EXIT
           compose up -d --build --wait --wait-timeout 90
+          npm run cloud:project -- CopyLab '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
           npm run cloud:demo
           compose down
           compose up -d --wait --wait-timeout 90
@@ -45,6 +46,15 @@ jobs:
           const api=new OnePay({baseUrl:process.env.ONEPAY_BASE_URL,apiKey:process.env.ONEPAY_API_KEY});
           if((await api.listOrders()).items[0]?.remaining!==19)throw Error('Persistence test failed');
           JS
+      - name: Test both checkout flows from the generated Next.js app in Chrome
+        run: |
+          npm --prefix tests-v4 ci --ignore-scripts --no-audit --no-fund
+          docker compose --env-file .data/cloud.env up -d --wait --wait-timeout 90
+          npm run cloud:showcase > /tmp/onepay-cloud.log 2>&1 &
+          runner=$!
+          trap 'kill "$runner" || true; docker compose --env-file .data/cloud.env down -v' EXIT
+          curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3193/ -o /dev/null || { tail -50 /tmp/onepay-cloud.log; exit 1; }
+          npm run test:browser || { tail -50 /tmp/onepay-cloud.log; exit 1; }
       - name: Next.js workbench and generated application
         run: |
           npm run check

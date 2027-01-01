@@ -1,30 +1,106 @@
 <h1 align="center"><img src="app/icon.svg" width="36" alt=""> OnePay</h1>
 
-<p align="center"><strong>用一句话给已有的 Next.js 应用加上按次收费，在本机试完一次购买。</strong></p>
+<p align="center"><strong>用一句话给 AI 应用加上按次收费。免费试用，用完再买，接着完成刚才的任务。</strong></p>
 
 <p align="center">
   <a href="README.en.md">English</a> ·
   <a href="#快速开始">快速开始</a> ·
+  <a href="docs/cloud.md">部署与 API</a> ·
+  <a href="packages/sdk">SDK</a> ·
+  <a href="packages/mcp">MCP</a> ·
   <a href="docs/onepay-demo.mp4">52 秒演示</a> ·
   <a href="docs/guide.md">接入手册</a> ·
   <a href="LICENSE">MIT</a>
 </p>
 
+[![验证状态](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml)
+
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带收费功能的项目副本**。它会找到要收费的接口，加入余额检查、购买弹窗和订单页，保留原工程。用户用完免费次数后，买一包就能接着完成刚才的任务。
+OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.4 新增可自托管的计费服务。其他框架也能用 REST API 管理余额和订单，编程助手可以通过 MCP 查账。
+
+**当前仅模拟交易。** 无需支付宝登录、Creem 账号、银行卡或模型密钥。服务费只做试算，不收款、不分账。以下动图展示本地工作台中的购买流程。
 
 [![CopyLab 实际操作。免费次数用尽后，用户选择 Creem 模拟购买 20 次。原任务自动完成，订单页剩余 19 次。](docs/images/checkout.gif)](docs/onepay-demo.mp4)
 
-**v0.3 默认使用本地模拟。** 无需支付宝登录、Creem 账号、银行卡或模型密钥。示例不会扣款。正式收款、分账和实际抽佣尚未开放。
-
 ## 快速开始
 
-安装 [Node.js](https://nodejs.org/) 22.13 或更高版本，使用自带的 npm。克隆后在仓库根目录运行以下命令。
+使用 [Node.js](https://nodejs.org/) 22.13 或更高版本。独立服务和 SDK 只用 Node.js 内置模块，无需先安装工作台依赖。
 
 ```sh
 git clone https://github.com/EthanAlgoX/onepay.git
 cd onepay
+npm run cloud:init
+npm run cloud
+```
+
+打开 [OnePay 服务首页](http://127.0.0.1:8787/)。保持服务运行，另开终端进入同一个 `onepay` 目录。
+
+```sh
+npm run cloud:demo
+```
+
+脚本为新客户跑一次计费流程。**免费 1 次 → 第二次返回 402 → 模拟购买 20 次 → 重试原任务 → 剩 19 次**。重复确认同一任务，余额仍为 19 次。
+
+### 我想自己点一次支付
+
+保持服务运行，在第二个终端执行下面两条命令。
+
+```sh
+npm ci
+npm run cloud:showcase
+```
+
+在 [CopyLab](http://127.0.0.1:3193/) 点一次「精简文案」，再点「换个示例」重新精简。选择支付宝或 Creem，在新窗口确认模拟支付。回到原页面点「查询付款结果」，第二份结果就会出现。打开[次数与订单](http://127.0.0.1:3193/onepay)核对余额。
+
+### 按你的开发方式接入
+
+```mermaid
+flowchart LR
+    A["已有 Next.js 项目"] -->|一句话生成副本| B["业务后端"]
+    B --> C["Node.js SDK"]
+    D["AI 编程助手"] -->|stdio| E["MCP Server"]
+    E --> C
+    C --> F["OnePay API"]
+    G["其他语言的后端"] -->|REST| F
+    F --> H[("项目、订单与额度")]
+    I["买家"] -->|支付宝 / Creem 模拟收银台| F
+```
+
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 给现有 Next.js 应用加上付费墙 | [接入技能](.agents/skills/add-billing/SKILL.md) · [生成副本](docs/guide.md#命令行接入) |
+| 让多款应用分别管理客户、订单和余额 | [项目管理与开发者 API](docs/cloud.md) · [OpenAPI 3.1](cloud/openapi.json) |
+| 在 Node.js 后端预留、扣次和退款 | [SDK 示例与 TypeScript 类型](packages/sdk/README.md) |
+| 让 AI 助手查订单或创建模拟收银台 | [MCP 客户端配置](packages/mcp/README.md)，默认只开放 5 个查询工具，另有 4 个可选写入工具 |
+| 将计费服务部署到自己的服务器 | [部署指南](docs/cloud.md#自托管与数据持久化) · [Docker Compose](compose.yaml) · [Railway 配置](railway.json) |
+
+**用一句话创建独立项目**。在服务运行时执行以下命令。每个新项目有独立密钥和账本数据。
+
+```sh
+npm run cloud:project -- MyWriter '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+```
+
+将命令保存的 `.data/<projectId>.env` 中的两行配置加入同报价副本的 `.env.local`，即可让副本使用独立服务。接入时需关闭本地订单同步和官方沙箱。[查看完整步骤](docs/cloud.md#一句话创建自己的项目)。管理密钥留在服务端，不要放进应用或聊天窗口。
+
+**直接用 SDK 查余额**。在仓库根目录使用默认项目执行，无需从 npm 下载 OnePay。
+
+```sh
+node --env-file=.data/cloud.env --input-type=module <<'JS'
+import { OnePay } from './packages/sdk/index.js';
+const api = new OnePay({
+  baseUrl: process.env.ONEPAY_BASE_URL,
+  apiKey: process.env.ONEPAY_API_KEY,
+});
+console.log(await api.balance('demo-user'));
+JS
+```
+
+## 本地工作台
+
+想体验接入向导、控制台和动图里的内嵌模拟支付，使用下面的命令。这个模式有自己的本机账本，独立于 `8787` 上的计费服务。在仓库根目录运行。
+
+```sh
 npm ci
 npm run build
 npm run showcase
@@ -82,10 +158,11 @@ npm run showcase
 - **输入与输出** 支持非流式 JSON 或纯文本，每边最多 1 MiB。自动弹窗依赖同源 `fetch`。已有账号系统可接入 [服务端身份模块](docs/guide.md#使用已有登录系统)。
 - **暂不支持** 流式对话、文件上传、动态路由、订阅或周期重置。已含支付逻辑的项目会停止自动改造，避免重复计费。
 
-OnePay 使用本机 SQLite 保存订单和任务结果。请勿将工作台暴露到公网，或提交 `.data`、`.env.local` 和密钥。项目副本中的原业务仍可能调用自己的外部服务，运行前请检查依赖、脚本和测试配置。
+工作台使用本机 SQLite 保存订单和任务结果。独立 API 采用单实例 SQLite，需要可写的持久卷。请勿将工作台暴露到公网，或提交 `.data`、`.env.local` 和密钥。项目副本中的原业务仍可能调用自己的外部服务，运行前请检查依赖、脚本和测试配置。
 
 ## 继续探索
 
+- [v0.4 自托管服务与验证](docs/cloud.md) · [持续集成](.github/workflows/verify.yml)
 - [接入手册](docs/guide.md) · [常见问题](docs/guide.md#常见问题) · [可选的官方沙箱联调](SANDBOX.md)
 - [示例原始代码](example/copylab) · [接入生成器](lib/integration) · [运行时](adapter/runtime.ts) · [计费账本](lib/ledger.ts)
 - [贡献指南](CONTRIBUTING.md) · [报告问题](https://github.com/EthanAlgoX/onepay/issues) · [MIT 许可证](LICENSE)

@@ -1,5 +1,6 @@
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 import { spawn, spawnSync } from 'node:child_process';
 import { prepareProject, verifyProject } from '../lib/integration';
 
@@ -7,17 +8,30 @@ import { prepareProject, verifyProject } from '../lib/integration';
 // command. User-supplied folders and downloaded bundles are never executed.
 const root = process.cwd();
 const next = resolve(root, 'node_modules/next/dist/bin/next');
-const env = {
+const env: NodeJS.ProcessEnv = {
   ...process.env,
   ONEPAY_ALLOW_SANDBOX: '0',
   ONEPAY_LOCAL_KEY: '',
+  ONEPAY_CLOUD_KEY: '',
+  ONEPAY_CLOUD_URL: '',
   NEXT_TELEMETRY_DISABLED: '1',
 };
+delete env.ONEPAY_API_KEY;
+delete env.ONEPAY_ADMIN_KEY;
 const children = new Set<ReturnType<typeof spawn>>();
 mkdirSync('build', { recursive: true });
 const temporary = mkdtempSync(resolve('build', 'showcase-'));
 const output = resolve(temporary, 'app');
 const demoEnv = { ...env, DEMO_DB: resolve(root, '.data/copylab-ledger.sqlite') };
+if (process.argv.includes('--cloud')) {
+  const config = parseEnv(readFileSync('.data/cloud.env', 'utf8'));
+  if (!/^op_test_[0-9a-f]{64}$/.test(config.ONEPAY_API_KEY || ''))
+    throw Error('Run npm run cloud:init and npm run cloud before starting the cloud example.');
+  Object.assign(demoEnv, {
+    ONEPAY_CLOUD_KEY: config.ONEPAY_API_KEY,
+    ONEPAY_CLOUD_URL: 'http://127.0.0.1:8787',
+  });
+}
 let stopping = false;
 function stop(code: number) {
   if (stopping) return;
@@ -55,5 +69,5 @@ const build = spawnSync(process.execPath, [next, 'build', '--webpack'], {
 if (build.status !== 0) process.exit(1);
 if (!stopping) {
   if (!process.argv.includes('--example-only')) start(root, 3188, env);
-  start(output, 3192, demoEnv);
+  start(output, process.argv.includes('--cloud') ? 3193 : 3192, demoEnv);
 }

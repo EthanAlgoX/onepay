@@ -119,7 +119,7 @@ export function guardRoute(file: string, code: string) {
   const runtime = modulePath(file, 'onepay/runtime');
   const guarded =
     body.trimEnd() +
-    '\n\n// OnePay 0.3 · original business handler is private.\n' +
+    '\n\n// OnePay 0.4 · original business handler is private.\n' +
     "import { withBilling as onePayWithBilling } from '" +
     runtime +
     "';\n" +

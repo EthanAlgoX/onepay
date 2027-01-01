@@ -1,21 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { connectCloud, cloudView, cloudTask, cloudProblem, Problem } from './cloud';
 import { offer, route, userFor } from './config';
 import { run, ledgerDatabase, ledgerUser, type Mode } from './lib/ledger';
 import type { Channel, Order, Snapshot } from './lib/types';
 
 type UserLookup = (request: NextRequest) => Promise<string | null> | string | null;
 type Handler = (request: NextRequest) => Promise<Response> | Response;
-class Problem extends Error {
-  constructor(
-    message: string,
-    public code = 400,
-  ) {
-    super(message);
-  }
-}
 const hash = (s: string | Buffer) => createHash('sha256').update(s).digest('hex');
 const error = (e: unknown) => {
+  e = cloudProblem(e);
   const status = e instanceof Problem ? e.code : 400;
   const message =
     e instanceof Error && e.message.length < 175 && /[\u4e00-\u9fff]/.test(e.message)
@@ -109,6 +103,7 @@ async function context(req: NextRequest) {
     throw new Problem('请先登录原应用。', 401);
   const key = process.env.ONEPAY_LOCAL_KEY;
   if (key && mode !== 'mock') throw new Problem('控制台同步仅限本地模拟，请关闭官方沙箱。');
+  const cloud = await connectCloud(JSON.stringify([route, lookup ? 'member' : 'browser', id]));
   const link = key ? await exchange(key) : undefined;
   const session = JSON.stringify([
     route,
@@ -117,7 +112,6 @@ async function context(req: NextRequest) {
     ...(link ? [link.slug] : []),
   ]);
   const sync = (s: Snapshot) => (key ? reconcile(session, key, s) : Promise.resolve(s));
-  const state = await sync(await run(session, 'apply', { offer }, mode));
   const channels = link ? (link.enabled ? link.channels : []) : undefined;
   function reply(res: Response) {
     const response = new NextResponse(res.body, {
@@ -135,7 +129,7 @@ async function context(req: NextRequest) {
       });
     return response;
   }
-  return { session, mode, state, reply, sync, channels };
+  return { session, mode, reply, sync, channels, cloud };
 }
 
 function view(s: Snapshot, channels?: Channel[], syncPending = false) {
@@ -145,17 +139,20 @@ function view(s: Snapshot, channels?: Channel[], syncPending = false) {
 }
 export async function billing(req: NextRequest): Promise<Response> {
   try {
-    const { session, mode, state, reply, sync, channels } = await context(req);
-    if (req.method === 'GET') return reply(NextResponse.json(view(state, channels)));
+    const { session, mode, reply, sync, channels, cloud } = await context(req);
+    const state = cloud ? undefined : await sync(await run(session, 'apply', { offer }, mode));
+    if (req.method === 'GET')
+      return reply(NextResponse.json(cloud ? await cloudView(cloud) : view(state!, channels)));
     if (!req.headers.get('content-type')?.includes('application/json'))
       throw new Problem('请提交 JSON。');
     const raw = await req.text();
     if (raw.length > 4096) throw new Problem('请求过长。');
     const { action, id, channel, taskId } = JSON.parse(raw);
+    if (cloud) return reply(NextResponse.json(await cloudView(cloud, { action, id, channel })));
     if (!(mode === 'mock' ? ['checkout', 'cancel', 'pay'] : ['checkout', 'sync']).includes(action))
       throw new Problem('操作不可用。');
     if (channels && (action === 'checkout' || action === 'pay')) {
-      const method = action === 'checkout' ? channel : state.orders.find((o) => o.id === id)?.channel;
+      const method = action === 'checkout' ? channel : state!.orders.find((o) => o.id === id)?.channel;
       if (!channels.includes(method)) throw new Problem('当前项目或付款方式已暂停。');
     }
     const updated = await run(session, action, { id, channel, taskId }, mode);
@@ -204,18 +201,30 @@ export function withBilling(handler: Handler) {
         }
         return JSON.stringify({ body, ct, status: original.status });
       };
-      let s: Snapshot;
+      let blocked: boolean | undefined, result: string | undefined, remaining: number;
+      let syncPending = false;
       try {
-        s = await run(c.session, 'generate', { id, topic, deliver }, c.mode);
+        if (c.cloud) {
+          ({ blocked, result, remaining } = await cloudTask(c.cloud, id, topic, deliver));
+        } else {
+          await c.sync(await run(c.session, 'apply', { offer }, c.mode));
+          const s = await run(c.session, 'generate', { id, topic, deliver }, c.mode);
+          blocked = s.blocked;
+          result = s.result?.result;
+          const latest = blocked ? s : await c.sync(s).catch(() => undefined);
+          syncPending = !latest;
+          const balance = latest ?? s;
+          remaining = balance.free + balance.alipay + balance.creem;
+        }
       } catch (e) {
         if (original && !original.ok) return c.reply(original);
         throw e;
       }
       const headers = {
         'X-OnePay-Task-Id': id,
-        'X-OnePay-Remaining': String(s.free + s.alipay + s.creem),
+        'X-OnePay-Remaining': String(remaining),
       };
-      if (s.blocked)
+      if (blocked)
         return c.reply(
           NextResponse.json(
             {
@@ -227,17 +236,14 @@ export function withBilling(handler: Handler) {
             { status: 402, headers },
           ),
         );
-      if (!s.result) throw new Problem('无法确认结果，请用原任务号重试。');
-      // The ledger keeps the complete receipt until the next successful sync.
-      const latest = await c.sync(s).catch(() => undefined);
-      if (latest) headers['X-OnePay-Remaining'] = String(latest.free + latest.alipay + latest.creem);
-      const cached = JSON.parse(s.result.result);
+      if (!result) throw new Problem('无法确认结果，请用原任务号重试。');
+      const cached = JSON.parse(result);
       const reply = c.reply(
         original ??
           new Response(cached.body, { status: cached.status, headers: { 'Content-Type': cached.ct } }),
       );
       for (const [name, value] of Object.entries(headers)) reply.headers.set(name, value);
-      if (!latest) reply.headers.set('X-OnePay-Sync', 'pending');
+      if (syncPending) reply.headers.set('X-OnePay-Sync', 'pending');
       return reply;
     } catch (e) {
       return error(e);

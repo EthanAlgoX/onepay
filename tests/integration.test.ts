@@ -143,6 +143,10 @@ test('跳过私有文件、数据和链接，拒绝硬编码凭证与嵌套输�
   assert.throws(() => saveProject(realRoot, join(project, 'output'), files), /之外/);
   assert.throws(() => saveProject(realRoot, join(root, 'linked', 'copy'), files), /之外/);
   assert.throws(() => saveProject(realRoot, root, files), /已存在/);
+  for (const prefix of ['op_test_', 'op_admin_']) {
+    put('app/client.ts', "export const value = '" + prefix + 'a'.repeat(64) + "'");
+    assert.throws(() => readProject(project), /凭证/);
+  }
   put('app/client.ts', "export const apiKey = 'fixture-secret-do-not-copy'");
   assert.throws(
     () => prepareProject({ project, prompt, output }),

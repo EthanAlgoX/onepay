@@ -274,6 +274,8 @@ export function openLedger({ file, origin, apiKey, adminKey, now = Date.now, hol
     if (!r) fail(404, 'not_found', 'Checkout not found');
     const p = project(r.project),
       proof = sign('form/' + id);
+    // The browser can revisit a paid receipt without any intervening API call.
+    if (action === undefined && r.status === 'paid') sweep(p);
     if (action !== undefined) {
       if (!same(nonce, proof)) fail(403, 'invalid_form', 'Invalid checkout form');
       check(['pay', 'cancel'].includes(action), 'Invalid checkout action');

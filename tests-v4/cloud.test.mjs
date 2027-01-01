@@ -191,3 +191,16 @@ test('project separation, disabled channel, paused checkout, rotation, cancellat
   assert.equal((await renewed.balance(customerId)).available, 5);
   assert.equal((await client.balance(customerId)).available, 0);
 });
+
+test('a browser receipt restores expired credits without an intervening API call', async (t) => {
+  const f = await fixture(t, { holdSeconds: 1 });
+  await f.client.commit((await reserve(f.client, 'trial')).id);
+  const order = await checkout(f.client);
+  await f.submit(order);
+  await reserve(f.client, 'interrupted');
+  const receipt = async () => (await fetch(f.url + new URL(order.checkoutUrl).pathname)).text();
+  assert.match(await receipt(), /本单剩余<\/dt><dd>19 次/);
+  f.advance(1001);
+  assert.match(await receipt(), /本单剩余<\/dt><dd>20 次/);
+  assert.equal((await f.client.getOrder(order.id)).remaining, 20);
+});

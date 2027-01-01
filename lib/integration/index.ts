@@ -8,7 +8,7 @@ import { addBridge, guardRoute, modulePath, validateUserModule } from './syntax'
 
 const manifest = 'onepay/manifest.json';
 const digest = (value: Buffer) => createHash('sha256').update(value).digest('hex');
-const assets = [
+const legacyAssets = [
   'adapter/runtime.ts',
   'adapter/PayPage.tsx',
   'adapter/PayPage.module.css',
@@ -23,7 +23,14 @@ const assets = [
   'lib/sandbox/config.ts',
   'lib/sandbox/types.ts',
 ];
-const copyName = (asset: string) => 'onepay/' + asset.replace(/^adapter\//, '');
+const assets = [
+  ...legacyAssets,
+  'adapter/cloud.ts',
+  'packages/sdk/index.js',
+  'packages/sdk/index.d.ts',
+  'packages/sdk/LICENSE',
+];
+const copyName = (asset: string) => 'onepay/' + asset.replace(/^(adapter|packages)\//, '');
 const paymentDeps = [
   'creem',
   '@creem_io/nextjs',
@@ -211,6 +218,8 @@ function guide(route: string, layout: string, bridge: boolean, userModule?: stri
       : '- 当前使用浏览器演示身份，清除 Cookie 后会变化。要接入稳定登录，请在原项目添加服务端模块，导出 userFor(req: Request) 返回已认证的用户 ID 或 null，并以 --user-module 指定模块生成新副本。',
     '- 使用 Node.js 22.13+，先审阅保留的依赖和脚本，在副本内重新安装依赖更新锁文件，再按原项目方式启动。独立测试前补齐原业务所需的本机测试配置。不要从生产环境复制凭证。',
     '- 可选同步模拟订单。在本机 http://127.0.0.1:3188/console 创建相同报价的项目，展开「连接独立应用」，把生成的 ONEPAY_LOCAL_KEY 配置行放进副本的 .env.local 并重启。同步时采用独立的项目账本，不上传原业务内容。请保持控制台服务运行。撤销后需更换密钥或移除该行并重启。控制台模拟退款在买家下次连接时冲销。',
+    '- 可选使用 OnePay v0.4 测试 API 作为账户账本。在副本 .env.local 同时配置 ONEPAY_CLOUD_URL（服务源地址，不含 /v1）和 ONEPAY_CLOUD_KEY（项目测试密钥），重启副本。请勿与 ONEPAY_LOCAL_KEY 或官方沙箱混用。报价必须匹配，地址使用 HTTPS 或本机 HTTP。订单与额度在服务端独立管理，原本地额度不会迁移。',
+    '- 云端模式只模拟交易。在新窗口确认模拟支付后，回当前页面点击「查询付款结果」。成功后自动重试原请求。副本会将用户标识和任务号散列后提交，结果保存在副本本机 SQLite。每个副本仅运行一个实例，保留 .data 以便扣次确认中断后用原任务号重试。业务确定失败会释放预留，下一次独立尝试请使用新任务号。',
     '- 验收时验证剩余免费次数、用尽触发 402、付款后继续、失败不扣和相同任务不复扣。verify 只能检查接入文件完整性，不代表真实业务已验证。',
     '- 仅复制常见源码和静态资源，忽略隐藏目录、密钥、数据库、链接等。源码若含未识别的敏感信息，也会留在本地副本中。请在分享前单独审阅。',
     '',
@@ -273,7 +282,7 @@ export function prepareProject(opts: Prepare) {
   const track = changes.map((c) => c.path);
   if (user) track.push(user);
   const checks = Object.fromEntries(track.map((name) => [name, digest(files.get(name)!)]));
-  const details = { version: '0.3', app, route, offer, userModule: user || null, bridge: !!bridge };
+  const details = { version: '0.4', app, route, offer, userModule: user || null, bridge: !!bridge };
   put(manifest, JSON.stringify({ ...details, checks }, null, 2) + '\n');
   if (opts.output) saveProject(root, opts.output, files);
   return {
@@ -289,7 +298,7 @@ export function verifyProject(project: string) {
   const { files } = readProject(project);
   const data = jsonFile(files, manifest);
   if (
-    data.version !== '0.3' ||
+    !['0.3', '0.4'].includes(data.version) ||
     !['app', 'src/app'].includes(data.app) ||
     typeof data.route !== 'string' ||
     !routePattern.test(data.route) ||
@@ -299,7 +308,7 @@ export function verifyProject(project: string) {
     throw Error('不支持的 OnePay 接入清单。');
   const { app, route } = data;
   const required = [
-    ...assets.map(copyName),
+    ...(data.version === '0.3' ? legacyAssets : assets).map(copyName),
     'package.json',
     '.gitignore',
     'onepay/config.ts',

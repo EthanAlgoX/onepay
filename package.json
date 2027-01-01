@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "repository": "github:EthanAlgoX/onepay",
-  "description": "Add a local Alipay and Creem paywall to a copy of a Next.js app with one prompt.",
+  "description": "One-prompt metered billing for AI apps with a self-hosted test API, Node.js SDK and MCP server.",
   "type": "module",
   "engines": {
     "node": ">=22.13"
@@ -25,6 +25,9 @@
     "cloud:init": "node cloud/init.mjs",
     "cloud": "node cloud/start.mjs",
     "cloud:demo": "node cloud/demo.mjs",
+    "cloud:showcase": "tsx bin/showcase.ts --example-only --cloud",
+    "cloud:project": "node --experimental-strip-types cloud/project.mjs",
+    "test:browser": "node tests-v4/browser.mjs",
     "test:cloud": "node --test cloud/*.test.mjs",
     "test:sdk": "npm --prefix packages/sdk test",
     "test:mcp": "npm --prefix packages/mcp test",

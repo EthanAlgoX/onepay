@@ -36,7 +36,7 @@ test('Pending checkout posts to the same order, offers both decisions, and withh
   assert.match(html, /支付宝 · CNY/);
   assert.match(html, /2027-01-01 01:00:00 UTC/);
   assert.match(html, /模拟环境 · 不会扣款/);
-  assert.match(html, /name="referrer" content="no-referrer"/);
+  assert.match(html, /name="referrer" content="strict-origin"/);
   assert.match(html, /<form method="POST" action="\/checkout\/receipt_abc">/);
   assert.match(html, /type="hidden" name="nonce" value="csrf_xyz"/);
   for (const action of ['pay', 'cancel']) {

@@ -42,7 +42,7 @@ function page(title, styles, content) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="strict-origin">
 <title>${escape(title)} · OnePay</title>
 <style>${baseStyles}${styles}</style>
 </head>

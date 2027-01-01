@@ -58,6 +58,7 @@ export class OnePay {
   // Never implicitly retry a write. A transport failure may follow a successful commit.
   async #request(path, body, idempotencyKey) {
     const signal = AbortSignal.timeout(this.#timeout);
+    const bearer = 'Bearer ' + this.#key;
     let response, payload;
     try {
       response = await this.#fetch(this.#origin + '/v1' + path, {
@@ -67,7 +68,7 @@ export class OnePay {
         credentials: 'omit',
         headers: {
           Accept: 'application/json',
-          Authorization: 'Bearer ' + this.#key,
+          Authorization: bearer,
           ...(body && { 'Content-Type': 'application/json' }),
           ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
         },
