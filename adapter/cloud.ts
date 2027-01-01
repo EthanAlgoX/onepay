@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { binding, offer } from './config';
 import { ledgerDatabase } from './lib/ledger';
-import type { Channel, Order } from './lib/types';
+import type { Channel } from './sdk/index.js';
 import { OnePay, OnePayError, type Order as CloudOrder } from './sdk/index.js';
 
 export class Problem extends Error {
@@ -39,11 +39,13 @@ export async function connectCloud(session: string) {
     (project.id !== binding.projectId ||
       project.enabled !== true ||
       !Array.isArray(project.channels) ||
-      project.channels.length !== 2 ||
+      project.channels.length !== ('wechat' in binding && binding.wechat === true ? 3 : 2) ||
+      project.channels.includes('wechat') !== ('wechat' in binding && binding.wechat === true) ||
+      project.billing !== ('billing' in binding ? binding.billing : undefined) ||
       !project.channels.includes('creem') ||
       !project.channels.includes('alipay'))
   )
-    throw new Problem('请检查云端测试项目编号及双渠道启用状态。', 503);
+    throw new Problem('请检查项目编号、计费周期、双渠道和可选微信支付状态。', 503);
   if (
     project.mode !== 'test' ||
     Object.entries(offer).some(([k, v]) => project.offer[k as keyof typeof offer] !== v)
@@ -69,6 +71,8 @@ export async function cloudView(
         channel,
         idempotencyKey: hash(customerId, id),
       });
+    } else if (action === 'end-subscription' && project.billing === 'monthly') {
+      await client.cancelSubscription(customerId, id);
     } else if (action === 'sync') {
       selected = await client.getOrder(id);
       if (selected.customerId !== customerId) throw new Problem('订单不存在。', 404);
@@ -79,7 +83,7 @@ export async function cloudView(
     client.listOrders({ customerId, limit: 50 }),
   ]);
   if (selected && !items.some((o) => o.id === selected?.id)) items.unshift(selected);
-  const orders: Order[] = items.map((o) => {
+  const orders = items.map((o) => {
     const url = new URL(o.checkoutUrl);
     if (
       o.customerId !== customerId ||
@@ -97,6 +101,7 @@ export async function cloudView(
       amount: o.amount,
       pack: o.pack,
       remaining: o.remaining,
+      periodEnd: o.periodEnd,
       ...(o.status === 'pending' && { checkoutUrl: url.href }),
     };
   });
@@ -104,6 +109,9 @@ export async function cloudView(
   return {
     cloud: true,
     selectedId: selected?.id,
+    billing: project.billing,
+    wechat: balance.wechat,
+    subscription: balance.subscription,
     offer,
     free,
     alipay,
@@ -198,6 +206,7 @@ export async function cloudTask(
 export function cloudProblem(e: unknown) {
   if (!(e instanceof OnePayError)) return e;
   if (e.status === 404) return new Problem('订单不存在。', 404);
+  if (e.code === 'subscription_active') return new Problem('当前订阅尚未到期，请到期后再续订。', 409);
   if (e.status === 409) return new Problem('云端订单或预留状态冲突，请先核对原记录。', 409);
   if (e.code === 'project_paused') return new Problem('云端项目已暂停。', 403);
   return new Problem('云端测试服务暂不可用，请检查配置并使用原任务号重试。', 503);

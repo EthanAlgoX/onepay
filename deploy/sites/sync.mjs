@@ -29,6 +29,8 @@ async function emit(file, source) {
 }
 for (const file of [
   'cloud/edge/api.mjs',
+  'cloud/edge/pricing.mjs',
+  'cloud/edge/usage.mjs',
   'cloud/edge/book.mjs',
   'cloud/edge/Workspace.tsx',
   'cloud/edge/onboarding.ts',
@@ -37,6 +39,7 @@ for (const file of [
     ? [
         'cloud/edge/PublicHome.tsx',
         'cloud/edge/Developer.tsx',
+        'cloud/edge/Usage.tsx',
         'cloud/edge/explorer.mjs',
         'cloud/edge/Access.tsx',
         'cloud/edge/Security.tsx',
@@ -66,7 +69,7 @@ await copyFile(resolve(root, 'app/icon.svg'), resolve(path, 'public/favicon.svg'
 const styles = [
   'workspace.css',
   ...(publicBeta
-    ? ['public-home.css', 'access.css', 'operations.css', 'security.css', 'developer.css']
+    ? ['public-home.css', 'access.css', 'operations.css', 'security.css', 'developer.css', 'usage.css']
     : []),
 ];
 await emit(
@@ -127,13 +130,26 @@ export default async function DeveloperPage(){
 }
 `,
   );
+  await emit(
+    'app/usage/page.tsx',
+    `import {getChatGPTUser} from '../chatgpt-auth';
+import {redirect} from 'next/navigation';
+import {merchantEmail} from '../identity';
+import Developer from '../../onepay/cloud/edge/Developer';
+export const dynamic='force-dynamic';
+export default async function UsagePage(){
+  if(!(await merchantEmail()) && !(await getChatGPTUser()))redirect('/login?next=usage');
+  return <Developer usage/>;
+}
+`,
+  );
   for (const intent of ['signup', 'login']) {
     await emit(
       'app/' + intent + '/page.tsx',
       `import {chatGPTSignInPath} from '../chatgpt-auth';
 import Access from '../../onepay/cloud/edge/Access';
 export const dynamic='force-dynamic';
-export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')}/>;}
+export default function Account(){return <Access signup={${intent === 'signup'}} chat={chatGPTSignInPath('/merchant')} developerChat={chatGPTSignInPath('/developer')} usageChat={chatGPTSignInPath('/usage')}/>;}
 `,
     );
   }

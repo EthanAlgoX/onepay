@@ -4,23 +4,55 @@
 
 [![Verify OnePay](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/EthanAlgoX/onepay/actions/workflows/verify.yml) [MIT License](LICENSE)
 
-**Add a free trial and a paid credit pack to an AI app with one pricing prompt.** OnePay 0.8.0 gives you a self-hosted developer portal, a REST API, a Node.js SDK and an MCP server. For Next.js apps, the generator adds a checkout dialog, a server-side credit check and an orders page to a separate copy of your project.
+**Add a free trial and paid credits to an AI app with one pricing prompt.** Test the moment a user runs out of credits, buys more and resumes the same task. OnePay can generate a separate copy of your Next.js project or wrap a [Fetch or Express route](#protect-a-fetch-or-express-route) on your Node.js backend.
 
-**Payments are simulated by default.** Try Alipay in CNY and Creem in USD without a payment account. The self-hosted service also supports optional Creem checkout in a merchant's own store. It uses a separate API and credentials. Your app verifies the order and delivers the purchase. Live mode is off by default. Operators can issue service fee invoices against verified orders. OnePay never debits a merchant or transfers funds.
+**Payments are simulated by default.** Pick the environment that supports the offer you want to try.
+
+| Environment | Pricing after the lifetime trial | Simulated checkout |
+| --- | --- | --- |
+| [Sites public beta](#try-the-public-beta) | One-time pack or manually renewed monthly subscription | Alipay and optional WeChat Pay in CNY, Creem in USD |
+| [Self-hosted Node.js credit API](#start-the-portal) | One-time pack | Alipay in CNY, Creem in USD |
+| [Local Next.js workbench](#try-the-nextjs-workbench) | One-time pack | Alipay in CNY, Creem in USD |
+
+The self-hosted service also supports [merchant Creem checkout](docs/direct.md) through a separate API and credentials. Live mode is off by default. Enabling it can result in real charges. Operators can invoice verified orders for service fees. OnePay does not transfer funds between merchants and operators.
 
 ## Try the public beta
 
-[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
+[Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [View usage](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
 Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
-[![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+[![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
 The hosted beta only simulates payments. Anyone with the full checkout link can confirm or cancel that test order. Use fictional data and never fulfill a real purchase based on a simulated payment.
 
+### Try a monthly subscription with WeChat Pay
+
+Choose **月订阅** on the [beta homepage](https://onepay-beta.firmsaffron7.chatgpt.site/) or paste this Chinese pricing prompt.
+
+> 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+
+Each customer gets **one lifetime trial credit** and can buy **20 credits per month**. Alipay and WeChat Pay share the ¥19.90 price. Creem uses US$4.99. You can also add WeChat Pay to a one-time pack with **加微信支付** in the project form.
+
+1. Click **免费创建项目** and save the offer. In the merchant console, click **精简文案** twice. The first rewrite uses the trial. The second pauses at checkout.
+2. Select **微信支付** and click **确认模拟支付**. The pending rewrite uses one paid credit, leaving **19** in the current period.
+3. Choose **期末取消订阅** to cancel at period end. Remaining credits stay available until then. A refund removes unused credits immediately.
+
+Each period starts at payment and lasts **one UTC calendar month**. A subscription purchased on January 31 expires on the last day of February at the same UTC time. Unused credits expire and the trial never resets. Customers must wait until expiry to renew manually, even if they use every credit early. There are no automatic charges.
+
+### See which credits customers use
+
+Open [用量统计 (usage)](https://onepay-beta.firmsaffron7.chatgpt.site/usage), select a project and switch between the last **7 or 30 days**. Click a bar for daily figures or choose **导出 CSV** to export the selected range. The chart groups completed tasks by their UTC start date. The totals count each active customer once per range and break usage down by trial, channel and plan.
+
+[![One customer completed three tasks with one trial credit and two WeChat Pay subscription credits](docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
+
+Only committed tasks count toward usage. Pending, released and expired reservations appear separately. Refunds preserve past usage. The homepage preview and the developer guide's rehearsal use temporary data and stay out of the report.
+
+For the same report on your server, call `client.usage()` or `GET /v1/usage` with a Sites project key. On monthly projects, `client.subscription(customerId)` returns the current status, period and remaining credits. Use `client.cancelSubscription(customerId, orderId)` for period-end cancellation.
+
 ### Test an integration before you change your app
 
-[Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with either channel. Inspect each request and response from the initial 402 through the retry and balance check. Replaying the same task leaves 19 of 20 purchased credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
+[Open the developer guide](https://onepay-beta.firmsaffron7.chatgpt.site/developer) with a test project. Pick **支付演练** to simulate a purchase with any channel enabled on the project. Inspect each request and response from the initial 402 through the retry and balance check. With the 20-credit example, replaying the same task leaves 19 credits. The exercise uses a temporary ledger and leaves project orders, balances and commissions untouched.
 
 Use **API 调试** to inspect your project's settings, a customer balance or recent orders. The browser uses your merchant session. **接入应用** provides MCP configuration, CLI commands and a Node.js SDK example for the selected project.
 
@@ -28,7 +60,7 @@ Use **API 调试** to inspect your project's settings, a customer balance or rec
 
 ### Test store onboarding and commission reporting
 
-In the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant), submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
+For a one-time pack project, open the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) and submit a sample application or check a Creem test store with an active, one-time USD product. OnePay verifies the price and store identity through read-only requests and discards the test key. Approval keeps checkout in simulation mode.
 
 The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency.
 
@@ -59,7 +91,9 @@ npm run onepay -- connect '每人终身免费 1 次，每包 20 次，国内支�
   --project example/copylab --out build/copylab-paid
 ```
 
-This grants one free use, then offers 20 credits for CNY 19.90 or USD 4.99. Review the generated copy before starting it. [Cloud mode](docs/connect.md) pins the target test project and service origin. Keys stay in the server environment.
+This command creates a local-only copy. It grants one free use, then offers 20 credits for CNY 19.90 or USD 4.99. Review the generated copy before starting it.
+
+**For monthly plans or WeChat Pay**, use [`connect --cloud`](docs/connect.md) with a matching Sites project. Copy the project's pricing prompt and configure `ONEPAY_CLOUD_URL` and `ONEPAY_CLOUD_KEY` on your server. Connect checks the billing period, enabled channels, trial, allowance and both prices. It pins the generated copy to that project and service origin.
 
 | What you can do in 0.8 | How to try it |
 | --- | --- |
@@ -224,6 +258,20 @@ JS
 
 To track usage, reserve a credit with a stable customer ID and task ID. Commit after success or release on failure. On a timeout, check the existing reservation before retrying. The API manages credits. Your app still needs to prevent duplicate business operations and retain their results.
 
+### Protect a Fetch or Express route
+
+The [Node.js SDK middleware](packages/sdk/README.md#express-和-fetch-路由接入) wraps short `POST` tasks. [Install the local SDK package](packages/sdk/README.md#使用本地包) and create a `OnePay` client for a simulated project. Your `identify` callback must verify the session and task ownership before returning `{ customerId, taskId }`. Your `run` callback returns a Web `Response` in both frameworks.
+
+```js
+import { billFetch, billExpress } from '@onepay-dev/sdk/middleware';
+
+// Choose the registration for your server.
+export const POST = billFetch({ client, identify }, run);           // Fetch
+app.post('/api/rewrite/:id', billExpress({ client, identify }, run)); // Express
+```
+
+The wrapper reserves a credit before running the task and returns HTTP `402` if none are available. It buffers JSON or text up to 1 MiB, commits before sending a successful response and attempts to release the credit on failure. Store results in your app for repeat requests. A completed task returns `409` on replay. Across multiple workers, provide a [shared atomic claim](packages/sdk/README.md#express-和-fetch-路由接入) to prevent concurrent execution.
+
 ### Connect an MCP client
 
 Run `npm --prefix packages/mcp ci` and configure your client to launch `node /absolute/path/to/onepay/packages/mcp/index.js` over stdio. Pass `ONEPAY_BASE_URL` and `ONEPAY_API_KEY` through the client's environment. Try a read-only request first.
@@ -304,7 +352,7 @@ npx --no-install next dev --webpack -H 127.0.0.1 -p 3193
 
 ### Connect a generated copy to the billing service
 
-The generated app stores credits locally by default. To see its orders in the [portal](http://127.0.0.1:8787/portal), keep `npm run cloud` running and use the two lines you saved when creating the portal project.
+These steps apply to a copy created with `apply` or the local wizard. A copy generated with `connect` without `--cloud` is locked to local simulation. To see the app’s orders in the [portal](http://127.0.0.1:8787/portal), keep `npm run cloud` running and use the two lines you saved when creating the portal project.
 
 1. Check that the free allowance, pack size and both prices match the generated copy.
 2. Copy `ONEPAY_CLOUD_KEY` and `ONEPAY_CLOUD_URL` into the copy’s `.env.local`. Keep these values on the server.
@@ -320,7 +368,7 @@ The command targets only `http://127.0.0.1:8787`. Use the two lines in `.data/<p
 
 ## What happens at checkout?
 
-The server checks credits before calling your handler. An empty balance returns HTTP `402` with code `ONEPAY_REQUIRED`. When the plan shows `bridge: true`, the generated UI handles same-origin `fetch` calls, opens checkout and retries once after payment. Other clients can send users to `/onepay` and retry the same request with the original `Idempotency-Key`.
+In a generated Next.js app, the server checks credits before calling your handler. An empty balance returns HTTP `402` with code `ONEPAY_REQUIRED`. When the plan shows `bridge: true`, the generated UI handles same-origin `fetch` calls, opens checkout and retries once after payment. Other clients can send users to `/onepay` and retry the same request with the original `Idempotency-Key`.
 
 OnePay deducts one credit on success. Replaying a completed request with the same identity and key returns the saved result without spending another credit.
 
@@ -342,7 +390,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 | Endpoint | One static `POST` route under `app/api` or `src/app/api` |
 | Payload | Non-streaming JSON or plain text, up to 1 MiB each way |
 | Identity | Browser cookie or a server-side `userFor(req)` that returns a verified ID or `null`. Pass `--user-module src/lib/server-user.ts` to both `plan` and `apply` for the latter. |
-| Pricing | One lifetime trial and one credit pack. No subscriptions or periodic resets. |
+| Pricing | One lifetime trial plus a one-time pack locally or on the Node.js credit API. A copy bound to a Sites project with `connect --cloud` can also use [monthly subscriptions and WeChat Pay](#try-a-monthly-subscription-with-wechat-pay). |
 
 Keep the workbench and generated demos on your machine. The local workbench stores orders and task results on disk. Never publish credentials or ledger files. [Provider sandbox testing](SANDBOX.md) is an optional, separate workflow for CopyLab and Briefly.
 

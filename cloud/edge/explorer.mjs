@@ -79,7 +79,7 @@ export async function explore(db, origin, owner, id, data) {
   const project = dto({ ...row, blocked: state.operatorBlocked });
   if (data.action === 'flow') {
     fields(data, ['action', 'channel']);
-    check(['alipay', 'creem'].includes(data.channel), '请选择支付宝或 Creem。');
+    check(project.channels.includes(data.channel), '请选择已启用的模拟支付渠道。');
     return runFlow(project, origin, data.channel);
   }
 

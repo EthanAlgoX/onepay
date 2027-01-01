@@ -10,13 +10,40 @@ export interface OnePayOptions {
   timeoutMs?: number;
 }
 
-export type Channel = 'alipay' | 'creem';
+export type Channel = 'alipay' | 'creem' | 'wechat';
+export interface Subscription {
+  status: 'none' | 'active' | 'cancelled' | 'expired';
+  periodStart: string | null;
+  periodEnd: string | null;
+  remaining: number;
+  orderId: string | null;
+  channel: Channel | null;
+}
+export interface UsageCounters {
+  committed: number;
+  customers: number;
+  free: number;
+  paid: number;
+  alipay: number;
+  wechat: number;
+  creem: number;
+  monthly: number;
+  reserved: number;
+  released: number;
+  expired: number;
+}
+export interface UsageReport {
+  asOf: string;
+  totals: Record<7 | 30, UsageCounters>;
+  days: (UsageCounters & { date: string })[];
+}
 export interface Project {
   id: string;
   name: string;
   /** Prices in fen (CNY) and cents (USD). */
   offer: { free: number; pack: number; cny: number; usd: number };
   channels: Channel[];
+  billing?: 'monthly';
   feeBps: number;
   enabled: boolean;
   mode: 'test';
@@ -27,6 +54,8 @@ export interface Balance {
   free: number;
   alipay: number;
   creem: number;
+  wechat?: number;
+  subscription?: Subscription;
   available: number;
   reserved: number;
 }
@@ -39,6 +68,9 @@ export interface CreateCheckoutInput {
 }
 
 export interface Order {
+  billing?: 'monthly';
+  periodStart?: string | null;
+  periodEnd?: string | null;
   id: string;
   customerId: string;
   channel: Channel;
@@ -116,6 +148,9 @@ export class OnePay {
   constructor(options: OnePayOptions);
   project(): Promise<Project>;
   balance(customerId: string): Promise<Balance>;
+  usage(): Promise<UsageReport>;
+  subscription(customerId: string): Promise<Subscription>;
+  cancelSubscription(customerId: string, orderId: string): Promise<Subscription>;
   createCheckout(input: CreateCheckoutInput): Promise<Order>;
   getOrder(orderId: string): Promise<Order>;
   listOrders(query?: OrderQuery): Promise<OrderPage>;

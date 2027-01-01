@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { cloudPricing } from '../cloud/edge/pricing.mjs';
 import { parsePrompt } from '../lib/prompt.ts';
 import {
   agentPrompt,
@@ -24,6 +25,53 @@ test('wizard sends only canonical prices, and the complete agent instruction par
   }
   assert.equal(agentPrompt({ free: 0, pack: 0, cny: 1, usd: 1 }), '');
 });
+test('the cloud wizard preserves billing and WeChat independently at the same prices', () => {
+  const offer = { free: 1, pack: 20, cny: 1990, usd: 499 };
+  for (const monthly of [false, true])
+    for (const wechat of [false, true]) {
+      const prompt = agentPrompt(offer, {
+        billing: monthly ? 'monthly' : undefined,
+        channels: wechat ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
+      });
+      const plan = cloudPricing(prompt);
+      assert.equal(plan.monthly, monthly);
+      assert.equal(plan.wechat, wechat);
+      assert.deepEqual(parsePrompt(plan.pricing), offer);
+      if (wechat || monthly) assert.throws(() => parsePrompt(prompt));
+    }
+});
+
+test('shared domestic price accepts either channel order and spacing', () => {
+  for (const pair of ['支付宝和微信支付', '微信 / 支付宝', 'Alipay + WeChat Pay']) {
+    const plan = cloudPricing(
+      '终身免费 1 次 每月 20 次，国内' + pair + ' 19.90 元，海外 Creem 4.99 美元',
+    );
+    assert.ok(plan.wechat && plan.monthly);
+    assert.deepEqual(parsePrompt(plan.pricing), { free: 1, pack: 20, cny: 1990, usd: 499 });
+  }
+});
+
+test('a monthly prompt cannot silently enable auto-pay, reset trials or mix plans', () => {
+  for (const text of [
+    '每月免费1次，每月20次',
+    '每月1次免费，每月20次',
+    '免费1次，每月20次，每包20次',
+    '免费1次，每月20次，自动扣款',
+    '免费1次，连续包月20次',
+    '免费1次，不要每月20次',
+    '免费1次，每年20次',
+    '免费1次，每月20次，不要微信支付',
+  ]) {
+    assert.throws(() =>
+      parsePrompt(cloudPricing(text + '，国内支付宝和微信支付19.90元，海外Creem 4.99美元').pricing),
+    );
+  }
+  assert.throws(
+    () => cloudPricing('免费1次，每月20次，支付宝19.90元，微信支付18元，海外Creem 4.99美元'),
+    /共用/,
+  );
+});
+
 test('wizard pins both service origin and project, omitting keys and credentials', () => {
   const json = mcpConfig(origin, id, initialPaths);
   const server = JSON.parse(json).mcpServers['onepay-connect'];

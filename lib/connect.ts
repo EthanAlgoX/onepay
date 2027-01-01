@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { OnePay, type Project } from '../packages/sdk/index.js';
 import { prepareProject, verifyProject, type Binding } from './integration';
+import { cloudPricing } from '../cloud/edge/pricing.mjs';
 import { checkOutput } from './integration/files';
 import { parsePrompt, type Offer } from './prompt';
 
@@ -24,7 +25,11 @@ class ConnectIssue extends Error {
   }
 }
 
-async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
+async function validateCloud(
+  offer: Offer,
+  env: Partial<NodeJS.ProcessEnv>,
+  options: ReturnType<typeof cloudPricing>,
+): Promise<Exclude<Binding, 'local'>> {
   const { ONEPAY_CLOUD_URL: baseUrl, ONEPAY_CLOUD_KEY: apiKey, ONEPAY_SITES_TOKEN } = env;
   if (!baseUrl || !apiKey || env.ONEPAY_LOCAL_KEY || env.ONEPAY_ALLOW_SANDBOX === '1')
     throw new ConnectIssue(
@@ -49,7 +54,7 @@ async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
     typeof project.id !== 'string' ||
     !projectId.test(project.id) ||
     !Array.isArray(project.channels) ||
-    project.channels.length !== 2 ||
+    project.channels.length !== (project.channels.includes('wechat') ? 3 : 2) ||
     !project.channels.includes('alipay') ||
     !project.channels.includes('creem')
   )
@@ -58,6 +63,14 @@ async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
     throw new ConnectIssue(
       'project_mismatch',
       '项目编号不一致，请核对 ONEPAY_CONNECT_PROJECT_ID 和该项目的测试密钥。',
+    );
+  if (
+    project.billing !== (options.monthly ? 'monthly' : undefined) ||
+    project.channels.includes('wechat') !== options.wechat
+  )
+    throw new ConnectIssue(
+      'plan_mismatch',
+      '计费周期或微信支付设置与项目不一致，请从目标项目重新复制接入指令。',
     );
   if (!project.offer || Object.entries(offer).some(([k, v]) => project.offer[k as keyof Offer] !== v))
     throw new ConnectIssue(
@@ -68,7 +81,12 @@ async function validateCloud(offer: Offer, env: Partial<NodeJS.ProcessEnv>) {
   const originHash = createHash('sha256')
     .update(JSON.stringify([new URL(baseUrl).origin]))
     .digest('hex');
-  return { projectId: project.id, originHash };
+  return {
+    projectId: project.id,
+    originHash,
+    ...(options.monthly ? { billing: 'monthly' } : {}),
+    ...(options.wechat ? { wechat: true } : {}),
+  };
 }
 
 async function planConnection(opts: ConnectOptions, env: Partial<NodeJS.ProcessEnv>) {
@@ -106,9 +124,11 @@ async function planConnection(opts: ConnectOptions, env: Partial<NodeJS.ProcessE
       '输出目录已存在或路径不可用，请在原项目之外指定可写的新目录。',
     );
   }
+  const options = opts.cloud ? cloudPricing(opts.prompt) : undefined;
+  if (options) source.prompt = options.pricing;
   const plan = prepareProject(source);
   if (credential.test(plan.route)) throw new ConnectIssue('credentials_found', '路由名称疑似包含凭据。');
-  const binding: Binding = opts.cloud ? await validateCloud(plan.offer, env) : 'local';
+  const binding: Binding = options ? await validateCloud(plan.offer, env, options) : 'local';
   return { source, plan, binding, output };
 }
 
@@ -125,6 +145,8 @@ export async function checkConnectProject(
       mode: binding === 'local' ? 'local' : 'cloud',
       route: plan.route,
       offer: plan.offer,
+      ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),
+      ...(binding !== 'local' && binding.wechat ? { wechat: true } : {}),
       bridge: plan.bridge,
       identity: plan.userModule ? 'server' : 'browser',
       nextStep:
@@ -137,7 +159,7 @@ export async function checkConnectProject(
     // A project scan and the pricing parser share one planning call. Separate
     // their failures without treating arbitrary project diagnostics as safe.
     try {
-      parsePrompt(opts.prompt);
+      parsePrompt(opts.cloud ? cloudPricing(opts.prompt).pricing : opts.prompt);
     } catch {
       return {
         error: {
@@ -169,12 +191,14 @@ export async function connectProject(
     binding === 'local'
       ? '在副本目录清除云端、本机同步和沙箱配置，仅在本机启动开发服务器。'
       : '仅给已审阅的可信副本在服务端运行时注入相同的 ONEPAY_CLOUD_URL、ONEPAY_CLOUD_KEY 和所需站点令牌。仅在本机启动。',
-    '在 /onepay 核对报价，试用后检查 402、双渠道模拟支付和原任务重试。本次仅静态验证，未执行应用或付款。',
+    '在 /onepay 核对报价，试用后检查 402、各已启用渠道的模拟支付和原任务重试。本次仅静态验证，未执行应用或付款。',
   ];
   return {
     mode: binding === 'local' ? 'local' : 'cloud',
     route: checked.route as string,
     offer: copy.offer,
+    ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),
+    ...(binding !== 'local' && binding.wechat ? { wechat: true } : {}),
     output,
     bridge: checked.bridge,
     identity: copy.userModule ? 'server' : 'browser',

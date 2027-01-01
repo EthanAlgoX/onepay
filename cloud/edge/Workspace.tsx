@@ -1,16 +1,12 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
-import { agentPrompt, offerText } from './onboarding';
+import { agentPrompt, offerText, type Project as TestProject } from './onboarding';
 
-type Project = {
-  id: string;
-  name: string;
-  enabled: boolean;
-  blocked?: boolean;
-  offer: { free: number; pack: number; cny: number; usd: number };
-};
+type Project = TestProject & { blocked?: boolean };
+const channels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 type Order = {
+  channel: keyof typeof channels;
   id: string;
   status: 'paid' | 'pending' | 'refunded' | 'cancelled';
   customerId: string;
@@ -47,7 +43,19 @@ type Detail = {
   statement: Statement;
   project: Project;
   orders: Order[];
-  balance: { available: number; free: number; alipay: number; creem: number };
+  balance: {
+    available: number;
+    free: number;
+    alipay: number;
+    creem: number;
+    wechat?: number;
+    subscription?: {
+      status: 'none' | 'active' | 'cancelled' | 'expired';
+      orderId: string | null;
+      periodEnd: string | null;
+      remaining: number;
+    };
+  };
   totals: Record<'CNY' | 'USD', Total>;
 };
 type Task = { taskId: string; text: string };
@@ -109,24 +117,25 @@ function takeOffer() {
     const [[stamp, value]] = entries;
     const age = Date.now() - Number(stamp);
     if (!/^\d{13}$/.test(stamp) || age < 0 || age >= 600_000) return '';
-    if (!value || typeof value !== 'object' || Object.keys(value).sort().join() !== 'cny,free,pack,usd')
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      Object.keys(value).some((k) => !['free', 'pack', 'usd', 'cny', 'monthly', 'wechat'].includes(k))
+    )
       return '';
-    return offerText(value as Project['offer']);
+    const flags = value as { monthly?: boolean; wechat?: boolean };
+    if ([flags.monthly, flags.wechat].some((x) => x !== undefined && typeof x !== 'boolean')) return '';
+    return offerText(value as Project['offer'], {
+      billing: flags.monthly ? 'monthly' : undefined,
+      channels: flags.wechat ? ['wechat'] : [],
+    });
   } catch {
     return '';
   }
 }
 
-function AgentCard({
-  offer,
-  busy,
-  project,
-}: {
-  offer: Project['offer'];
-  busy: boolean;
-  project?: string;
-}) {
-  const message = agentPrompt(offer);
+function AgentCard({ plan, busy, project }: { plan: Project; busy: boolean; project?: string }) {
+  const message = agentPrompt(plan.offer, plan);
   const text = useRef<HTMLParagraphElement>(null);
   const [status, setStatus] = useState('');
   const [writing, setWriting] = useState(false);
@@ -152,9 +161,14 @@ function AgentCard({
       <div className="between">
         <h2 id="agent-heading">让 AI 接入已有项目</h2>
         {project ? (
-          <a className="op-dev-open" href={'/developer?project=' + project}>
-            接入向导与 API 调试
-          </a>
+          <div className="actions">
+            <a className="op-dev-open" href={'/developer?project=' + project}>
+              接入向导与 API 调试
+            </a>
+            <a className="op-dev-open" href={'/usage?project=' + project}>
+              用量统计
+            </a>
+          </div>
         ) : (
           <a
             href="https://github.com/EthanAlgoX/onepay/blob/main/packages/mcp/README.md"
@@ -197,7 +211,7 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
       <ol>
         <li>核对上方报价，确认免费次数、每包用量和两种价格。</li>
         <li>
-          到 <a href="#demo">CopyLab</a> 购买次数包，选择支付宝或 Creem，确认模拟支付。
+          到 <a href="#demo">CopyLab</a> 选用当前项目的支付渠道，确认模拟支付。
         </li>
         <li>
           到 <a href="#statements">模拟对账</a> 生成对账单，下载 CSV 核对交易。
@@ -376,6 +390,10 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   const locked = useRef(false);
   const p = detail?.project;
   const id = p?.id;
+  const monthly = p?.billing === 'monthly';
+  const wechat = p?.channels?.includes('wechat');
+  const sub = detail?.balance.subscription;
+  const inPeriod = sub?.status === 'active' || sub?.status === 'cancelled';
   const url = '/' + id;
   const pending = detail?.orders.find(
     (o) => o.id === selected && o.status === 'pending' && o.customerId === 'demo-buyer',
@@ -466,6 +484,15 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
       select('');
     } catch (e) {
       if ((e as { status?: number }).status !== 402) throw e;
+      if (monthly) {
+        const latest = await call<Detail>(url);
+        setDetail(latest);
+        const status = latest.balance.subscription?.status;
+        if (status === 'active' || status === 'cancelled') {
+          setNote('本期次数已用完，请在到期后手动续订。');
+          return;
+        }
+      }
       setNote('次数用完了。模拟购买后将继续这段文案。');
       choose(true);
     }
@@ -683,6 +710,27 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   onChange={(e) => setPrompt(e.target.value)}
                 />
               </label>
+              <div className="op-examples actions" aria-label="定价示例">
+                <button type="button" disabled={busy} onClick={() => setPrompt(offer)}>
+                  双渠道次数包
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPrompt(offer.replace('支付宝', '支付宝和微信支付'))}
+                >
+                  加微信支付
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    setPrompt(offer.replace('每包', '每月').replace('支付宝', '支付宝和微信支付'))
+                  }
+                >
+                  月订阅示例
+                </button>
+              </div>
               <button className="primary" disabled={busy}>
                 创建项目
               </button>
@@ -690,10 +738,10 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
             <section className="card stack guide">
               <h2>从试用到付费</h2>
               {shared && <p>每个账号对应一个独立商户。其他商户无法查看你的项目和账单。</p>}
-              <p>写明每位用户的免费次数、一个次数包的用量，以及人民币和美元的价格。</p>
+              <p>写明每人终身免费次数、每包或每月用量，以及人民币和美元价格。</p>
               <p>
-                创建项目后，使用内置的 CopyLab 测试付费墙。可以分别模拟支付宝和 Creem
-                支付，核对两种币种的服务费和余额。
+                支付宝和微信支付共用人民币价格，Creem
+                使用美元。所有渠道均为模拟支付。月订阅自付款起有效一个月，用量不结转，到期后手动续订。
               </p>
               <p>每个账号最多创建 10 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。</p>
               {shared && (
@@ -707,16 +755,17 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
             <>
               <div className="between description">
                 <p>
-                  免费 {p.offer.free} 次 · 每包 {p.offer.pack} 次 · 支付宝 {money('CNY', p.offer.cny)} ·
-                  Creem {money('USD', p.offer.usd)}
+                  免费 {p.offer.free} 次 · {monthly ? '每月' : '每包'} {p.offer.pack} 次 · 支付宝
+                  {wechat ? ' / 微信支付' : ''} {money('CNY', p.offer.cny)} · Creem{' '}
+                  {money('USD', p.offer.usd)}
                 </p>
                 <button className="link" disabled={busy} onClick={() => work(() => load(id))}>
                   刷新订单
                 </button>
               </div>
-              <AgentCard key={id} offer={p.offer} busy={busy} project={shared ? id : undefined} />
+              <AgentCard key={id} plan={p} busy={busy} project={shared ? id : undefined} />
               {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
-              {shared && (
+              {shared && !monthly && (
                 <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />
               )}
               {shared && <PublicSdkGuide />}
@@ -729,8 +778,51 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   </div>
                   <p className="sub">
                     测试用户 demo-buyer · 试用 {detail.balance.free} 次 · 已购{' '}
-                    {detail.balance.alipay + detail.balance.creem} 次
+                    {detail.balance.alipay + detail.balance.creem + (detail.balance.wechat ?? 0)} 次
                   </p>
+                  {monthly && (
+                    <div className="op-period">
+                      <div className="between">
+                        <strong>月订阅 · 每月 {p.offer.pack} 次</strong>
+                        <span>
+                          {sub?.status === 'cancelled'
+                            ? '已取消 · 到期失效'
+                            : sub?.status === 'active'
+                              ? '本期有效'
+                              : sub?.status === 'expired'
+                                ? '已到期'
+                                : '尚未开通'}
+                        </span>
+                      </div>
+                      <p>
+                        {inPeriod && sub.periodEnd
+                          ? '有效至 ' +
+                            new Date(sub.periodEnd).toLocaleString('zh-CN') +
+                            '（本地时间）。'
+                          : '自付款起有效一个月。'}
+                        到期不自动扣款，未使用次数不结转。
+                      </p>
+                      {sub?.status === 'active' && (
+                        <button
+                          disabled={busy}
+                          type="button"
+                          onClick={() => {
+                            if (confirm('确认期末取消？本期剩余次数仍可使用到期末。'))
+                              void work(async () => {
+                                setDetail(
+                                  await call<Detail>(url + '/end-subscription', {
+                                    orderId: sub.orderId,
+                                  }),
+                                );
+                                setNote('已取消订阅，本期权益保留至到期。');
+                              });
+                          }}
+                        >
+                          期末取消订阅
+                        </button>
+                      )}
+                    </div>
+                  )}
                   {!p.enabled && <p className="alert">项目已暂停，请先恢复项目。</p>}
                   {!choosing && !pending ? (
                     <>
@@ -757,14 +849,20 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                           精简文案
                         </button>
                         <button
-                          disabled={!p.enabled || busy}
+                          disabled={!p.enabled || busy || inPeriod}
                           onClick={() => {
                             setNote('');
                             task.current = null;
                             choose(true);
                           }}
                         >
-                          购买次数包
+                          {monthly
+                            ? inPeriod
+                              ? '本期已订阅'
+                              : sub?.status === 'expired'
+                                ? '手动续订'
+                                : '开通月订阅'
+                            : '购买次数包'}
                         </button>
                       </div>
                     </>
@@ -774,8 +872,8 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                         <>
                           <h3>确认模拟订单</h3>
                           <p>
-                            {pending.currency === 'CNY' ? '支付宝' : 'Creem'} ·{' '}
-                            {money(pending.currency, pending.amount)} · {p.offer.pack} 次
+                            {channels[pending.channel]} · {money(pending.currency, pending.amount)} ·{' '}
+                            {p.offer.pack} 次
                           </p>
                           <div className="actions">
                             <button
@@ -795,13 +893,24 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                         </>
                       ) : (
                         <>
-                          <h3>选择模拟渠道 · {p.offer.pack} 次</h3>
+                          <h3>
+                            选择模拟渠道 · {monthly ? '每月' : ''}
+                            {p.offer.pack} 次
+                          </h3>
                           <button
                             disabled={busy || !p.enabled}
                             onClick={() => work(() => checkout('alipay'))}
                           >
                             支付宝　{money('CNY', p.offer.cny)}
                           </button>
+                          {wechat && (
+                            <button
+                              disabled={busy || !p.enabled}
+                              onClick={() => work(() => checkout('wechat'))}
+                            >
+                              微信支付　{money('CNY', p.offer.cny)}
+                            </button>
+                          )}
                           <button
                             disabled={busy || !p.enabled}
                             onClick={() => work(() => checkout('creem'))}
@@ -848,7 +957,8 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                       <article key={unit} className="card">
                         <div className="between">
                           <h3>
-                            {unit === 'CNY' ? '支付宝' : 'Creem'} · {unit}
+                            {unit === 'CNY' ? (wechat ? '支付宝 / 微信支付' : '支付宝') : 'Creem'} ·{' '}
+                            {unit}
                           </h3>
                           <span className="sub">已支付 {total.count} 笔</span>
                         </div>
@@ -878,7 +988,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   <article className="row" key={o.id}>
                     <div>
                       <b>
-                        {o.currency === 'CNY' ? '支付宝' : 'Creem'} · {money(o.currency, o.amount)}
+                        {channels[o.channel]} · {money(o.currency, o.amount)}
                       </b>{' '}
                       <small>{labels[o.status]}</small>
                       <p className="sub">

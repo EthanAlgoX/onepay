@@ -1,16 +1,22 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { Channel, Order, Snapshot } from './lib/types';
+import type { Order as LocalOrder, Snapshot } from './lib/types';
+import type { Channel, Subscription } from './sdk/index.js';
+type Order = Omit<LocalOrder, 'channel'> & { channel: Channel; periodEnd?: string | null };
 import styles from './PayPage.module.css';
 
-type View = Pick<Snapshot, 'offer' | 'free' | 'alipay' | 'creem' | 'sandbox' | 'orders'> & {
+type View = Pick<Snapshot, 'offer' | 'free' | 'alipay' | 'creem' | 'sandbox'> & {
+  orders: Order[];
+  wechat?: number;
+  billing?: 'monthly';
+  subscription?: Subscription;
   channels?: Channel[];
   syncPending?: boolean;
   cloud?: boolean;
   selectedId?: string;
 };
-const name = (c: Channel) => (c === 'alipay' ? '支付宝' : 'Creem');
-const price = (c: Channel, n: number) => (c === 'alipay' ? '¥' : '$') + (n / 100).toFixed(2);
+const name = (c: Channel) => (c === 'alipay' ? '支付宝' : c === 'wechat' ? '微信支付' : 'Creem');
+const price = (c: Channel, n: number) => (c !== 'creem' ? '¥' : '$') + (n / 100).toFixed(2);
 const label = { pending: '待付款', paid: '已支付', refunded: '已退款', cancelled: '已取消' };
 async function api(data?: Record<string, unknown>): Promise<View> {
   const r = await fetch(
@@ -67,9 +73,20 @@ export function Purchase({
     fail('');
     notify('');
     try {
-      const id = action === 'checkout' ? crypto.randomUUID() : selected;
+      const id =
+        action === 'checkout'
+          ? crypto.randomUUID()
+          : action === 'end-subscription'
+            ? state?.subscription?.orderId
+            : selected;
+      if (!id) throw new Error('请刷新页面并确认订单编号。');
       const next = await api({ action, id, channel, taskId });
       set(next);
+      if (action === 'end-subscription') {
+        pick('');
+        notify('已取消订阅，本期权益保留至到期。');
+        return;
+      }
       const orderId = next.selectedId ?? id;
       const match = next.orders.find((o) => o.id === orderId);
       if (action === 'checkout') pick(orderId);
@@ -90,7 +107,10 @@ export function Purchase({
       lock(false);
     }
   }
-  const balance = state ? state.free + state.alipay + state.creem : 0;
+  const balance = state ? state.free + state.alipay + state.creem + (state.wechat ?? 0) : 0;
+  const monthly = state?.billing === 'monthly',
+    sub = state?.subscription;
+  const inPeriod = sub?.status === 'active' || sub?.status === 'cancelled';
   const displayOrders =
     state?.orders.filter(
       (o) => !taskId || (o.status === 'pending' && (state.cloud || o.taskId === taskId)),
@@ -105,7 +125,7 @@ export function Purchase({
           </button>
         )}
       </div>
-      <h1>{order ? '确认订单' : '购买次数包'}</h1>
+      <h1>{order ? '确认订单' : monthly ? '月订阅' : '购买次数包'}</h1>
       {state && (
         <p>
           {state.cloud
@@ -115,6 +135,28 @@ export function Purchase({
               : '本地模拟 · 不会跳转或扣款'}{' '}
           · 剩余 {balance} 次
         </p>
+      )}
+      {monthly && (
+        <>
+          <p>
+            {inPeriod && sub?.periodEnd
+              ? (sub.status === 'active' ? '本期有效至 ' : '已取消，权益保留至 ') +
+                new Date(sub.periodEnd).toLocaleString('zh-CN')
+              : '自付款起有效一个月。'}{' '}
+            到期后手动续订，未使用次数不结转。
+          </p>
+          {sub?.status === 'active' && !taskId && (
+            <button
+              disabled={busy}
+              className={styles.secondary}
+              onClick={() => {
+                if (confirm('确认期末取消？当期额度将保留至到期。')) void transact('end-subscription');
+              }}
+            >
+              期末取消订阅
+            </button>
+          )}
+        </>
       )}
       {state?.syncPending && <p role="status">订单已在本机保存，控制台将在下次连接时同步。</p>}
       {state?.channels?.length === 0 && (
@@ -135,7 +177,7 @@ export function Purchase({
         <div>
           <strong className={styles.total}>{price(order.channel, order.amount)}</strong>
           <p>
-            {name(order.channel)} · {order.pack} 次 · 一次性购买
+            {name(order.channel)} · {order.pack} 次 · {monthly ? '月订阅 · 到期手动续订' : '一次性购买'}
           </p>
           {state.sandbox || state.cloud ? (
             <>
@@ -168,34 +210,39 @@ export function Purchase({
       ) : state && state.offer ? (
         <div>
           <p className={styles.context}>
-            {taskId ? '次数不足。购买后会继续刚才的请求。' : '按次使用，不自动续费。'} 每包{' '}
-            {state.offer.pack} 次
+            {taskId
+              ? inPeriod
+                ? '当前订阅用量已耗尽，请在到期后续订。'
+                : '次数不足。购买后会继续刚才的请求。'
+              : '按次使用，不自动续费。'}{' '}
+            {monthly ? '每月' : '每包'} {state.offer.pack} 次
           </p>
           {taskId && balance > 0 && (
             <button className={styles.action} disabled={busy} onClick={onPaid}>
               用已有次数继续
             </button>
           )}
-          {(state.channels ?? (['alipay', 'creem'] as const)).map((c) => (
-            <button
-              disabled={busy || !!(state.sandbox && !state.sandbox[c].ready)}
-              key={c}
-              className={styles.method}
-              onClick={() => transact('checkout', c)}
-            >
-              <span>
-                {name(c)}
-                <small>
-                  {state.sandbox && !state.sandbox[c].ready
-                    ? '未配置'
-                    : c === 'alipay'
-                      ? '人民币'
-                      : '美元'}
-                </small>
-              </span>
-              <strong>{price(c, c === 'alipay' ? state.offer!.cny : state.offer!.usd)}　→</strong>
-            </button>
-          ))}
+          {!inPeriod &&
+            (state.channels ?? (['alipay', 'creem'] as const)).map((c) => (
+              <button
+                disabled={busy || !!(state.sandbox && (c === 'wechat' || !state.sandbox[c].ready))}
+                key={c}
+                className={styles.method}
+                onClick={() => transact('checkout', c)}
+              >
+                <span>
+                  {name(c)}
+                  <small>
+                    {state.sandbox && (c === 'wechat' || !state.sandbox[c].ready)
+                      ? '未配置'
+                      : c !== 'creem'
+                        ? '人民币'
+                        : '美元'}
+                  </small>
+                </span>
+                <strong>{price(c, c !== 'creem' ? state.offer!.cny : state.offer!.usd)}　→</strong>
+              </button>
+            ))}
           {displayOrders.length > 0 && <h2>最近订单</h2>}
           {displayOrders.map((o: Order) => (
             <div key={o.id} className={styles.item}>

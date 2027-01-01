@@ -4,7 +4,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 
 | 客户端 | 用途 | 凭据 |
 | --- | --- | --- |
-| `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单 | `op_test_` 项目测试密钥 |
+| `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单。Sites 版还支持微信支付、月订阅和用量 | `op_test_` 项目测试密钥 |
 | [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单、同步和查询服务费 | `op_direct_` 商户密钥 |
 
 `OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
@@ -36,6 +36,30 @@ const project = await client.project();
 const balance = await client.balance(customerId);
 console.log(project.mode, balance.available);
 ```
+
+## Sites 月订阅和用量
+
+以下方法适用于[公网测试站](../../deploy/sites/public-beta.md)及部署了同版接口的 Sites 实例。自托管 Node.js 门户仍提供支付宝和 Creem 的一次性次数包。请先读取 `client.project()`，按 `project.channels` 展示模拟支付选项。微信支付对应 `wechat`，与支付宝共用人民币报价，创建模拟订单的方式相同。
+
+```js
+const report = await client.usage();
+console.log(report.totals[7].committed, report.totals[30].customers);
+
+if (project.billing === 'monthly') {
+  const sub = await client.subscription(customerId);
+  console.log(sub.status, sub.remaining, sub.periodEnd);
+  // 仅在用户明确确认期末取消后，用当前订阅的订单编号提交
+  // await client.cancelSubscription(customerId, sub.orderId);
+}
+```
+
+| SDK | HTTP | 结果 |
+| --- | --- | --- |
+| `usage()` | `GET /v1/usage` | 最近 30 个 UTC 日期的每日计数和 7 天、30 天汇总，含今天 |
+| `subscription(customerId)` | `GET /v1/customers/{customerId}/subscription` | `none`、`active`、`cancelled` 或 `expired`，以及期初、期末、订单和余量 |
+| `cancelSubscription(customerId, orderId)` | `POST /v1/customers/{customerId}/subscription/cancel`，请求体为 `{ "orderId": "…" }` | 取消后本期余量仍有效。请校验用户身份并确认订单属于当前订阅 |
+
+月订阅从模拟付款起算一个 UTC 日历月。到期需手动续订，不自动扣款。报告按预留创建日期汇总，仅确认扣次的任务计入已完成，退款不会删除历史用量。
 
 ## 连接私有 ChatGPT Site
 
@@ -77,6 +101,68 @@ if (hold?.status === 'reserved') {
 ```
 
 业务执行成功后确认扣次，确定失败时释放。留意 `expiresAt`，不要在预留已过期时交付。若确认请求超时，用 `client.getReservation(hold.id)` 查状态，在仍为 `reserved` 时可重试同一操作。已 `committed` 时取回应用保存的业务结果，避免重复执行。已 `released` 或 `expired` 时，下一次独立尝试需要新任务号。
+
+## Express 和 Fetch 路由接入
+
+从 `@onepay-dev/sdk/middleware` 导入 `billExpress` 或 `billFetch`。两者都使用上面的模拟项目 `client`，只处理 POST，不调用支付网关。请在可信的 Node.js 服务端使用。
+
+让应用先验证登录和任务归属。以下片段中的 `sessions.verify`、`jobs.ownedBy` 和 `rewrite` 由应用提供。示例用 URL 末尾的编号查找已保存的任务，服务端校验该任务属于当前用户，并以库中不可变的内容执行。同一次重试使用同一个任务号。不要把请求头、查询参数或表单里的用户编号当作已验证的身份。
+
+```js
+import { billExpress, billFetch } from '@onepay-dev/sdk/middleware';
+
+async function identify(request) {
+  const user = await sessions.verify(request);
+  if (!user) return null;
+  const path = new URL(request.url, 'http://localhost').pathname;
+  const id = path.match(/^\/api\/rewrite\/([a-zA-Z0-9_-]{1,80})$/)?.[1];
+  if (!id) return null;
+  const job = await jobs.ownedBy(user.id, id);
+  return job ? { customerId: user.id, taskId: job.id } : null;
+}
+
+async function run(_request, { customerId, taskId }) {
+  const job = await jobs.ownedBy(customerId, taskId);
+  if (!job) return new Response(null, { status: 404 });
+  return Response.json({ result: await rewrite(job.text) });
+}
+
+// Express
+app.post('/api/rewrite/:id', billExpress({ client, identify }, run));
+
+// 支持 Web Request / Response 的 Node.js 路由，例如 Next.js App Router
+export const POST = billFetch({ client, identify }, run);
+
+// Hono on Node.js
+// hono.post('/api/rewrite/:id', (c) => POST(c.req.raw));
+```
+
+按框架选其中一条注册语句，`sessions.verify` 需适配对应框架的请求对象。两个包装器都要求业务回调返回 Web `Response`。只支持 1 MiB 以内的 UTF-8 JSON、纯文本或 204 / 205 空响应。内容会缓冲到确认扣次之后再发送，丢弃上游自定义响应头。Express 回调请勿直接调用 `res.send`、`res.end` 或写入流。仅当业务真正成功时才返回 2xx，避免把异步排队当成已完成。
+
+| 情况 | HTTP 结果及处理 |
+| --- | --- |
+| `identify` 返回 `null` | 401，未预留、未执行业务 |
+| 额度不足 | 402，错误码 `insufficient_credits`。买家主动购买并核实后，可用相同任务号重试 |
+| 执行成功 | 确认扣次后才返回业务结果 |
+| 业务返回错误、抛异常或结果格式不支持 | 尝试释放预留。已释放或已过期的任务不可重放，新尝试请使用新任务号 |
+| 同任务已被处理、处于执行中或已关闭 | 409。向业务任务表查询结果，包装器不会缓存或重发结果 |
+| 预留或结算状态不明确 | 503。遇到 `commit_unknown` 或 `release_unknown`，请先核对预留状态，避免盲目重执行业务 |
+
+**多进程和多实例**。默认防重只在同一份模块实例中生效，同一预留编号在到期前至多进入一次业务回调。进程重启、多个 Worker、多个服务器都需要应用提供共享的原子抢占逻辑。可以在上面的选项里增加 `claim` 回调，利用持久化任务表记录执行权。
+
+```js
+const options = {
+  client,
+  identify,
+  async claim({ customerId, taskId, reservationId, expiresAt }) {
+    // 由业务数据库对项目、用户和任务编号设置联合唯一约束。
+    // 仅本次成功插入记录时返回 true，重复记录返回 false。
+    return jobs.tryClaim({ customerId, taskId, reservationId, expiresAt });
+  },
+};
+```
+
+`claim` 在预留成功后执行，返回 `false` 或抛出异常时，当前请求不会执行业务或释放可能属于其他执行者的预留。请将业务结果与预留编号持久化，业务端也要实现幂等，并在故障后用 `client.getReservation(reservationId)` 核对状态。外部副作用和扣次分属不同系统，无法保证跨系统恰好一次。
 
 ## 创建模拟订单
 

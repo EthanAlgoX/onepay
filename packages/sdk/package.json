@@ -16,6 +16,10 @@
     ".": {
       "types": "./index.d.ts",
       "import": "./index.js"
+    },
+    "./middleware": {
+      "types": "./middleware.d.ts",
+      "import": "./middleware.js"
     }
   },
   "main": "./index.js",
@@ -23,6 +27,8 @@
   "files": [
     "index.js",
     "index.d.ts",
+    "middleware.js",
+    "middleware.d.ts",
     "README.md",
     "LICENSE"
   ],

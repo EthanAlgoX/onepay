@@ -66,7 +66,8 @@ const normalizedRoute = (route: string) => {
 };
 type Options = { project: string; route?: string; userModule?: string };
 // connect pins a single billing target. Older apply copies choose their target at runtime.
-export type Binding = 'local' | { projectId: string; originHash: string };
+export type Binding =
+  'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true };
 type Prepare = Options & { prompt: string; output?: string; binding?: Binding };
 
 function analyze(files: Files) {
@@ -193,7 +194,9 @@ function configuration(offer: Offer, route: string, userModule?: string, binding
     ...(binding === undefined
       ? []
       : [
-          "export const binding: 'local' | { projectId: string; originHash: string } | null = " +
+          (binding && binding !== 'local' && (binding.billing || binding.wechat)
+            ? "export const binding: 'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true } | null = "
+            : "export const binding: 'local' | { projectId: string; originHash: string } | null = ") +
             JSON.stringify(binding) +
             ';',
         ]),
@@ -336,6 +339,8 @@ export function verifyProject(project: string) {
       !(
         typeof data.binding?.projectId === 'string' &&
         /^prj_(?:default|[a-f0-9]{32})$/.test(data.binding.projectId) &&
+        (data.binding.billing === undefined || data.binding.billing === 'monthly') &&
+        (data.binding.wechat === undefined || data.binding.wechat === true) &&
         typeof data.binding.originHash === 'string' &&
         /^[a-f0-9]{64}$/.test(data.binding.originHash)
       )) ||

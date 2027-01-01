@@ -1,6 +1,6 @@
 <h1 align="center"><img src="app/icon.svg" width="36" alt=""> OnePay</h1>
 
-<p align="center"><strong>用一句话给 AI 应用加上按次收费。免费试用，用完再买，接着完成刚才的任务。</strong></p>
+<p align="center"><strong>一句话给 AI 应用加上免费试用、次数包或月订阅。模拟付款后，继续刚才的任务。</strong></p>
 
 <p align="center">
   <a href="README.en.md">English</a> ·
@@ -8,6 +8,7 @@
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/signup">邮箱注册</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/merchant">商户工作台</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/developer">接入向导与 API 调试</a> ·
+  <a href="https://onepay-beta.firmsaffron7.chatgpt.site/usage">用量统计</a> ·
   <a href="https://onepay-beta.firmsaffron7.chatgpt.site/ops">运营后台</a> ·
   <a href="https://ethanalgox.github.io/onepay/">交互教程</a> ·
   <a href="#快速开始">快速开始</a> ·
@@ -29,7 +30,12 @@
 
 > 给文案精简功能加收费。每人终身免费 1 次，之后每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.8.0 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
+OnePay 帮独立开发者和小团队测试收费流程。把报价交给 AI 助手，先检查项目，再生成**带付费墙的 Next.js 副本**，原工程保持不变。其他 Node.js 应用可以直接包装 [Express 或 Fetch 路由](packages/sdk/README.md#express-和-fetch-路由接入)，也可以从服务端调用 REST API。
+
+| 想怎么试 | 免费次数用完后 | 支持的模拟渠道 |
+| --- | --- | --- |
+| [公网测试站](https://onepay-beta.firmsaffron7.chatgpt.site/) | 一次性次数包或手动续订的月订阅 | 国内支付宝、可选微信支付，海外 Creem |
+| [在本机试用](#快速开始)或[自托管 Node.js 门户](docs/portal.md) | 一次性次数包 | 国内支付宝，海外 Creem |
 
 **默认全程模拟，无需支付账号或银行卡。** 想在自己的店铺收款，可以给自托管服务单独配置 [Creem 商户直连](docs/direct.md)。直连订单使用独立的密钥和接口，由你的应用核实付款并交付。正式模式默认关闭。运营者可以按已核验的直连订单出服务费账单。OnePay 不自动扣佣或转账。
 
@@ -37,11 +43,23 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 **[试用一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/)**　·　**[进入商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)**　·　[接入步骤和限制](deploy/sites/public-beta.md)
 
-1. 在首页修改上面的报价，点击 **使用 1 次**，再选择支付宝或 Creem。首页预览只在浏览器里运行。
+1. 在首页修改报价，或点 **月订阅** 试用下方示例。点 **使用 1 次**，再选择支付方式。首页预览只在浏览器里运行。
 2. 点击 **免费创建项目**，用[邮箱和密码注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)或选 ChatGPT 登录。确认价格并给项目起名后，云端会保存独立的测试账本。每个账号最多建 10 个项目。
 3. 在工作台试用 CopyLab，或把项目配置保存到应用后端。公网版只需项目测试密钥。**不要把密钥发给 AI，也不要用模拟订单交付真实商品。**
 
-[![OnePay 公网测试站。左边输入一句话，右边预览免费次数和人民币、美元价格。](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+> 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+
+[![月订阅报价预览。支付宝和微信支付共用人民币价格，Creem 使用美元。](docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+
+### 试一次月订阅，再看用量
+
+在工作台连续点两次 **精简文案**。第一次免费，第二次弹出付款选项。选 **微信支付 → 确认模拟支付**，原任务继续，20 次还剩 **19 次**。选择 **期末取消订阅** 后，仍可用完本期额度。此时再精简一次，余额变成 **18 次**。
+
+打开[用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage)，会看到 1 名客户共完成 3 次任务，其中 1 次免费、2 次来自微信支付。可切换近 7 天或 30 天，按天查看并导出 CSV。模拟退款会收回剩余次数，已完成的任务仍计入用量。
+
+[![用量统计显示 3 次已完成任务，右侧按免费额度与支付渠道拆分。](docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
+
+每期从模拟付款时起算一个 UTC 日历月，遇到下月没有对应日期时取月末。未用额度到期清零，终身试用不重置。**到期后手动续订，不会自动扣款。** 接入已有项目时在 [Sites 接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)复制指令，或用 [`connect --cloud`](docs/connect.md) 绑定同一项目。
 
 ### 用一个测试项目跑通接入
 
@@ -49,7 +67,7 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 | 在向导中选择 | 可以验证什么 |
 | --- | --- |
-| **支付演练** | 先用完免费额度，再模拟支付宝或 Creem 付款。逐步查看 402、下单、付款、任务重试和扣次。重复请求不会再扣一次。 |
+| **支付演练** | 先用完免费额度，再通过项目启用的渠道模拟付款。逐步查看 402、下单、付款、任务重试和扣次。重复请求不会再扣一次。 |
 | **API 调试** | 查询当前项目配置、客户余额和最近订单，切换请求与响应视图。浏览器使用登录会话，无需粘贴密钥。 |
 | **接入应用** | 选择 AI 助手、命令行或 Node.js SDK。根据当前项目的编号和报价生成配置及示例。 |
 
@@ -61,7 +79,7 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 | 身份 | 在公网测试站可以做什么 |
 | --- | --- |
-| [商户](https://onepay-beta.firmsaffron7.chatgpt.site/login) | 注册后创建项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
+| [商户](https://onepay-beta.firmsaffron7.chatgpt.site/login) | 注册后创建次数包项目，提交 Creem 测试店铺和一次性美元商品，跟踪审核、解绑或重新申请。没有测试店铺也可以提交示例申请。 |
 | [运营员](https://onepay-beta.firmsaffron7.chatgpt.site/ops) | 使用独立运营口令审核店铺、暂停项目、生成对账单，按人民币与美元登记模拟收款并导出 CSV。 |
 | 买家 | 通过收银台链接确认或取消模拟订单，无需商户账号。 |
 
@@ -357,7 +375,7 @@ npm run showcase
 
 - **适合** Next.js App Router、TypeScript、Node.js 运行时。一次选择一个静态 `POST` 接口，例如 `app/api/rewrite/route.ts` 或 `src/app/api/generate/route.ts`。
 - **输入与输出** 支持非流式 JSON 或纯文本，每边最多 1 MiB。自动弹窗依赖同源 `fetch`。已有账号系统可接入 [服务端身份模块](docs/guide.md#使用已有登录系统)。
-- **暂不支持** 流式对话、文件上传、动态路由、订阅或周期重置。已含支付逻辑的项目会停止自动改造，避免重复计费。
+- **暂不支持** 流式对话、文件上传、动态路由、自动续费或免费额度按月重置。已含支付逻辑的项目会停止自动改造，避免重复计费。
 
 工作台使用本机 SQLite 保存订单和任务结果。独立 API 采用单实例 SQLite，需要可写的持久卷。请勿将工作台暴露到公网，或提交 `.data`、`.env.local` 和密钥。项目副本中的原业务仍可能调用自己的外部服务，运行前请检查依赖、脚本和测试配置。
 

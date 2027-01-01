@@ -1,19 +1,41 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer) · [用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
-这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和 1% 服务费试算。**支付宝和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
+这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和 1% 服务费试算。**支付宝、微信支付和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
 [![一句话设定双币价格并预览收费流程](../../docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
 ## 用一分钟试一次购买
 
 1. 打开首页，点击 **使用 1 次**，再选支付宝或 Creem，点 **确认模拟支付**。预览在浏览器内运行，刷新即重置。
-2. 点 **免费创建项目**，在同一标签页用邮箱注册或选择 ChatGPT 登录。只将解析后的免费次数、包大小、两种价格临时存入该标签页，登录后首次进入建项表单即可带入，10 分钟过期。若浏览器阻止存储，可重新填写。点击 **登录控制台** 会跳过报价带入。
+2. 点 **免费创建项目**，在同一标签页用邮箱注册或选择 ChatGPT 登录。只将解析后的免费次数、付费额度、两种价格、周期和微信选项临时存入该标签页，登录后首次进入建项表单即可带入，10 分钟过期。若浏览器阻止存储，可重新填写。点击 **登录控制台** 会跳过报价带入。
 3. 输入项目名并确认报价。创建时显示的密钥只保存在应用后端，页面 60 秒后隐藏。遗失时在 **项目设置与 API 密钥** 轮换，旧密钥随即失效。
 4. 使用下面这条报价，在工作台连点两次 **精简文案**。第二次会遇到付费墙。模拟付款后原任务继续，剩 19 次。在订单里退款，剩余 19 次会被收回。需要测试跨批抵扣时，先出账，让平台运营员登记模拟收讫，再退款并对账。
 
 > 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+
+## 用微信支付试月订阅
+
+在首页选择 **月订阅**，或在工作台创建项目时使用下面的报价。
+
+> 每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+
+[![月订阅的模拟收银台和三种支付方式](../../docs/images/public-monthly.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
+
+- **渠道**　支付宝与微信支付共用人民币价格，Creem 使用美元价格。将“每月”换成“每包”可单独测试微信次数包。保留“每月”并删除“和微信支付”即可试两渠道月订阅。
+- **购买**　先用完终身免费额度，再次精简时选 **微信支付 → 确认模拟支付**。原任务成功后月订阅还剩 19 次。支付宝与微信支付的佣金都按人民币核算，本例各为 ¥0.20。
+- **期限**　从确认支付时起算一个 UTC 日历月，例如 1 月 31 日购买，到 2 月最后一天同一 UTC 时刻结束。用完后须等期满再手动续订。未用额度不累积，免费次数不重置。没有自动扣款。
+- **取消和退款**　点 **期末取消订阅** 后本期仍能使用。按订单退款则立即收回未用额度。存在未结清的任务预留时，请先完成或释放再退款。
+- **接入**　在[接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)复制项目指令，让 Agent 核对渠道和计费周期。价格相同、项目配置不一致也会拒绝生成。月订阅和微信模拟需要当前 Sites 服务，使用 [`connect --cloud`](../../docs/connect.md) 绑定项目。单独运行本机工作台或 Node.js 门户仅支持支付宝和 Creem 次数包。
+
+## 查看项目用量
+
+打开[用量统计](https://onepay-beta.firmsaffron7.chatgpt.site/usage)，选择项目和近 7 天或 30 天。点击日期查看当日明细，**导出 CSV** 下载当前时间范围的每日汇总。每个时间范围包含今天，以任务首次预留的 UTC 日期分组。只有确认扣次的任务计入已完成，活跃客户按整个所选范围去重。退款保留此前的用量，未完成的预留单列。首页预览和接入向导演练都不写入项目用量。
+
+[![示例数据，免费使用一次，微信支付订阅后使用两次](../../docs/images/usage.png)](https://onepay-beta.firmsaffron7.chatgpt.site/usage)
+
+业务后端也可以用[项目 SDK](../../packages/sdk/README.md#sites-月订阅和用量)查询同一份报告。按日汇总不包含原文、客户编号或订单链接。
 
 ## 创建商户账号
 
@@ -41,7 +63,7 @@
 
 ## 绑定测试店铺
 
-打开 [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)，选择启用中的项目，展开 **绑定 Creem 测试店铺**。
+打开 [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)，选择启用中的次数包项目，展开 **绑定 Creem 测试店铺**。月订阅项目仅支持平台模拟，不能绑定一次性商品。
 
 - 选择 **提交示例申请** 可以体验审核。该选项使用虚构店铺，不向 Creem 发送请求。
 - 选择 **绑定我的测试店铺** 时，请在 Creem 测试环境选择启用中的一次性固定美元商品，金额与当前项目的美元报价一致。输入 `prod_` 商品编号和 `creem_test_` 测试密钥，再点 **核验并提交审核**。请勿在聊天、代码或日志中填写密钥。
@@ -117,9 +139,13 @@ npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
 node tests-v4/developer-browser.mjs http://127.0.0.1:5185
+node tests-v4/period-browser.mjs http://127.0.0.1:5185
 npm --prefix packages/mcp ci --ignore-scripts
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185
+node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185 --monthly
 ```
+
+`period-browser.mjs` 会创建一个虚构邮箱账号和月订阅项目，验证微信模拟付款、任务重试、期末取消、用量导出、退款和登录回跳，最后暂停项目并退出。仅在自己的 HTTPS 测试站上额外使用 `--hosted-test`。`agent-onboarding.mjs --monthly` 会另外检查同价但周期或渠道不同的项目，且不会运行生成的应用。
 
 账号测试脚本会创建一个虚构邮箱账号，验证双会话、恢复码单次使用、密码变更、退出所有设备与重新登录。脚本会阻止发信请求。仅在自己管理的 HTTPS 实例上验收时，替换为站点源地址并明确附加 `--hosted-test`。测试账号会保留，不创建支付订单。
 

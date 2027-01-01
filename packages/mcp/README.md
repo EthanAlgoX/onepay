@@ -36,7 +36,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 | 工具 | 结果 | 是否写入 |
 | --- | --- | --- |
-| `onepay_check_connect` | `ready: true` 表示当前可接入。核对 `mode`、`route`、`offer`、`bridge` 和 `identity` | 可重复检查，不创建目录或文件。开启云端模式后只读取 `GET /v1/project` |
+| `onepay_check_connect` | `ready: true` 表示当前可接入。核对 `mode`、`route`、`offer`、可选的 `billing` 和 `wechat`、`bridge` 和 `identity` | 可重复检查，不创建目录或文件。开启云端模式后只读取 `GET /v1/project` |
 | `onepay_connect` | 重新检查接入条件，生成后核对 `verified: true` 和已验证的文件数 `verifiedFiles` | 只生成一个新副本，保留原项目。再次接入要换一个未使用的输出目录并重启该服务 |
 
 只想预览时，明确告诉助手只调用 `onepay_check_connect`。检查结果不保留输出目录或锁定配置。接入时会重新读取项目，不能依赖先前的结果跳过检查。两个工具都不会安装依赖、启动用户应用、下单或付款。运行副本前还需审阅项目及依赖。
@@ -50,9 +50,31 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 云端副本会锁定项目和服务地址。运行已审阅的副本时仍须在服务端单独注入相同环境变量。查看[命令行示例与限制](../../docs/connect.md)。工具不会把密钥写入副本。
 
+### 用 Sites 云端项目测试月订阅和微信支付
+
+本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅或微信支付需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。在[接入向导](https://onepay-beta.firmsaffron7.chatgpt.site/developer)选中项目，进入 **接入应用 → AI 助手**，生成本机 MCP 配置并复制接入指令。
+
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+
+向导会根据当前项目保留「每包」或「每月」和可用渠道。月订阅与微信支付可单独开启。支付宝、微信支付共用人民币价格，Creem 使用美元。工具预检和生成时会分别核对项目设置。两次返回的 `offer.pack` 在上例中都是 20，单位由 `billing` 决定。
+
+| Connect 返回字段 | 含义 |
+| --- | --- |
+| `billing: "monthly"` | 每次模拟付款开通一个月的使用额度。省略此字段表示一次性次数包 |
+| `wechat: true` | 除支付宝和 Creem 外还可使用模拟微信支付。省略此字段表示双渠道 |
+
+终身免费次数只发一次。月订阅到期后手动续订，未用次数不结转，不自动扣费。更多组合见[报价示例](../../docs/connect.md#选择计费方式和渠道)。
+
 ### 检查未通过时
 
-查看 `structuredContent.error.code` 和 `message`。遇到 `offer_mismatch`，从工作台重新复制报价。遇到 `project_mismatch`，检查预设项目编号和测试密钥是否属于同一个项目。遇到 `incompatible_project`，在本地执行 `npm run onepay -- inspect --project 原项目目录` 核对可用入口，若有多个静态 POST 路由，请设置 `ONEPAY_CONNECT_ROUTE`。修正客户端配置后重启该服务。
+查看预检返回的 `structuredContent.error.code` 和 `message`。修正客户端配置后重启该服务。
+
+| 错误码 | 检查项 |
+| --- | --- |
+| `project_mismatch` | 预设项目编号和测试密钥是否属于同一个项目 |
+| `plan_mismatch` | 计费周期或微信选项是否与项目匹配。数字一致仍需写对「每包」或「每月」和完整渠道 |
+| `offer_mismatch` | 终身免费次数、用量、人民币和美元价格是否一致。可从向导重新复制指令 |
+| `incompatible_project` | 在本地执行 `npm run onepay -- inspect --project 原项目目录` 检查入口。有多个静态 POST 路由时，设置 `ONEPAY_CONNECT_ROUTE` |
 
 也可以在 OnePay 仓库根目录直接运行只读检查。配置好云端环境变量后加上 `--cloud` 即可核对云端，保留 `--check` 将不会创建副本。
 
@@ -65,7 +87,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 ## 测试账本服务
 
-通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 6 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付宝或 Creem 发起付款。
+通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 6 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付平台发起付款。
 
 ## 接入客户端
 
@@ -111,16 +133,16 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 | 默认查询工具 | 参数 | 返回的数据 |
 | --- | --- | --- |
-| `onepay_project` | `{}` | 项目、可用渠道、免费次数、次数包与费率 |
-| `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数 |
-| `onepay_get_order` | `orderId` | 单笔模拟订单及余额 |
+| `onepay_project` | `{}` | 项目、可用渠道 `channels`、终身免费次数、报价、可选的月订阅标记和费率 |
+| `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数。月订阅项目还返回 `subscription` |
+| `onepay_get_order` | `orderId` | 单笔模拟订单及余额。月订阅订单包含 `periodStart` 和 `periodEnd`，付款前两者均为空 |
 | `onepay_list_orders` | 可选 `customerId`、`limit`、`cursor` | 项目订单，单页 1 至 100 条。把 `nextCursor` 用作下一页的 `cursor` |
 | `onepay_settlements` | `{}` | 当前项目待对账的模拟交易和最近 20 个批次。按人民币、美元分别统计，不会生成批次或转账 |
 | `onepay_get_reservation` | `reservationId` | 查询预留状态和过期时间 |
 
 | 可选写入工具 | 参数 | 使用时机 |
 | --- | --- | --- |
-| `onepay_create_checkout` | `customerId`、`channel`、`idempotencyKey` | 经用户同意创建模拟订单。渠道填 `alipay` 或 `creem`。重试同一订单时沿用原幂等键 |
+| `onepay_create_checkout` | `customerId`、`channel`、`idempotencyKey` | 经用户同意创建模拟订单。从项目的 `channels` 中选择 `alipay`、`creem` 或已开启的 `wechat`。重试同一订单时沿用原幂等键 |
 | `onepay_reserve` | `customerId`、`taskId` | 执行任务前预留 1 次。重试同一任务时沿用原任务号 |
 | `onepay_commit` | `reservationId` | 原任务成功后确认消耗 1 次 |
 | `onepay_release` | `reservationId` | 原任务失败或用户取消时归还预留次数 |
@@ -143,7 +165,9 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 只有状态为 `reserved` 的预留可供执行。收到 `committed` 时不要再次执行原任务。收到 `released` 或 `expired` 时，需要为新的执行分配新的任务号。网络中断时先查原预留或订单，避免重复操作。
 
-如果返回 `402 insufficient_credits`，经用户确认后才能创建结账链接。由买家在浏览器中自行确认模拟付款，再由助手查询订单状态。只有创建订单工具会返回私有链接，查询工具不会返回该字段。服务没有确认支付、退款或管理密钥的工具。
+如果返回 `402 insufficient_credits`，先查询余额。月订阅的 `subscription.status` 为 `active` 或 `cancelled` 时，本期仍有效。即使用尽次数也不能重复购买，尝试新下单会收到 `409 subscription_active`。等正在执行的任务释放额度，或在 `periodEnd` 之后手动续订。`cancelled` 表示期末取消，本期权益保留至到期。
+
+可购买时，经用户确认后才能创建结账链接。由买家在浏览器中自行确认模拟付款，再由助手查询订单状态。只有创建订单工具会返回私有链接，查询工具不会返回该字段。服务没有确认支付、取消订阅、退款或管理密钥的工具。
 
 ## 使用边界
 

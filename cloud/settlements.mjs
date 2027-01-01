@@ -7,7 +7,7 @@ export function movements(orders, batchId = null) {
   for (const order of orders) {
     if (order.status !== 'paid' && order.status !== 'refunded') continue;
     const { id, amount, bps } = order;
-    const currency = order.channel === 'alipay' ? 'CNY' : 'USD';
+    const currency = order.channel === 'alipay' || order.channel === 'wechat' ? 'CNY' : 'USD';
     const fee = Math.floor((amount * bps + 5000) / 10000);
     const add = (kind, sign) => {
       const entry = {

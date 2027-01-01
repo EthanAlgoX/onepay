@@ -381,6 +381,32 @@ test('both isolated payment flows return 402, approve a new order and commit exa
   assert.equal(fetch.mock.callCount(), 0);
 });
 
+test('monthly WeChat explorer buys and spends from the subscription in an isolated ledger', async (t) => {
+  const { api } = await fixture(t);
+  const { data, status } = await api(
+    consolePath,
+    {
+      name: 'AI 月订阅',
+      prompt: '终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元',
+    },
+    { who: owner },
+  );
+  assert.equal(status, 200);
+  const path = consolePath + '/' + data.project.id;
+  const before = (await api(path, undefined, { who: owner })).data;
+  const result = await api(path + '/explore', { action: 'flow', channel: 'wechat' }, { who: owner });
+  assert.equal(result.status, 200);
+  assert.equal(result.data.scope, 'isolated');
+  const steps = result.data.steps;
+  assert.equal(steps.length, 7);
+  assert.equal(steps[0].status, 402);
+  assert.equal(steps[1].result.channel, 'wechat');
+  assert.equal(steps[1].result.currency, 'CNY');
+  assert.equal(steps[6].result.wechat, 19);
+  assert.equal(steps[6].result.subscription.status, 'active');
+  assert.deepEqual((await api(path, undefined, { who: owner })).data, before);
+});
+
 test('explorer requires the same-origin merchant and refuses cross-tenant, operator, SDK and free-form requests', async (t) => {
   const { api, merchant, pid, cookie, apiKey, sql } = await fixture(t);
   const path = consolePath + '/' + pid + '/explore';

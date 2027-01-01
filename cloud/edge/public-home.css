@@ -410,3 +410,11 @@
     display: none;
   }
 }
+
+.onepay-home .op-presets {
+  flex-wrap: wrap;
+}
+.onepay-home .op-wechat {
+  background: #e1f9eb;
+  color: #087346;
+}

@@ -237,7 +237,10 @@ export function withBilling(handler: Handler) {
         return c.reply(
           NextResponse.json(
             {
-              error: '次数用完，请先购买次数包。',
+              error:
+                c.cloud?.project.billing === 'monthly'
+                  ? '次数用完，请查看本期订阅状态。'
+                  : '次数用完，请先购买次数包。',
               code: 'ONEPAY_REQUIRED',
               taskId: id,
               payUrl: '/onepay',

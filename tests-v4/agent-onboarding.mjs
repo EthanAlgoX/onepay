@@ -16,12 +16,14 @@ const entry = fileURLToPath(new URL('../packages/mcp/connect.js', import.meta.ur
 const source = fileURLToPath(new URL('../example/copylab/', import.meta.url));
 const route = 'app/api/rewrite/route.ts';
 const offer = { free: 1, pack: 20, cny: 1990, usd: 499 };
-const prompt = agentPrompt(offer);
+const monthly = process.argv[3] === '--monthly';
+const plan = monthly ? { billing: 'monthly', channels: ['alipay', 'wechat', 'creem'] } : undefined;
+const prompt = agentPrompt(offer, plan);
 const base = process.argv[2];
 const email = 'agent-qa-' + randomBytes(14).toString('hex') + '@example.test';
 const password = randomBytes(24).toString('hex');
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
-let stage = 'expected one argument http://127.0.0.1:PORT';
+let stage = 'expected http://127.0.0.1:PORT [--monthly]';
 let cookie, projectId;
 
 async function request(path, body) {
@@ -103,10 +105,19 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
       return;
     }
     stage = 'quote mismatch';
-    const mismatch = await call('onepay_check_connect', agentPrompt({ ...offer, usd: 599 }));
+    const mismatch = await call('onepay_check_connect', agentPrompt({ ...offer, usd: 599 }, plan));
     assert.ok(mismatch.isError);
     assert.equal(mismatch.structuredContent.error.code, 'offer_mismatch');
     assert.deepEqual(readdirSync(dir), []);
+    if (monthly) {
+      stage = 'same prices with a different plan';
+      for (const changed of [undefined, { billing: 'monthly' }, { channels: plan.channels }]) {
+        const different = await call('onepay_check_connect', agentPrompt(offer, changed));
+        assert.ok(different.isError);
+        assert.equal(different.structuredContent.error.code, 'plan_mismatch');
+        assert.deepEqual(readdirSync(dir), []);
+      }
+    }
     stage = 'read-only preflight';
     const check = await call('onepay_check_connect');
     assert.ok(!check.isError && check.structuredContent.ready);
@@ -121,9 +132,16 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
     assert.equal(done.structuredContent.mode, 'cloud');
     assert.equal(done.structuredContent.route, check.structuredContent.route);
     assert.deepEqual(done.structuredContent.offer, check.structuredContent.offer);
+    if (monthly) {
+      for (const result of [check, done]) {
+        assert.equal(result.structuredContent.billing, 'monthly');
+        assert.equal(result.structuredContent.wechat, true);
+      }
+    }
     const manifest = JSON.parse(readFileSync(join(out, 'onepay/manifest.json'), 'utf8'));
     assert.deepEqual(manifest.binding, {
       projectId: project.id,
+      ...(monthly ? { billing: 'monthly', wechat: true } : {}),
       originHash: sha256(JSON.stringify([base])),
     });
     assert.notDeepEqual(readFileSync(join(out, route)), original);
@@ -143,7 +161,9 @@ async function onboard({ project, apiKey }, expectedId = project.id) {
 }
 
 try {
-  assert.ok(process.argv.length === 3 && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(base));
+  assert.ok(
+    process.argv.length === (monthly ? 4 : 3) && /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(base),
+  );
   assert.ok(new URL(base).origin === base && Number(new URL(base).port) >= 1024);
   stage = 'local test-mode health check';
   const health = await request('/healthz');

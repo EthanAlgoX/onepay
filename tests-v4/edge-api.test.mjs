@@ -16,6 +16,10 @@ const customerId = 'opaque-buyer-1';
 const prompt = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 const offer = { free: 1, pack: 20, cny: 1990, usd: 499 };
 const projectInput = { name: 'CopyLab', prompt };
+const monthlyInput = {
+  name: 'Monthly CopyLab',
+  prompt: '每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。',
+};
 
 // Only the database driver is emulated. Run the deployed SQL against real in-memory
 // SQLite, yielding before each statement so two HTTP calls can interleave their reads.
@@ -77,8 +81,8 @@ function fixture(t, serviceGrants = '') {
       },
       who,
     );
-  async function create(who = owner) {
-    const response = await manage(who, '', projectInput);
+  async function create(who = owner, input = projectInput) {
+    const response = await manage(who, '', input);
     assert.ok(response.ok, 'create project returned ' + response.status);
     const { data } = await response.json();
     assert.deepEqual(data.project.offer, offer);
@@ -107,6 +111,207 @@ const checkout = (client, channel = 'creem', idempotencyKey = 'buy-1') =>
   client.createCheckout({ customerId, channel, idempotencyKey });
 const denied = (response) => assert.ok([401, 403, 404].includes(response.status), response.status);
 const submitted = (response) => assert.ok([200, 303].includes(response.status), response.status);
+
+test('monthly checkout rechecks competing payment links on a lost D1 write race', async (t) => {
+  const f = fixture(t);
+  const { client, project } = await f.create(owner, monthlyInput);
+  assert.equal(project.billing, 'monthly');
+  assert.deepEqual(project.channels, ['alipay', 'wechat', 'creem']);
+  await client.commit((await reserve(client, 'first')).id);
+  const [wx, creem] = await Promise.all([
+    checkout(client, 'wechat', 'domestic'),
+    checkout(client, 'creem', 'overseas'),
+  ]);
+  const [submitWx, submitCreem] = await Promise.all([f.form(wx), f.form(creem)]);
+  // The first request has read its snapshot, but the competing request wins
+  // the compare-and-swap before the first can persist the new entitlement.
+  f.db.beforeNextUpdate(async () => submitted(await submitWx()));
+  submitted(await submitCreem());
+  for (const response of await Promise.all([submitWx(), submitCreem()])) submitted(response);
+  const { items } = await client.listOrders({ customerId });
+  assert.equal(items.length, 2);
+  assert.equal(items.find((o) => o.id === wx.id).status, 'paid');
+  assert.equal(items.find((o) => o.id === creem.id).status, 'cancelled');
+  const balance = await client.balance(customerId);
+  assert.equal(balance.available, 20);
+  assert.equal(balance.wechat, 20);
+  assert.equal(balance.creem, 0);
+  assert.equal(balance.subscription.orderId, wx.id);
+  assert.equal((await client.settlements()).pending.USD.sales, 0);
+  await assert.rejects(checkout(client, 'alipay', 'third'), {
+    status: 409,
+    code: 'subscription_active',
+  });
+});
+
+test('monthly status, cancellation and renewal are scoped to one customer and one paid order', async (t) => {
+  const f = fixture(t);
+  const { client } = await f.create(owner, monthlyInput);
+  assert.equal((await client.subscription(customerId)).status, 'none');
+  const first = await checkout(client, 'wechat');
+  submitted(await (await f.form(first))());
+  const active = await client.subscription(customerId);
+  assert.equal(active.status, 'active');
+  assert.equal(active.orderId, first.id);
+  assert.equal(active.remaining, 20);
+  assert.ok(Date.parse(active.periodEnd) > Date.parse(active.periodStart));
+  assert.deepEqual((await client.balance(customerId)).subscription, active);
+  const other = 'unrelated-customer';
+  assert.equal((await client.subscription(other)).status, 'none');
+  await assert.rejects(client.cancelSubscription(other, first.id), { status: 404 });
+  assert.deepEqual(await client.subscription(customerId), active);
+  const [a, b] = await Promise.all([
+    client.cancelSubscription(customerId, first.id),
+    client.cancelSubscription(customerId, first.id),
+  ]);
+  assert.deepEqual(a, { ...active, status: 'cancelled' });
+  assert.deepEqual(b, a);
+  assert.equal((await client.balance(customerId)).available, 21);
+  await assert.rejects(checkout(client, 'creem', 'duplicate'), {
+    status: 409,
+    code: 'subscription_active',
+  });
+  await client.refund(first.id);
+  assert.equal((await client.subscription(customerId)).status, 'none');
+  assert.equal((await client.balance(customerId)).available, 1);
+  const second = await checkout(client, 'creem', 'renew');
+  submitted(await (await f.form(second))());
+  await assert.rejects(client.cancelSubscription(customerId, first.id), {
+    status: 409,
+    code: 'subscription_inactive',
+  });
+  const renewed = await client.subscription(customerId);
+  assert.equal(renewed.status, 'active');
+  assert.equal(renewed.orderId, second.id);
+});
+
+test('WeChat monthly purchases, closed statements and refund credits remain in CNY', async (t) => {
+  const f = fixture(t);
+  const { project, client } = await f.create(owner, monthlyInput);
+  const order = await checkout(client, 'wechat');
+  assert.equal(order.amount, 1990);
+  assert.equal(order.currency, 'CNY');
+  const html = await (await f.dispatch(order.checkoutUrl)).text();
+  assert.match(html, /微信支付 · CNY/);
+  assert.match(html, /不自动续费/);
+  submitted(await (await f.form(order))());
+  const path = '/' + project.id;
+  const view = async () => (await (await f.manage(owner, path)).json()).data;
+  const ready = await view();
+  assert.deepEqual(ready.statement.pending.CNY, {
+    sales: 1,
+    refunds: 0,
+    gross: 1990,
+    reversed: 0,
+    fee: 20,
+    net: 1970,
+  });
+  assert.equal(ready.statement.pending.USD.gross, 0);
+  const close = async (revision) => {
+    const response = await f.manage(owner, path + '/close', { revision });
+    assert.equal(response.status, 200);
+    return (await response.json()).data;
+  };
+  const closed = await close(ready.statement.revision);
+  assert.equal(closed.fees.buckets.CNY.due, 20);
+  const batchId = closed.fees.batchId;
+  const csv = path + '/settlements/' + batchId + '.csv';
+  const sale = await (await f.manage(owner, csv)).text();
+  assert.match(sale, /,sale,CNY,1990,20,1970/);
+  assert.equal(
+    (await f.manage(owner, path + '/collect', { batchId, currency: 'CNY', confirm: true })).status,
+    200,
+  );
+  await client.refund(order.id);
+  const reversal = await close((await view()).statement.revision);
+  assert.equal(reversal.fees.buckets.CNY.credit, 20);
+  assert.equal(reversal.fees.buckets.USD.credit, 0);
+  assert.equal(await (await f.manage(owner, csv)).text(), sale);
+  assert.equal((await client.settlements()).batches[0].totals.CNY.net, -1970);
+});
+
+test('usage is a read-only, aggregated snapshot scoped by merchant session or project key', async (t) => {
+  let now = Date.UTC(2028, 0, 15, 12);
+  t.mock.method(Date, 'now', () => now);
+  const f = fixture(t);
+  const { project, apiKey, client } = await f.create(owner, monthlyInput);
+  const other = await f.create(otherOwner, monthlyInput);
+  const path = '/' + project.id + '/usage';
+  assert.equal((await f.manage(null, path)).status, 401);
+  assert.equal((await f.manage(otherOwner, path)).status, 404);
+  assert.equal((await f.dispatch('/v1/usage', {}, owner)).status, 401);
+  const headers = { Authorization: 'Bearer ' + apiKey };
+  assert.equal((await f.dispatch('/v1/usage', { headers: { ...headers, Origin: origin } })).status, 403);
+  assert.equal(
+    (
+      await f.dispatch('/v1/usage?project=' + project.id, {
+        headers: { Authorization: 'Bearer ' + other.apiKey },
+      })
+    ).status,
+    400,
+  );
+  assert.equal((await f.dispatch('/console/projects' + path, { headers })).status, 401);
+  await client.commit((await reserve(client, 'trial')).id);
+  const order = await checkout(client, 'wechat');
+  submitted(await (await f.form(order))());
+  const paid = await reserve(client, 'paid-task');
+  await Promise.all([client.commit(paid.id), client.commit(paid.id)]);
+  await client.release((await reserve(client, 'released-task')).id);
+  await reserve(client, 'idle-task');
+  now += 300000;
+  const snapshot = async () => {
+    const row = await f.db
+      .prepare('SELECT revision,state FROM projects WHERE id=?')
+      .bind(project.id)
+      .first();
+    assert.equal(JSON.parse(row.state).holds.at(-1).status, 'reserved');
+    return [row.revision, createHash('sha256').update(row.state).digest('hex')];
+  };
+  const before = await snapshot();
+  const consoleResponse = await f.manage(owner, path);
+  assert.equal(consoleResponse.status, 200);
+  assert.match(consoleResponse.headers.get('cache-control'), /no-store/);
+  const report = (await consoleResponse.json()).data;
+  assert.deepEqual(await snapshot(), before);
+  assert.deepEqual(await client.usage(), report);
+  assert.deepEqual(await snapshot(), before);
+  const raw = JSON.stringify(report);
+  for (const secret of [
+    owner,
+    customerId,
+    project.id,
+    project.name,
+    apiKey,
+    order.id,
+    order.checkoutUrl,
+    paid.id,
+    paid.taskId,
+    'released-task',
+    'idle-task',
+  ])
+    assert.ok(!raw.includes(secret), 'usage included a private value');
+  assert.equal(report.days.length, 30);
+  const totals = {
+    committed: 2,
+    customers: 1,
+    free: 1,
+    paid: 1,
+    alipay: 0,
+    wechat: 1,
+    creem: 0,
+    monthly: 1,
+    reserved: 0,
+    released: 1,
+    expired: 1,
+  };
+  assert.deepEqual(report.days.at(-1), { date: '2028-01-15', ...totals });
+  assert.deepEqual(report.totals, { 7: totals, 30: totals });
+  assert.equal((await other.client.usage()).totals[7].committed, 0);
+  const rotated = await f.manage(owner, '/' + project.id + '/rotate', {});
+  assert.equal(rotated.status, 200);
+  await assert.rejects(client.usage(), { status: 401 });
+  assert.deepEqual(await f.sdk((await rotated.json()).data.apiKey).usage(), report);
+});
 
 test('edge console binds projects to the signed-in owner, verifies origin and rotates keys', async (t) => {
   const f = fixture(t);

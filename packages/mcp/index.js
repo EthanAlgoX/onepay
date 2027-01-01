@@ -8,7 +8,7 @@ const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
 const customerId = id.describe('Opaque customer ID in this project. Never use an email or API key.');
 const orderId = z.string().regex(/^ord_[a-f0-9]{32}$/);
 const reservationId = z.string().regex(/^rsv_[a-f0-9]{32}$/);
-const channel = z.enum(['alipay', 'creem']);
+const channel = z.enum(['alipay', 'creem', 'wechat']);
 const count = z.number().int().nonnegative();
 const money = count.describe('Minor currency units (fen for CNY or cents for USD).');
 
@@ -19,6 +19,7 @@ const project = z.object({
   name: z.string(),
   offer: z.object({ free: count, pack: count, cny: money, usd: money }),
   channels: z.array(channel),
+  billing: z.literal('monthly').optional(),
   feeBps: count,
   enabled: z.boolean(),
   mode: z.literal('test'),
@@ -28,6 +29,17 @@ const balance = z.object({
   free: count,
   alipay: count,
   creem: count,
+  wechat: count.optional(),
+  subscription: z
+    .object({
+      status: z.enum(['none', 'active', 'cancelled', 'expired']),
+      periodStart: z.iso.datetime().nullable(),
+      periodEnd: z.iso.datetime().nullable(),
+      remaining: count,
+      orderId: orderId.nullable(),
+      channel: channel.nullable(),
+    })
+    .optional(),
   available: count,
   reserved: count,
 });
@@ -36,6 +48,9 @@ const order = z.object({
   customerId,
   channel,
   amount: money,
+  billing: z.literal('monthly').optional(),
+  periodStart: z.iso.datetime().nullable().optional(),
+  periodEnd: z.iso.datetime().nullable().optional(),
   currency: z.enum(['CNY', 'USD']),
   pack: count,
   remaining: count,
@@ -72,7 +87,7 @@ const reservation = z.object({
   customerId,
   taskId: id,
   status: z.enum(['reserved', 'committed', 'released', 'expired']),
-  source: z.enum(['free', 'alipay', 'creem']),
+  source: z.enum(['free', 'alipay', 'creem', 'wechat']),
   expiresAt: z.string(),
   createdAt: z.string(),
 });

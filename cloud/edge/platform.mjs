@@ -219,6 +219,8 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       }
       const project = dto(row),
         data = await body(request);
+      if (!route[2] && project.billing === 'monthly')
+        fail(409, 'monthly_store', '现阶段店铺核验只接受一次性商品。');
       if (!route[2] && !project.enabled) fail(403, 'paused', '项目暂停期间不能提交申请。');
       return json({
         store: route[2]

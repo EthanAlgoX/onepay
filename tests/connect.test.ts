@@ -177,7 +177,7 @@ test('cloud preflight and generation both require the configured project even wh
   await assert.rejects(connectProject({ ...input, cloud: false }, env), /云端模式/);
   assert.equal(reads, 0);
   const valid = await checkConnectProject(input, env);
-  assert.ok(valid.ready);
+  assert.ok('ready' in valid && valid.ready);
   assert.ok(!JSON.stringify(valid).includes(current.id));
   assert.equal(reads, 1);
   current = demo;

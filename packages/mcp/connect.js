@@ -21,6 +21,8 @@ const summarySchema = z.object({
   mode: z.enum(['local', 'cloud']),
   route,
   bridge: z.boolean(),
+  billing: z.literal('monthly').optional(),
+  wechat: z.literal(true).optional(),
   offer: z.object({ free: count, pack: count, cny: count, usd: count }),
   identity: z.enum(['browser', 'server']),
 });
@@ -157,7 +159,7 @@ async function main() {
       {
         description: check
           ? '只读检查预设项目、输出路径、POST 路由、报价和可选的云端项目。可重复检查，不写文件，不执行用户应用，不付款。返回金额为分和美分。'
-          : '根据中文定价指令，给预先选定的 Next.js 项目副本添加支付宝和 Creem 模拟次数包。只写一次，不替换原项目，不执行安装或付款。返回金额为分和美分。',
+          : '根据中文定价指令，给预先选定的 Next.js 项目副本添加模拟收费，云端项目可选微信支付和按月订阅。只写一次，不替换原项目，不执行安装或付款。返回金额为分和美分。',
         inputSchema: z.strictObject({ prompt: z.string().trim().min(1).max(1000) }),
         annotations: {
           readOnlyHint: check,

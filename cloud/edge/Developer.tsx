@@ -1,4 +1,5 @@
 'use client';
+import Usage from './Usage';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   agentPrompt,
@@ -86,7 +87,7 @@ function Options<T extends string>({
   label,
   disabled = false,
 }: {
-  choices: Record<T, string>;
+  choices: Partial<Record<T, string>>;
   selected: T;
   onChange: (s: T) => void;
   label: string;
@@ -150,7 +151,7 @@ function Inspect({
 
 function Panel({ project, flow, next }: { project: Project; flow: boolean; next: () => void }) {
   const [action, setAction] = useState<Action>('project'),
-    [channel, setChannel] = useState<'alipay' | 'creem'>('alipay');
+    [channel, setChannel] = useState<'alipay' | 'wechat' | 'creem'>('alipay');
   const [buyer, setBuyer] = useState('demo-buyer'),
     [limit, setLimit] = useState('5');
   const [trace, setTrace] = useState<Trace>(),
@@ -219,7 +220,7 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
     }
   }
   const step = trace?.steps[selected];
-  const amount = channel === 'alipay' ? '¥' + price(project.offer.cny) : '$' + price(project.offer.usd);
+  const amount = channel !== 'creem' ? '¥' + price(project.offer.cny) : '$' + price(project.offer.usd);
   const endpoint =
     action === 'balance'
       ? '/v1/customers/' + (validBuyer(buyer) ? buyer : '{id}') + '/balance'
@@ -231,7 +232,7 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
       <section className="dc-controls">
         {flow ? (
           <div className="dc-field">
-            <h2>模拟购买 1 个次数包</h2>
+            <h2>{project.billing === 'monthly' ? '模拟开通月订阅' : '模拟购买 1 个次数包'}</h2>
             <p>从试用额度用完开始，在临时账本完成付款和扣次。</p>
           </div>
         ) : (
@@ -245,6 +246,9 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
             label="支付渠道"
             choices={{
               alipay: '支付宝　¥' + price(project.offer.cny),
+              ...(project.channels?.includes('wechat')
+                ? { wechat: '微信支付　¥' + price(project.offer.cny) }
+                : {}),
               creem: 'Creem　$' + price(project.offer.usd),
             }}
             selected={channel}
@@ -430,9 +434,9 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
 function Connect({ project }: { project: Project }) {
   const [kind, setKind] = useState<'agent' | 'cli' | 'sdk'>('agent');
   const [paths, setPaths] = useState(initialPaths);
-  const prompt = agentPrompt(project.offer);
+  const prompt = agentPrompt(project.offer, project);
   const config = mcpConfig(location.origin, project.id, paths);
-  const command = `npm run onepay -- connect '${offerText(project.offer)}' \\
+  const command = `npm run onepay -- connect '${offerText(project.offer, project)}' \\
   --project example/copylab --out build/copylab-paid --cloud`;
   const env = `ONEPAY_CLOUD_URL=${location.origin}
 ONEPAY_CONNECT_PROJECT_ID=${project.id}
@@ -542,9 +546,29 @@ ONEPAY_CLOUD_KEY=<仅在本机替换为项目测试密钥>`;
               的可用次数相符。
             </p>
             <Snippet title="Node.js · 只读查询" value={sdkSample(project.id)} />
+            <details>
+              <summary>Express 与 Fetch 接入示例</summary>
+              <p>
+                复用上面的 client。请用自己的登录会话和任务记录实现 verifiedTask，返回可信的
+                customerId、taskId 或 null。runTask 是你的业务逻辑。多个实例需配置共享 claim。
+              </p>
+              <Snippet
+                title="Express / Fetch · 后端"
+                value={`import { billExpress, billFetch } from '@onepay-dev/sdk/middleware';
+
+const options = { client, identify: verifiedTask };
+const handler = async (req, task) =>
+  Response.json(await runTask(task));
+
+app.post('/api/rewrite', billExpress(options, handler));
+// 采用 Fetch 请求的 Node.js 路由也可单独使用
+export const POST = billFetch(options, handler);`}
+              />
+              <a href={repo + '/tree/main/packages/sdk'}>查看身份校验和失败处理说明</a>
+            </details>
             <p>
               实际接入时，从已验证的用户会话取得客户编号。预留成功再执行任务，成功后提交，失败则释放。收到
-              402 时引导用户购买次数包。
+              402 时引导用户购买。月订阅在当前周期内不可重复购买。
             </p>
           </>
         )}
@@ -569,7 +593,7 @@ function Frame({ children, back }: { children: ReactNode; back: string }) {
   );
 }
 
-export default function Developer() {
+export default function Developer({ usage = false }: { usage?: boolean }) {
   const [projects, setProjects] = useState<Project[]>(),
     [current, setCurrent] = useState(''),
     [failed, setFailed] = useState(false);
@@ -609,7 +633,7 @@ export default function Developer() {
   const choose = (id: string) => {
     setCurrent(id);
     setTab('flow');
-    history.replaceState(null, '', '/developer?project=' + id);
+    history.replaceState(null, '', (usage ? '/usage' : '/developer') + '?project=' + id);
   };
   const nav = useRef<HTMLElement>(null);
   function go(target: Tab) {
@@ -623,7 +647,7 @@ export default function Developer() {
     <Frame back={p ? '/merchant?project=' + p.id : '/merchant'}>
       <div className="between dc-head">
         <div className="actions">
-          <h1>接入向导</h1>
+          <h1>{usage ? '用量统计' : '接入向导'}</h1>
           <span className="pill">模拟模式</span>
         </div>
         {projects && projects.length > 0 && (
@@ -660,11 +684,19 @@ export default function Developer() {
         <p role="alert" className="alert">
           该项目不可用，请从列表选择自己的项目。
         </p>
+      ) : usage ? (
+        <>
+          <p className="dc-caption">
+            {p.name} · 模拟项目 <a href={'/developer?project=' + p.id}>接入向导</a>
+          </p>
+          <Usage key={p.id} projectId={p.id} />
+        </>
       ) : (
         <>
           <p className="dc-caption">
-            每人免费 {p.offer.free} 次　·　每包 {p.offer.pack} 次　·　支付宝 ¥{price(p.offer.cny)}
-            　·　Creem ${price(p.offer.usd)}
+            每人免费 {p.offer.free} 次　·　{p.billing === 'monthly' ? '每月' : '每包'} {p.offer.pack}{' '}
+            次　·　支付宝{p.channels?.includes('wechat') ? ' / 微信支付' : ''} ¥{price(p.offer.cny)}
+            　·　Creem ${price(p.offer.usd)}　·　<a href={'/usage?project=' + p.id}>用量统计</a>
           </p>
           <nav ref={nav} className="dc-nav" aria-label="开发步骤">
             {(Object.keys(tabs) as Tab[]).map((item, i) => (

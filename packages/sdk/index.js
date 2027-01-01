@@ -148,8 +148,23 @@ export class OnePay {
     return this.#request('/customers/' + identifier('customerId', customerId) + '/balance');
   }
 
+  async usage() {
+    return this.#request('/usage');
+  }
+
+  async subscription(customerId) {
+    return this.#request('/customers/' + identifier('customerId', customerId) + '/subscription');
+  }
+
+  async cancelSubscription(customerId, orderId) {
+    return this.#request('/customers/' + identifier('customerId', customerId) + '/subscription/cancel', {
+      orderId: identifier('orderId', orderId),
+    });
+  }
+
   async createCheckout({ customerId, channel, idempotencyKey }) {
-    if (channel !== 'alipay' && channel !== 'creem') throw new TypeError('Invalid channel.');
+    if (channel !== 'alipay' && channel !== 'creem' && channel !== 'wechat')
+      throw new TypeError('Invalid channel.');
     return this.#request(
       '/checkouts',
       { customerId: identifier('customerId', customerId), channel },

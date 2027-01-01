@@ -565,3 +565,33 @@ footer {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.op-examples button {
+  font-size: 0.88rem;
+  min-height: 36px;
+  padding: 6px 10px;
+  color: #4c37c5;
+  background: #f6f4ff;
+  border-color: #e4dfff;
+}
+.op-period {
+  display: grid;
+  gap: 9px;
+  color: #343354;
+  background: #f4f3ff;
+  border: 1px solid #e0dcfb;
+  border-radius: 14px;
+  padding: 16px;
+}
+.op-period p {
+  font-size: 0.92rem;
+}
+.op-period .between span {
+  font-size: 0.9rem;
+  color: #5743c5;
+}
+.op-period button {
+  justify-self: start;
+  min-height: 38px;
+  padding: 7px 12px;
+}

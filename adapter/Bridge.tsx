@@ -66,7 +66,7 @@ export default function OnePayBridge({ route }: { route: string }) {
   return (
     <dialog
       ref={dialog}
-      aria-label="购买次数包"
+      aria-label="选择模拟支付方式"
       className={styles.modal}
       onCancel={(e) => {
         e.preventDefault();

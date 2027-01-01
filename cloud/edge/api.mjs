@@ -1,6 +1,8 @@
 // Cloudflare Worker adapter. Each project is one versioned, bounded D1 row.
 // All balance changes and the order/reservation that caused them commit together.
 import { containsCredential, createBook, EdgeError } from './book.mjs';
+import { cloudPricing } from './pricing.mjs';
+import { usageReport } from './usage.mjs';
 import { checkoutPage } from '../pages.mjs';
 
 const encoder = new TextEncoder();
@@ -42,16 +44,20 @@ function ownerHash(user) {
 const originCheck = (request, origin) => {
   if (request.headers.get('origin') !== origin) fail(403, 'invalid_origin', '仅允许本站操作。');
 };
-const dto = (r) => ({
-  id: r.id,
-  name: r.name,
-  offer: JSON.parse(r.offer),
-  enabled: !!r.enabled && !r.blocked,
-  ...(r.blocked ? { blocked: true } : {}),
-  channels: ['alipay', 'creem'],
-  feeBps: 100,
-  mode: 'test',
-});
+const dto = (r) => {
+  const { billing, wechat, ...offer } = JSON.parse(r.offer);
+  return {
+    id: r.id,
+    name: r.name,
+    offer,
+    ...(billing === 'monthly' ? { billing } : {}),
+    enabled: !!r.enabled && !r.blocked,
+    ...(r.blocked ? { blocked: true } : {}),
+    channels: wechat === true ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
+    feeBps: 100,
+    mode: 'test',
+  };
+};
 async function body(request, form = false) {
   const type = form ? 'application/x-www-form-urlencoded' : 'application/json';
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== type)
@@ -119,6 +125,14 @@ export function apiCall(book, project, path, post, data, key, query) {
   if (!post && path === '/v1/settlements') return book.report();
   let found = path.match(/^\/v1\/customers\/([^/]+)\/balance$/);
   if (found && !post) return book.balance(found[1]);
+  found = path.match(/^\/v1\/customers\/([^/]+)\/subscription(\/cancel)?$/);
+  if (found && post === !!found[2]) {
+    check(project.billing === 'monthly', '仅限月订阅项目。');
+    if (!post) return book.subscription(found[1]);
+    fields(data, ['orderId']);
+    check(typeof data.orderId === 'string' && /^ord_[a-f0-9]{32}$/.test(data.orderId));
+    return book.cancelSubscription(found[1], data.orderId);
+  }
   if (path === '/v1/orders' && !post) {
     const filter = Object.fromEntries(query);
     check(Object.keys(filter).length === query.size);
@@ -164,7 +178,12 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
     check(!containsCredential(name) && !containsCredential(data.prompt), '请勿填写支付密钥。');
     let offer;
     try {
-      offer = parsePrompt(data.prompt);
+      const { pricing, monthly, wechat } = cloudPricing(data.prompt);
+      offer = {
+        ...parsePrompt(pricing),
+        ...(monthly ? { billing: 'monthly' } : {}),
+        ...(wechat ? { wechat: true } : {}),
+      };
     } catch (e) {
       // The local pricing grammar throws plain Errors with user-facing hints.
       if (e?.constructor !== Error || e.code || e.status || containsCredential(e.message)) throw e;
@@ -184,7 +203,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
     return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
   }
   const route = path.match(
-    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect))?$/,
+    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect|end-subscription))?$/,
   );
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
@@ -200,6 +219,16 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite)
       orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
     });
     if (!post) return summary();
+    if (action === 'end-subscription') {
+      fields(data, ['orderId']);
+      check(
+        project.billing === 'monthly' &&
+          typeof data.orderId === 'string' &&
+          /^ord_[a-f0-9]{32}$/.test(data.orderId),
+      );
+      book.cancelSubscription(buyer, data.orderId);
+      return summary();
+    }
     if (action === 'collect') {
       book.collect(data);
       return summary();
@@ -315,6 +344,29 @@ export async function handle(request, db, ownerId, parsePrompt, rewrite, service
           'Content-Disposition': 'attachment; filename="onepay-' + batchId + '.csv"',
         },
       });
+    }
+    // Use a read-only snapshot so viewing usage cannot modify expired holds.
+    const usage = !post && path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/usage$/);
+    if (usage || (!post && path === '/v1/usage')) {
+      let row;
+      if (usage) {
+        const owner = await ownerHash(ownerId);
+        row = await db
+          .prepare('SELECT state FROM projects WHERE id=? AND owner=?')
+          .bind(usage[1], owner)
+          .first();
+        if (!row) missing();
+      } else {
+        if (request.headers.has('origin')) fail(403, 'server_only', '项目密钥仅用于服务端。');
+        const key = request.headers.get('authorization')?.match(/^Bearer (op_test_[0-9a-f]{64})$/)?.[1];
+        if (!key) denied();
+        row = await db
+          .prepare('SELECT state FROM projects WHERE auth=?')
+          .bind(await hash(key))
+          .first();
+        if (!row) denied();
+      }
+      return json({ data: usageReport(JSON.parse(row.state)) });
     }
     if (path.startsWith('/console/')) {
       const owner = await ownerHash(ownerId);

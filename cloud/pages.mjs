@@ -143,13 +143,31 @@ const statuses = {
   refunded: ['已模拟退款', '本次订单的未用额度已收回，已完成的任务不受影响。'],
 };
 
-export function checkoutPage({ projectName, order, token, nonce }) {
+function monthlyNote(order, expired, superseded, endsAtPeriod) {
+  if (order.status === 'pending')
+    return '确认后开通一个月的测试额度。不会真实扣款，到期不自动续费，未用次数不结转。';
+  if (superseded) return '已通过其他订单开通订阅，本单已关闭。没有重复付款或增加额度。';
+  if (order.status !== 'paid') return statuses[order.status][1];
+  if (expired) return '本期已结束，未用额度已失效。没有自动续费，如需继续使用请返回原应用手动续订。';
+  if (endsAtPeriod) return '已取消订阅，本期剩余额度可用至到期。到期不自动续费。';
+  return '模拟月订阅已开通。请返回原应用继续任务。到期不自动续费，未用次数不结转。';
+}
+
+export function checkoutPage({ projectName, order, token, nonce, expired, superseded, endsAtPeriod }) {
   if (!Object.hasOwn(statuses, order.status)) return errorPage('请返回原应用查看当前订单状态。');
-  const [title, note] = statuses[order.status];
+  const [title, message] = statuses[order.status];
+  const monthly = order.billing === 'monthly';
+  const note = monthly ? monthlyNote(order, expired, superseded, endsAtPeriod) : message;
   const currency = order.currency === 'CNY' ? '¥' : '$';
   const amount = currency + (order.amount / 100).toFixed(2);
-  const channel = order.channel === 'alipay' ? '支付宝' : 'Creem';
-  const time = new Date(order.createdAt).toISOString().slice(0, 19).replace('T', ' ');
+  const channel =
+    order.channel === 'wechat' ? '微信支付' : order.channel === 'alipay' ? '支付宝' : 'Creem';
+  const time = (value) => new Date(value).toISOString().slice(0, 19).replace('T', ' ');
+  const period =
+    monthly && order.periodEnd
+      ? `<div><dt>本期开始</dt><dd>${time(order.periodStart)} UTC</dd></div>
+    <div><dt>本期结束</dt><dd>${time(order.periodEnd)} UTC</dd></div>`
+      : '';
   const remaining =
     order.status === 'paid' ? `<div><dt>本单剩余</dt><dd>${escape(order.remaining)} 次</dd></div>` : '';
   const controls =
@@ -169,12 +187,13 @@ export function checkoutPage({ projectName, order, token, nonce }) {
     <div class="project"><bdi>${escape(projectName)}</bdi></div>
     <h1>${title}</h1>
     <div class="price">${escape(amount)}</div>
-    <p>${escape(order.pack)} 次包 · 一次性购买</p>
+    <p>${escape(order.pack)} ${monthly ? '次 / 月 · 模拟月订阅' : '次包 · 一次性购买'}</p>
     <dl>
       <div><dt>模拟渠道</dt><dd>${channel} · ${escape(order.currency)}</dd></div>
+      ${period}
       ${remaining}
       <div><dt>订单号</dt><dd class="order"><bdi>${escape(order.id)}</bdi></dd></div>
-      <div><dt>创建时间</dt><dd>${escape(time)} UTC</dd></div>
+      <div><dt>创建时间</dt><dd>${time(order.createdAt)} UTC</dd></div>
     </dl>
     <p class="note">${note}</p>
     ${controls}

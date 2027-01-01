@@ -1,20 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { parsePrompt, type Offer } from '../../lib/prompt';
+import { parsePrompt, type Offer as Pack } from '../../lib/prompt';
+import { cloudPricing } from './pricing.mjs';
+type Offer = Pack & { monthly: boolean; wechat: boolean };
 
 const examples = [
   ['20 次包', '每人免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'],
   ['50 次包', '每人免费 3 次，每包 50 次，国内支付宝 39 元，海外 Creem 6.99 美元。'],
   ['100 次包', '不免费，每包 100 次，国内支付宝 69 元，海外 Creem 9.99 美元。'],
+  ['月订阅', '每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。'],
 ];
-const methods = { cny: '国内 · 支付宝', usd: '海外 · Creem' };
+const methods = { cny: '国内 · 支付宝', wechat: '国内 · 微信支付', usd: '海外 · Creem' };
 type Method = keyof typeof methods;
 const docs = 'https://github.com/EthanAlgoX/onepay/tree/main/packages/';
 
 function readOffer(text: string) {
   try {
-    return parsePrompt(text);
+    const { pricing, monthly, wechat } = cloudPricing(text);
+    return { ...parsePrompt(pricing), monthly, wechat };
   } catch (error) {
     return error instanceof Error ? error.message : '请检查免费次数、每包次数和两地价格。';
   }
@@ -25,8 +29,11 @@ function stageOffer(offer?: Offer) {
   try {
     sessionStorage.removeItem('onepay.offer');
     if (!offer) return;
-    const { free, pack, cny, usd } = offer;
-    sessionStorage.setItem('onepay.offer', JSON.stringify({ [Date.now()]: { free, pack, cny, usd } }));
+    const { free, pack, cny, usd, monthly, wechat } = offer;
+    sessionStorage.setItem(
+      'onepay.offer',
+      JSON.stringify({ [Date.now()]: { free, pack, cny, usd, monthly, wechat } }),
+    );
   } catch {
     // Storage may be disabled. Sign-in and manual setup still work.
   }
@@ -64,23 +71,35 @@ function Checkout({ offer }: { offer: Offer }) {
   const [credits, setCredits] = useState(offer.free);
   const [method, setMethod] = useState<Method | null>(null);
   const [result, setResult] = useState('');
-  const price = (key: Method) => (key === 'cny' ? '¥' : '$') + (offer[key] / 100).toFixed(2);
+  const [subscribed, subscribe] = useState(false);
+  const price = (key: Method) =>
+    key === 'usd' ? '$' + (offer.usd / 100).toFixed(2) : '¥' + (offer.cny / 100).toFixed(2);
 
   function useCredit() {
     if (!credits) return;
     setCredits(credits - 1);
-    setResult(credits === 1 ? '次数已用完，请选择次数包继续。' : '调用成功，已扣除 1 次。');
+    setResult(
+      credits === 1
+        ? offer.monthly
+          ? subscribed
+            ? '本期用量已耗尽，可重置预览。'
+            : '免费次数已用完，请选择月订阅。'
+          : '次数已用完，请选择次数包继续。'
+        : '调用成功，已扣除 1 次。',
+    );
   }
 
   function confirm() {
     if (!method) return;
     setCredits(credits + offer.pack);
+    if (offer.monthly) subscribe(true);
     setResult(methods[method] + ' 模拟支付成功，已增加 ' + offer.pack + ' 次。');
     setMethod(null);
   }
 
   function reset() {
     setCredits(offer.free);
+    subscribe(false);
     setMethod(null);
     setResult('');
   }
@@ -108,14 +127,19 @@ function Checkout({ offer }: { offer: Offer }) {
         </div>
       </div>
       <p className="op-feedback" role="status">
-        {result || (credits ? '试用一次，看看额度如何变化。' : '选择支付方式，模拟购买次数包。')}
+        {result || (credits ? '试用一次，看看额度如何变化。' : '选择支付方式，模拟购买。')}
       </p>
       <div className="op-ticket">
         <div className="op-line">
-          <h3>{offer.pack} 次使用包</h3>
-          <span>一次性购买</span>
+          <h3>
+            {offer.monthly ? '月订阅 · ' : ''}
+            {offer.pack} 次{offer.monthly ? '/月' : '使用包'}
+          </h3>
+          <span>{offer.monthly ? '到期手动续订' : '一次性购买'}</span>
         </div>
-        {method ? (
+        {subscribed ? (
+          <p>已模拟开通，本期未用次数到期清零。重置后可重新体验。</p>
+        ) : method ? (
           <>
             <div className="op-line op-confirm">
               <b>{methods[method]}</b>
@@ -129,10 +153,10 @@ function Checkout({ offer }: { offer: Offer }) {
             </div>
           </>
         ) : (
-          (['cny', 'usd'] as const).map((key) => (
+          (offer.wechat ? (['cny', 'wechat', 'usd'] as const) : (['cny', 'usd'] as const)).map((key) => (
             <button className="op-method" key={key} onClick={() => setMethod(key)}>
               <span className={'op-currency op-' + key} aria-hidden="true">
-                {key === 'cny' ? '¥' : '$'}
+                {key !== 'usd' ? '¥' : '$'}
               </span>
               {methods[key]}
               <strong>{price(key)}</strong>
@@ -168,7 +192,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
             <br />
             <span>给 AI 应用定价</span>
           </h1>
-          <p>写下免费次数和两地售价，即可预览国内支付宝和海外 Creem 的收费流程。</p>
+          <p>写下免费次数和两地售价，预览支付宝、微信支付和 Creem 的模拟收费流程。</p>
           <div className="op-editor">
             <label htmlFor="op-sentence">
               <Icon name="prompt" /> 一句话定价
@@ -233,6 +257,8 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
       <footer className="op-width">
         <span>OnePay · 开源计次收费工具</span>
         <div>
+          <a href="/developer">接入向导</a>
+          <a href="/usage">用量统计</a>
           <a href="/ops">运营后台</a>
           <a href={docs + 'sdk'} target="_blank" rel="noopener noreferrer">
             Node.js SDK <Icon name="external" />

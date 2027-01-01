@@ -568,3 +568,8 @@
     padding-inline: 5px;
   }
 }
+
+.dc-controls .dc-options {
+  flex-wrap: wrap;
+  max-width: 100%;
+}

@@ -2,11 +2,16 @@ export type Project = {
   id: string;
   name: string;
   enabled: boolean;
+  billing?: 'monthly';
+  channels?: string[];
   offer: { free: number; pack: number; cny: number; usd: number };
 };
 // Render only the four bounded numbers from the parsed offer. Project names,
 // original prompts, application text and credentials must never reach the agent.
-export function offerText({ free, pack, cny, usd }: Project['offer']) {
+export function offerText(
+  { free, pack, cny, usd }: Project['offer'],
+  plan?: Pick<Project, 'billing' | 'channels'>,
+) {
   if (
     ![free, pack, cny, usd].every(Number.isSafeInteger) ||
     free < 0 ||
@@ -19,11 +24,11 @@ export function offerText({ free, pack, cny, usd }: Project['offer']) {
     usd > 99999999
   )
     return '';
-  return `每人终身免费 ${free} 次，每包 ${pack} 次，国内支付宝 ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
+  return `每人终身免费 ${free} 次，${plan?.billing === 'monthly' ? '每月' : '每包'} ${pack} 次，国内支付宝${plan?.channels?.includes('wechat') ? '和微信支付' : ''} ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
 }
 
-export function agentPrompt(offer: Project['offer']) {
-  const pricing = offerText(offer);
+export function agentPrompt(offer: Project['offer'], plan?: Pick<Project, 'billing' | 'channels'>) {
+  const pricing = offerText(offer, plan);
   return (
     pricing &&
     '请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，' +

@@ -39,15 +39,27 @@ function identifier(value, name) {
 }
 const hex = () => crypto.randomUUID().replaceAll('-', '');
 const iso = (time) => new Date(time).toISOString();
-const channels = ['alipay', 'creem'];
-const currency = (o) => (o.channel === 'alipay' ? 'CNY' : 'USD');
+const channels = ['alipay', 'creem', 'wechat'];
+const currency = (o) => (o.channel === 'creem' ? 'USD' : 'CNY');
 const feeFor = (o) => (o.status === 'paid' ? Math.floor((o.amount * o.bps + 5000) / 10000) : 0);
 const valid = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
+
+// Anchor each manually purchased month to the successful payment, retaining
+// UTC time-of-day and clamping the day to the last day of the following month.
+function nextMonth(time) {
+  const date = new Date(time);
+  const day = date.getUTCDate();
+  date.setUTCMonth(date.getUTCMonth() + 2, 0);
+  date.setUTCDate(Math.min(day, date.getUTCDate()));
+  check(Number.isFinite(date.getTime()), 'Invalid subscription date');
+  return date.getTime();
+}
 
 // One request, one project snapshot. The caller commits its version atomically.
 export function createBook(project, state, origin, now = Date.now()) {
   check(record(project), 'Invalid project');
   const { id, name, offer, feeBps } = project;
+  const monthly = project.billing === 'monthly';
   identifier(id, 'project ID');
   check(
     !id.includes('.') &&
@@ -107,10 +119,65 @@ export function createBook(project, state, origin, now = Date.now()) {
   function active() {
     if (!project.enabled) fail(403, 'project_paused', 'Project is paused');
   }
+  // Entitlement expiry does not reverse a payment or any posted commission.
+  // Keep subscription dates on the underlying order so the existing snapshot
+  // transaction covers both payment and entitlement without a second write.
+  const expired = (o) => o.billing === 'monthly' && o.periodEnd <= now;
+  for (const order of orders) {
+    if (order.status === 'paid' && expired(order)) order.remaining = 0;
+  }
+  function currentMonth(customerId) {
+    return orders.find(
+      (o) =>
+        o.customerId === customerId && o.billing === 'monthly' && o.status === 'paid' && !expired(o),
+    );
+  }
+  function subscription(customerId) {
+    identifier(customerId, 'customerId');
+    const last = orders.findLast(
+      (o) =>
+        o.customerId === customerId &&
+        o.billing === 'monthly' &&
+        (o.status === 'paid' || o.status === 'refunded'),
+    );
+    if (!last || last.status === 'refunded') {
+      return {
+        status: 'none',
+        periodStart: null,
+        periodEnd: null,
+        remaining: 0,
+        orderId: null,
+        channel: null,
+      };
+    }
+    return {
+      status: expired(last) ? 'expired' : last.cancelledAt !== undefined ? 'cancelled' : 'active',
+      periodStart: iso(last.periodStart),
+      periodEnd: iso(last.periodEnd),
+      remaining: last.remaining,
+      orderId: last.id,
+      channel: last.channel,
+    };
+  }
+  function cancelSubscription(customerId, orderId) {
+    identifier(customerId, 'customerId');
+    identifier(orderId, 'orderId');
+    const row = find(orderId);
+    if (row.customerId !== customerId || row.billing !== 'monthly')
+      fail(404, 'not_found', '找不到该客户的月订阅。');
+    if (row.status !== 'paid' || expired(row))
+      fail(409, 'subscription_inactive', '本期订阅已失效，请刷新后核对。');
+    row.cancelledAt ??= now;
+    return subscription(customerId);
+  }
+  function requireNewPeriod(customerId) {
+    if (currentMonth(customerId))
+      fail(409, 'subscription_active', '本期订阅仍有效，无需重复购买。请在本期结束后手动续订。');
+  }
   function restore(r, status) {
     if (r.purchase) {
       const order = find(r.purchase);
-      if (order.status === 'paid') order.remaining++;
+      if (order.status === 'paid' && !expired(order)) order.remaining++;
     } else free['$' + r.customerId]++;
     r.status = status;
   }
@@ -122,15 +189,26 @@ export function createBook(project, state, origin, now = Date.now()) {
     identifier(customerId, 'customerId');
     const trial = freeFor(customerId);
     let alipay = 0,
+      wechat = 0,
       creem = 0,
       reserved = 0;
     for (const row of orders) {
       if (row.customerId !== customerId || row.status !== 'paid') continue;
       if (row.channel === 'alipay') alipay += row.remaining;
+      else if (row.channel === 'wechat') wechat += row.remaining;
       else creem += row.remaining;
     }
     for (const r of holds) if (r.customerId === customerId && r.status === 'reserved') reserved++;
-    return { customerId, free: trial, alipay, creem, available: trial + alipay + creem, reserved };
+    return {
+      customerId,
+      free: trial,
+      alipay,
+      creem,
+      ...(project.channels.includes('wechat') || wechat ? { wechat } : {}),
+      ...(monthly ? { subscription: subscription(customerId) } : {}),
+      available: trial + alipay + wechat + creem,
+      reserved,
+    };
   }
   function orderJson(row) {
     const fee = feeFor(row);
@@ -146,6 +224,13 @@ export function createBook(project, state, origin, now = Date.now()) {
       fee,
       net: row.status === 'paid' ? row.amount - fee : 0,
       createdAt: iso(row.created),
+      ...(row.billing === 'monthly'
+        ? {
+            billing: 'monthly',
+            periodStart: row.periodStart === undefined ? null : iso(row.periodStart),
+            periodEnd: row.periodEnd === undefined ? null : iso(row.periodEnd),
+          }
+        : {}),
       checkoutUrl: origin + '/checkout/' + row.token,
     };
   }
@@ -163,12 +248,14 @@ export function createBook(project, state, origin, now = Date.now()) {
     }
     active();
     if (!project.channels.includes(channel)) fail(403, 'channel_disabled', 'Channel disabled');
+    if (monthly) requireNewPeriod(customerId);
     const row = {
       id: 'ord_' + hex(),
       customerId,
       channel,
       idem: key,
-      amount: channel === 'alipay' ? offer.cny : offer.usd,
+      amount: currency(data) === 'CNY' ? offer.cny : offer.usd,
+      ...(monthly ? { billing: 'monthly' } : {}),
       pack: offer.pack,
       bps: feeBps,
       remaining: 0,
@@ -190,11 +277,41 @@ export function createBook(project, state, origin, now = Date.now()) {
       check(action === 'pay' || action === 'cancel', 'Invalid checkout action');
       if (row.status === 'pending') {
         if (action === 'pay') active();
+        if (action === 'pay' && row.billing === 'monthly') {
+          requireNewPeriod(row.customerId);
+          row.periodEnd = nextMonth(now);
+          row.periodStart = now;
+          // Close concurrent checkout links. They must not be reusable to
+          // start a later term after a refund or the end of this month.
+          for (const other of orders) {
+            if (
+              other !== row &&
+              other.status === 'pending' &&
+              other.billing === 'monthly' &&
+              other.customerId === row.customerId
+            ) {
+              other.status = 'cancelled';
+              other.superseded = true;
+            }
+          }
+        }
         row.status = action === 'pay' ? 'paid' : 'cancelled';
         row.remaining = action === 'pay' ? row.pack : 0;
       }
     }
-    return { projectName: name, order: orderJson(row), token, nonce: row.nonce };
+    return {
+      projectName: name,
+      order: orderJson(row),
+      token,
+      nonce: row.nonce,
+      ...(row.billing === 'monthly'
+        ? {
+            expired: expired(row),
+            superseded: row.superseded === true,
+            endsAtPeriod: row.cancelledAt !== undefined,
+          }
+        : {}),
+    };
   }
   function listOrders(query = {}) {
     fields(query, ['customerId', 'limit', 'cursor']);
@@ -254,7 +371,15 @@ export function createBook(project, state, origin, now = Date.now()) {
     const paid = trial
       ? null
       : orders.find((o) => o.customerId === customerId && o.status === 'paid' && o.remaining > 0);
-    if (!trial && !paid) fail(402, 'insufficient_credits', 'Not enough credits');
+    if (!trial && !paid) {
+      if (monthly && currentMonth(customerId))
+        fail(
+          402,
+          'insufficient_credits',
+          '本期额度不足。请等待正在进行的任务结束，或在本期结束后手动续订。',
+        );
+      fail(402, 'insufficient_credits', 'Not enough credits');
+    }
     const row = {
       id: 'rsv_' + hex(),
       customerId,
@@ -263,7 +388,7 @@ export function createBook(project, state, origin, now = Date.now()) {
       source: paid?.channel ?? 'free',
       purchase: paid?.id ?? null,
       created: now,
-      expires: now + 300000,
+      expires: paid?.billing === 'monthly' ? Math.min(paid.periodEnd, now + 300000) : now + 300000,
       status: 'reserved',
     };
     if (paid) paid.remaining--;
@@ -359,6 +484,8 @@ export function createBook(project, state, origin, now = Date.now()) {
     collect,
     csv,
     balance,
+    subscription,
+    cancelSubscription,
     checkout,
     order: (id) => orderJson(find(id)),
     listOrders,

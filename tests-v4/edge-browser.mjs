@@ -77,7 +77,7 @@ try {
       await click('重置');
       await page.setViewportSize({ width: 1340, height: 980 });
     }
-    await page.getByLabel('一句话定价').fill('每月订阅');
+    await page.getByLabel('一句话定价').fill('每年订阅');
     await show('等待完整定价');
     await page.locator('#op-hint').filter({ hasText: '暂不支持订阅' }).waitFor();
     assert.equal(await button('使用 1 次').count(), 0);
