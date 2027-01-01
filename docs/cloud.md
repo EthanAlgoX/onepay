@@ -6,6 +6,10 @@
 
 [回到首页](../README.md) · [OpenAPI 3.1](../cloud/openapi.json) · [Node.js SDK](../packages/sdk/README.md) · [MCP Server](../packages/mcp/README.md) · [生成副本](guide.md)
 
+## 选择运行环境
+
+本页的启动命令、管理接口、套餐和 SQLite 配置适用于 Node.js 版。只想在手机和电脑之间保留同一份测试账本，可以[部署私有云工作台](../deploy/sites/README.md)。私有版通过 ChatGPT 登录，用 D1 保存项目，提供下文的项目级 `/v1` 接口。外部程序需要同时通过站点和项目认证，收银台只对有站点访问权的浏览器开放。两个版本互不迁移密钥、订单和余额。
+
 ## 先跑通一次
 
 使用 Node.js 22.13+，推荐 Node.js 24。在仓库根目录执行。

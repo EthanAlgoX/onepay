@@ -9,6 +9,8 @@ import { OnePay, OnePayError } from '@onepay-dev/sdk';
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
 const baseUrl = 'https://billing.example.invalid';
 const options = { baseUrl, apiKey };
+const siteUrl = 'https://demo-pay.id-123.chatgpt.site';
+const sitesToken = 'synthetic_credential_only_123';
 
 test('ten API methods bind paths, headers and request bodies and unwrap data', async () => {
   const calls = [];
@@ -17,6 +19,7 @@ test('ten API methods bind paths, headers and request bodies and unwrap data', a
     fetch: async (url, init) => {
       assert.ok(url.startsWith(baseUrl + '/v1/'));
       assert.equal(init.headers.Authorization, 'Bearer ' + apiKey);
+      assert.ok(!('OAI-Sites-Authorization' in init.headers));
       assert.equal(init.redirect, 'error');
       assert.equal(init.cache, 'no-store');
       assert.equal(init.credentials, 'omit');
@@ -189,4 +192,91 @@ test('native fetch rejects a redirect and times out without replaying the reques
   const limited = new OnePay({ ...local, timeoutMs: 150 });
   await assert.rejects(limited.balance('alice'), { status: 0, code: 'timeout' });
   assert.deepEqual(paths, ['/v1/project', '/v1/customers/alice/balance']);
+});
+
+test('private Sites keep server access separate from project authentication', async () => {
+  const calls = [];
+  const client = new OnePay({
+    baseUrl: siteUrl + '/',
+    apiKey,
+    sitesToken,
+    fetch: async (url, init) => {
+      calls.push(init.method);
+      assert.ok(url.startsWith(siteUrl + '/v1/'));
+      assert.ok(!url.includes(sitesToken) && !init.body?.includes(sitesToken));
+      assert.equal(init.redirect, 'error');
+      assert.equal(init.credentials, 'omit');
+      assert.equal(init.headers.Authorization, 'Bearer ' + apiKey);
+      assert.equal(init.headers['OAI-Sites-Authorization'], 'Bearer ' + sitesToken);
+      return Response.json({ data: { ok: true } });
+    },
+  });
+  assert.ok(![inspect(client), JSON.stringify(client)].some((s) => s.includes(sitesToken)));
+  await client.project();
+  await client.reserve({ customerId: 'alice', taskId: 't1' });
+  assert.deepEqual(calls, ['GET', 'POST']);
+});
+
+test('Sites credentials require an exact portless two-label HTTPS origin and a raw token', () => {
+  for (const url of [
+    undefined,
+    baseUrl,
+    'http://localhost',
+    'http://demo.id.chatgpt.site',
+    'https://chatgpt.site',
+    'https://demo.chatgpt.site',
+    'https://nested.demo.id.chatgpt.site',
+    'https://demo.id.chatgpt.site.example.invalid',
+    'https://-demo.id.chatgpt.site',
+    'https://demo.id-.chatgpt.site',
+    'https://demo.id_.chatgpt.site',
+    'https://%64emo.id.chatgpt.site',
+    'https://' + 'a'.repeat(64) + '.id.chatgpt.site',
+    siteUrl + ':443/',
+    siteUrl + ':9999',
+    siteUrl + '.',
+    siteUrl + '/v1',
+    siteUrl + '?key=x',
+    siteUrl + '#fragment',
+    siteUrl + '@evil.example.invalid',
+  ]) {
+    assert.throws(() => new OnePay({ baseUrl: url, apiKey, sitesToken }), TypeError);
+  }
+  for (const bad of [
+    null,
+    1,
+    '',
+    '  ',
+    'Bearer ' + sitesToken,
+    'x\ny',
+    'a=b',
+    'x'.repeat(8193),
+    apiKey,
+  ]) {
+    assert.throws(() => new OnePay({ baseUrl: siteUrl, apiKey, sitesToken: bad }), TypeError);
+  }
+  assert.throws(() => new OnePay({ baseUrl: siteUrl, sitesToken }), TypeError);
+});
+
+test('Sites reject redirects and never relay reflected credentials or transport failures', async () => {
+  for (const fetch of [
+    async () => Response.json({ data: { nested: [sitesToken] } }),
+    async () => Response.json({ error: { code: sitesToken, message: sitesToken } }, { status: 403 }),
+    async () => Response.json({ error: {} }, { status: 403, headers: { 'x-request-id': sitesToken } }),
+    async () => Response.json({ data: {} }, { status: 307, headers: { Location: baseUrl } }),
+    async () => Object.defineProperty(Response.json({ data: {} }), 'redirected', { value: true }),
+    async () => {
+      throw new Error(sitesToken);
+    },
+  ]) {
+    const client = new OnePay({ baseUrl: siteUrl, apiKey, sitesToken, fetch });
+    await assert.rejects(client.project(), (error) => {
+      assert.ok(error instanceof OnePayError);
+      assert.ok(['invalid_response', 'network_error'].includes(error.code));
+      assert.ok(
+        ![inspect(error), JSON.stringify(error), String(error)].some((s) => s.includes(sitesToken)),
+      );
+      return true;
+    });
+  }
 });

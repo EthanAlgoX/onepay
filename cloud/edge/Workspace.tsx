@@ -1,0 +1,562 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+
+type Project = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  offer: { free: number; pack: number; cny: number; usd: number };
+};
+type Order = {
+  id: string;
+  status: 'paid' | 'pending' | 'refunded' | 'cancelled';
+  customerId: string;
+  createdAt: string;
+  amount: number;
+  currency: 'CNY' | 'USD';
+  remaining: number;
+  fee: number;
+};
+type Total = { count: number; amount: number; fee: number; net: number };
+type Detail = {
+  project: Project;
+  orders: Order[];
+  balance: { available: number; free: number; alipay: number; creem: number };
+  totals: Record<'CNY' | 'USD', Total>;
+};
+type Task = { taskId: string; text: string };
+const offer = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
+const samples = [
+  '在目前这个阶段，我们将会对这个问题的解决方案进行一个详细的说明。',
+  '在接下来的时间里，我们将会对有关于产品体验的反馈进行整理。',
+  '与此同时，请大家务必记得对这个事情进行一下讨论。',
+];
+const money = (unit: 'USD' | 'CNY', n: number) => (unit === 'USD' ? '$' : '¥') + (n / 100).toFixed(2);
+const labels = { paid: '已支付', pending: '待确认', cancelled: '已取消', refunded: '已退款' };
+const uuid = () => crypto.randomUUID();
+
+async function call<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch('/console/projects' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
+    redirect: 'error',
+  });
+  const result = (await response.json()) as { data: T; error?: { message?: string } };
+  if (!response.ok)
+    throw Object.assign(new Error(result.error?.message || '请求失败'), { status: response.status });
+  return result.data;
+}
+
+export default function Workspace() {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [detail, setDetail] = useState<Detail>();
+  const [newProject, setNew] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [alert, setAlert] = useState('');
+  const [key, setKey] = useState('');
+  const [name, setName] = useState('CopyLab');
+  const [prompt, setPrompt] = useState(offer);
+  const [text, setText] = useState(samples[0]);
+  const [result, setResult] = useState('');
+  const [note, setNote] = useState('');
+  const [choosing, choose] = useState(false);
+  const [selected, select] = useState('');
+  const task = useRef<Task | null>(null);
+  const idem = useRef<Record<string, string>>({});
+  const locked = useRef(false);
+  const p = detail?.project;
+  const id = p?.id;
+  const url = '/' + id;
+  const pending = detail?.orders.find(
+    (o) => o.id === selected && o.status === 'pending' && o.customerId === 'demo-buyer',
+  );
+  const config =
+    key && typeof window !== 'undefined'
+      ? 'ONEPAY_CLOUD_URL=' + window.location.origin + '\nONEPAY_CLOUD_KEY=' + key
+      : '';
+  async function work(fn: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setAlert('');
+    try {
+      await fn();
+    } catch (error) {
+      setAlert(
+        error instanceof Error && 'status' in error
+          ? error.message
+          : '暂时无法连接云端。请检查登录状态或刷新订单后再试。',
+      );
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+  function clear() {
+    setKey('');
+    setText(samples[0]);
+    setResult('');
+    setNote('');
+    select('');
+    choose(false);
+    task.current = null;
+    idem.current = {};
+  }
+  async function load(target?: string) {
+    const { projects: list } = await call<{ projects: Project[] }>('');
+    const current = target ?? list[0]?.id;
+    const view = current ? await call<Detail>('/' + current) : undefined;
+    setProjects(list);
+    setDetail(view);
+    setNew(!view);
+    setLoaded(true);
+  }
+  useEffect(() => {
+    void work(() => load());
+  }, []);
+  useEffect(() => {
+    if (!key) return;
+    const hide = window.setTimeout(() => setKey(''), 60_000);
+    return () => window.clearTimeout(hide);
+  }, [key]);
+  async function create() {
+    const issued = await call<{ project: Project; apiKey: string }>('', { name, prompt });
+    clear();
+    setKey(issued.apiKey);
+    await load(issued.project.id);
+  }
+  async function run(job: Task) {
+    task.current = job;
+    try {
+      const done = await call<Detail & { result: string }>(url + '/run', job);
+      setDetail(done);
+      setResult(done.result);
+      setText(samples[(samples.indexOf(job.text) + 1) % samples.length]);
+      setNote('任务已完成，剩余 ' + done.balance.available + ' 次。');
+      task.current = null;
+      choose(false);
+      select('');
+    } catch (e) {
+      if ((e as { status?: number }).status !== 402) throw e;
+      setNote('次数用完了。模拟购买后将继续这段文案。');
+      choose(true);
+    }
+  }
+  async function checkout(channel: string) {
+    idem.current[channel] ??= uuid();
+    const d = await call<Detail & { selectedId: string }>(url + '/checkout', {
+      channel,
+      requestId: idem.current[channel],
+    });
+    idem.current = {};
+    setDetail(d);
+    select(d.selectedId);
+    choose(false);
+  }
+  async function decide(order: string, action: 'pay' | 'cancel' | 'refund') {
+    const d = await call<Detail>(url + '/' + action, { id: order });
+    setDetail(d);
+    select('');
+    choose(false);
+    idem.current = {};
+    const current = d.orders.find((o) => o.id === order);
+    if (action === 'pay' && current?.status === 'paid') {
+      if (task.current) await run(task.current);
+      else setNote('模拟付款成功，剩余 ' + d.balance.available + ' 次。');
+    } else {
+      task.current = null;
+      setNote(
+        action === 'refund'
+          ? '已收回本单未使用的次数。'
+          : action === 'cancel'
+            ? '已取消订单，未扣次。'
+            : '订单状态已更新，请核对明细。',
+      );
+    }
+  }
+  return (
+    <div className="screen">
+      <header>
+        <div className="bar">
+          <div className="brand">
+            <img src="/favicon.svg" width="32" height="32" alt="" />
+            OnePay <span>云端工作台</span>
+          </div>
+          <a href="https://github.com/EthanAlgoX/onepay" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        </div>
+      </header>
+      <main>
+        <div className="kicker">
+          <span className="dot" /> 云端模拟环境 · 不会扣款
+        </div>
+        <div className="between head">
+          <h1>{newProject ? '创建测试项目' : p?.name || '开发者控制台'}</h1>
+          {loaded && projects.length > 0 && (
+            <div className="actions">
+              <select
+                disabled={busy}
+                aria-label="切换项目"
+                value={id || ''}
+                onChange={(e) => {
+                  const target = e.target.value;
+                  void work(async () => {
+                    clear();
+                    await load(target);
+                  });
+                }}
+              >
+                {projects.map((x) => (
+                  <option value={x.id} key={x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                disabled={busy}
+                onClick={() => {
+                  setNew(!newProject);
+                  setName('');
+                  setAlert('');
+                  clear();
+                }}
+              >
+                {newProject ? '返回项目' : '新建项目'}
+              </button>
+            </div>
+          )}
+        </div>
+        {alert && (
+          <div role="alert" className="alert">
+            {alert}{' '}
+            <button disabled={busy} onClick={() => work(() => load(id))}>
+              刷新
+            </button>
+          </div>
+        )}
+        {!loaded && !alert && <p>正在读取云端项目…</p>}
+        {key && (
+          <aside className="card secure">
+            <h2>保存项目密钥</h2>
+            <p>密钥只在本次生成时显示，60 秒后自动隐藏。仅放在服务端，请勿发送给他人。</p>
+            <details>
+              <summary>显示项目配置</summary>
+              <pre>{config}</pre>
+            </details>
+            <div className="actions">
+              <button
+                onClick={() =>
+                  work(async () => {
+                    await navigator.clipboard.writeText(config);
+                    setNote('配置已复制。');
+                  })
+                }
+              >
+                复制配置
+              </button>
+              <button onClick={() => setKey('')}>已保存，隐藏密钥</button>
+            </div>
+            <p className="sub">
+              私有站点的外部 API 请求还需独立的站点访问凭据。仅在本页面体验无需配置。
+            </p>
+          </aside>
+        )}
+        {newProject ? (
+          <div className="grid create">
+            <form
+              className="card stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void work(create);
+              }}
+            >
+              <h2>一句话配置收费</h2>
+              <label>
+                项目名
+                <input
+                  placeholder="例如 CopyLab"
+                  required
+                  value={name}
+                  maxLength={60}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label>
+                收费指令
+                <textarea
+                  required
+                  value={prompt}
+                  maxLength={1000}
+                  rows={4}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+              </label>
+              <button className="primary" disabled={busy}>
+                创建项目
+              </button>
+            </form>
+            <section className="card stack guide">
+              <h2>从试用到付费</h2>
+              <p>写明每位用户的免费次数、一个次数包的用量，以及人民币和美元的价格。</p>
+              <p>
+                创建项目后，使用内置的 CopyLab 测试付费墙。可以分别模拟支付宝和 Creem
+                支付，核对两种币种的服务费和余额。
+              </p>
+              <p>每个账号最多创建 10 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。</p>
+            </section>
+          </div>
+        ) : (
+          detail &&
+          p && (
+            <>
+              <div className="between description">
+                <p>
+                  免费 {p.offer.free} 次 · 每包 {p.offer.pack} 次 · 支付宝 {money('CNY', p.offer.cny)} ·
+                  Creem {money('USD', p.offer.usd)}
+                </p>
+                <button className="link" disabled={busy} onClick={() => work(() => load(id))}>
+                  刷新订单
+                </button>
+              </div>
+              <div className="grid">
+                <section className="card stack editor">
+                  <div className="between">
+                    <h2>CopyLab 文案精简</h2>
+                    <strong className="pill">剩余 {detail.balance.available} 次</strong>
+                  </div>
+                  <p className="sub">
+                    测试用户 demo-buyer · 试用 {detail.balance.free} 次 · 已购{' '}
+                    {detail.balance.alipay + detail.balance.creem} 次
+                  </p>
+                  {!p.enabled && <p className="alert">项目已暂停，请先恢复项目。</p>}
+                  {!choosing && !pending ? (
+                    <>
+                      <label>
+                        原文
+                        <textarea
+                          rows={3}
+                          maxLength={1000}
+                          disabled={busy}
+                          value={text}
+                          onChange={(e) => setText(e.target.value)}
+                        />
+                      </label>
+                      <div className="actions">
+                        <button
+                          className="primary"
+                          disabled={!text.trim() || busy || !p.enabled}
+                          onClick={() =>
+                            work(() =>
+                              run(task.current?.text === text ? task.current : { taskId: uuid(), text }),
+                            )
+                          }
+                        >
+                          精简文案
+                        </button>
+                        <button
+                          disabled={!p.enabled || busy}
+                          onClick={() => {
+                            setNote('');
+                            task.current = null;
+                            choose(true);
+                          }}
+                        >
+                          购买次数包
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="stack payment">
+                      {pending ? (
+                        <>
+                          <h3>确认模拟订单</h3>
+                          <p>
+                            {pending.currency === 'CNY' ? '支付宝' : 'Creem'} ·{' '}
+                            {money(pending.currency, pending.amount)} · {p.offer.pack} 次
+                          </p>
+                          <div className="actions">
+                            <button
+                              disabled={busy || !p.enabled}
+                              className="primary"
+                              onClick={() => work(() => decide(pending.id, 'pay'))}
+                            >
+                              确认模拟支付
+                            </button>
+                            <button
+                              disabled={busy}
+                              onClick={() => work(() => decide(pending.id, 'cancel'))}
+                            >
+                              取消订单
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <h3>选择模拟渠道 · {p.offer.pack} 次</h3>
+                          <button
+                            disabled={busy || !p.enabled}
+                            onClick={() => work(() => checkout('alipay'))}
+                          >
+                            支付宝　{money('CNY', p.offer.cny)}
+                          </button>
+                          <button
+                            disabled={busy || !p.enabled}
+                            onClick={() => work(() => checkout('creem'))}
+                          >
+                            Creem　{money('USD', p.offer.usd)}
+                          </button>
+                          <button
+                            className="link"
+                            disabled={busy}
+                            onClick={() => {
+                              task.current = null;
+                              choose(false);
+                              setNote('');
+                              idem.current = {};
+                            }}
+                          >
+                            返回
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {note && (
+                    <p role="status" className="note">
+                      {note}
+                    </p>
+                  )}
+                  {result && (
+                    <div className="output">
+                      <h3>精简结果</h3>
+                      <p>{result}</p>
+                    </div>
+                  )}
+                </section>
+                <div className="stats">
+                  {(['CNY', 'USD'] as const).map((unit) => {
+                    const total = detail.totals[unit];
+                    return (
+                      <article key={unit} className="card">
+                        <div className="between">
+                          <h3>
+                            {unit === 'CNY' ? '支付宝' : 'Creem'} · {unit}
+                          </h3>
+                          <span className="sub">已支付 {total.count} 笔</span>
+                        </div>
+                        <b className="sum">{money(unit, total.amount)}</b>
+                        <p className="sub">
+                          服务费试算 {money(unit, total.fee)}　预计净额 {money(unit, total.net)}
+                        </p>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+              <section className="card orders">
+                <div className="between">
+                  <h2>订单明细</h2>
+                  <span className="sub">最近 50 笔</span>
+                </div>
+                {detail.orders.length === 0 && (
+                  <p>尚无订单。先体验一次文案精简，或直接购买模拟次数包。</p>
+                )}
+                {detail.orders.map((o) => (
+                  <article className="row" key={o.id}>
+                    <div>
+                      <b>
+                        {o.currency === 'CNY' ? '支付宝' : 'Creem'} · {money(o.currency, o.amount)}
+                      </b>{' '}
+                      <small>{labels[o.status]}</small>
+                      <p className="sub">
+                        {o.customerId} ·{' '}
+                        {new Date(o.createdAt).toISOString().slice(0, 16).replace('T', ' ')} UTC
+                      </p>
+                      <details>
+                        <summary>订单编号</summary>
+                        <code>{o.id}</code>
+                      </details>
+                    </div>
+                    <div className="actions">
+                      <span>余 {o.remaining} 次</span>
+                      {o.status === 'paid' && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            if (confirm('模拟退款将收回本单剩余的 ' + o.remaining + ' 次，确定继续吗？'))
+                              void work(() => decide(o.id, 'refund'));
+                          }}
+                        >
+                          模拟退款
+                        </button>
+                      )}
+                      {o.status === 'pending' && o.customerId === 'demo-buyer' && (
+                        <button
+                          disabled={busy}
+                          onClick={() => {
+                            select(o.id);
+                            choose(false);
+                            setNote('');
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                        >
+                          查看待付订单
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </section>
+              <details className="card manage">
+                <summary>项目设置与 API 密钥</summary>
+                <p>
+                  项目编号 <code>{p.id}</code>
+                </p>
+                <div className="actions">
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      work(async () => {
+                        setDetail(await call<Detail>(url + '/status', { enabled: !p.enabled }));
+                        setNote('项目状态已更新。');
+                      })
+                    }
+                  >
+                    {p.enabled ? '暂停项目' : '恢复项目'}
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm('旧密钥将立即失效。确定轮换项目密钥？'))
+                        void work(async () => {
+                          const info = await call<{ apiKey: string }>(url + '/rotate', {});
+                          setKey(info.apiKey);
+                          window.scrollTo({ top: 0 });
+                        });
+                    }}
+                  >
+                    轮换项目密钥
+                  </button>
+                </div>
+              </details>
+            </>
+          )
+        )}
+        <footer>
+          <p>云端测试账本 · 服务费按 1% 试算 · 不产生真实交易</p>
+          <a
+            href="https://github.com/EthanAlgoX/onepay/blob/main/docs/cloud.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            开发者文档
+          </a>
+        </footer>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,316 @@
+// Cloudflare Worker adapter. Each project is one versioned, bounded D1 row.
+// All balance changes and the order/reservation that caused them commit together.
+import { createBook } from './book.mjs';
+import { checkoutPage } from '../pages.mjs';
+
+const encoder = new TextEncoder();
+const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const hash = async (value) =>
+  hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
+const buyer = 'demo-buyer';
+function fail(status, code, message) {
+  throw Object.assign(Error(message), { status, code });
+}
+function check(ok, message = '请求参数不正确。') {
+  if (!ok) fail(400, 'invalid_request', message);
+}
+function fields(obj, keys) {
+  check(
+    obj &&
+      typeof obj === 'object' &&
+      !Array.isArray(obj) &&
+      Object.keys(obj).every((k) => keys.includes(k)),
+  );
+}
+const missing = () => fail(404, 'not_found', '项目或资源不存在。');
+const denied = () => fail(401, 'unauthorized', '请检查登录状态或项目密钥。');
+const originCheck = (request, origin) => {
+  if (request.headers.get('origin') !== origin) fail(403, 'invalid_origin', '仅允许本站操作。');
+};
+const dto = (r) => ({
+  id: r.id,
+  name: r.name,
+  offer: JSON.parse(r.offer),
+  enabled: !!r.enabled,
+  channels: ['alipay', 'creem'],
+  feeBps: 100,
+  mode: 'test',
+});
+async function body(request, form = false) {
+  const type = form ? 'application/x-www-form-urlencoded' : 'application/json';
+  if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== type)
+    fail(415, 'content_type', '请求格式错误。');
+  const reader = request.body?.getReader();
+  let size = 0,
+    raw = '';
+  const decoder = new TextDecoder();
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > 16384) {
+      await reader.cancel();
+      fail(413, 'payload_too_large', '请求过大。');
+    }
+    raw += decoder.decode(value, { stream: true });
+  }
+  raw += decoder.decode();
+  if (form) {
+    const params = new URLSearchParams(raw);
+    const data = Object.fromEntries(params);
+    check(Object.keys(data).length === params.size);
+    return data;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    fail(400, 'invalid_json', '无效的 JSON。');
+  }
+}
+async function projectOp(db, origin, where, params, operation, authByKey = false) {
+  // Authenticate again after each lost race, including changes to the key or project status.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const row = await db
+      .prepare('SELECT * FROM projects WHERE ' + where)
+      .bind(...params)
+      .first();
+    if (!row) {
+      if (authByKey) denied();
+      missing();
+    }
+    const state = JSON.parse(row.state),
+      project = dto(row);
+    const book = createBook(project, state, origin);
+    const result = await operation(book, project, row);
+    const updated = JSON.stringify(state);
+    if (row.state === updated && !row.changed) return result;
+    if (encoder.encode(updated).length > 1_000_000)
+      fail(409, 'demo_capacity', '演示账本已满，请另建项目。');
+    const write = await db
+      .prepare(
+        'UPDATE projects SET state=?, auth=?, enabled=?, revision=revision+1 WHERE id=? AND revision=?',
+      )
+      .bind(updated, row.auth, row.enabled, row.id, row.revision)
+      .run();
+    if (write.meta.changes === 1) return result;
+  }
+  fail(409, 'busy', '项目更新较多，请稍后用同一任务号重试。');
+}
+
+function apiCall(book, project, path, post, data, key, query) {
+  if (!post && path === '/v1/project') return project;
+  let found = path.match(/^\/v1\/customers\/([^/]+)\/balance$/);
+  if (found && !post) return book.balance(found[1]);
+  if (path === '/v1/orders' && !post) {
+    const filter = Object.fromEntries(query);
+    check(Object.keys(filter).length === query.size);
+    return book.listOrders(filter);
+  }
+  if (path === '/v1/checkouts' && post) return book.checkout(data, key);
+  found = path.match(/^\/v1\/orders\/([^/]+)(\/refund)?$/);
+  if (found && !post && !found[2]) return book.order(found[1]);
+  if (found && post && found[2]) {
+    fields(data, []);
+    return book.refund(found[1]);
+  }
+  if (path === '/v1/reservations' && post) return book.reserve(data);
+  found = path.match(/^\/v1\/reservations\/([^/]+)(?:\/(commit|release))?$/);
+  if (found && post === !!found[2]) {
+    fields(data, []);
+    return book.settle(found[1], found[2]);
+  }
+  missing();
+}
+
+async function portal(db, origin, path, post, data, user, parsePrompt, rewrite) {
+  if (!user) denied();
+  const owner = await hash('onepay-owner/' + user);
+  if (path === '/console/projects') {
+    if (!post) {
+      const { results } = await db
+        .prepare(
+          'SELECT id,name,offer,enabled FROM projects WHERE owner=? ORDER BY created DESC,id DESC',
+        )
+        .bind(owner)
+        .all();
+      return { projects: results.map(dto) };
+    }
+    fields(data, ['name', 'prompt']);
+    const name = typeof data.name === 'string' && data.name.trim();
+    check(name && name.length <= 60 && !/[\x00-\x1f]/.test(name), '请填写 1 至 60 字的项目名。');
+    let offer;
+    try {
+      offer = parsePrompt(data.prompt);
+    } catch (e) {
+      fail(400, 'invalid_offer', e.message);
+    }
+    const key = 'op_test_' + random(32),
+      id = 'prj_' + random(16);
+    const result = await db
+      .prepare(
+        `INSERT INTO projects(id,owner,name,offer,auth,created)
+    SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM projects WHERE owner=?) < 10
+    ON CONFLICT(owner,name) DO NOTHING`,
+      )
+      .bind(id, owner, name, JSON.stringify(offer), await hash(key), Date.now(), owner)
+      .run();
+    if (!result.meta.changes) fail(409, 'project_conflict', '项目重名或已达到 10 个测试项目的上限。');
+    return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
+  }
+  const route = path.match(
+    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund))?$/,
+  );
+  if (!route || post !== !!route[2]) missing();
+  const action = route[2];
+  return projectOp(db, origin, 'id=? AND owner=?', [route[1], owner], async (book, project, row) => {
+    const summary = () => ({
+      project,
+      balance: book.balance(buyer),
+      totals: book.totals(),
+      orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
+    });
+    if (!post) return summary();
+    if (action === 'rotate') {
+      fields(data, []);
+      const apiKey = 'op_test_' + random(32);
+      row.auth = await hash(apiKey);
+      row.changed = true;
+      return { project, apiKey };
+    }
+    if (action === 'status') {
+      fields(data, ['enabled']);
+      check(typeof data.enabled === 'boolean');
+      row.enabled = Number(data.enabled);
+      project.enabled = data.enabled;
+      row.changed = true;
+      return summary();
+    }
+    if (action === 'run') {
+      fields(data, ['taskId', 'text']);
+      check(typeof data.taskId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/.test(data.taskId));
+      check(
+        typeof data.text === 'string' && data.text.trim() && data.text.length <= 1000,
+        '请输入 1 至 1000 字的文案。',
+      );
+      const hold = book.reserve(
+        { customerId: buyer, taskId: 'copylab:' + data.taskId },
+        await hash(data.text),
+      );
+      const result = rewrite(data.text);
+      check(result?.trim(), '请更换示例重试。');
+      book.settle(hold.id, 'commit');
+      return { ...summary(), result };
+    }
+    if (action === 'checkout') {
+      fields(data, ['channel', 'requestId']);
+      const order = book.checkout({ channel: data.channel, customerId: buyer }, data.requestId);
+      return { ...summary(), selectedId: order.id };
+    }
+    fields(data, ['id']);
+    if (action === 'refund') book.refund(data.id);
+    else {
+      const order = book.order(data.id);
+      if (order.customerId !== buyer) missing();
+      const token = order.checkoutUrl.split('/').at(-1);
+      const { nonce } = book.page(token);
+      book.page(token, action, nonce);
+    }
+    return summary();
+  });
+}
+
+export async function handle(request, db, ownerId, parsePrompt, rewrite) {
+  const requestId = crypto.randomUUID();
+  const headers = {
+    'X-Request-Id': requestId,
+    'Cache-Control': 'private, no-store',
+    'Referrer-Policy': 'strict-origin',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Robots-Tag': 'noindex,nofollow',
+  };
+  const json = (data, status = 200) => Response.json(data, { status, headers });
+  try {
+    const url = new URL(request.url),
+      path = url.pathname,
+      origin = url.origin;
+    const post = request.method === 'POST';
+    if (!post && request.method !== 'GET') fail(405, 'method_not_allowed', '仅支持 GET 或 POST。');
+    if (url.search && (post || path !== '/v1/orders')) check(false);
+    if (!db) fail(503, 'unavailable', '数据库暂不可用。');
+    if (path === '/healthz' && !post) {
+      await db.prepare('SELECT id FROM projects LIMIT 1').first();
+      return json({ ok: true, version: '0.5.1', mode: 'test', planMode: 'mock', storage: 'd1' });
+    }
+    if (path.startsWith('/console/')) {
+      if (post) originCheck(request, origin);
+      return json({
+        data: await portal(
+          db,
+          origin,
+          path,
+          post,
+          post ? await body(request) : {},
+          ownerId,
+          parsePrompt,
+          rewrite,
+        ),
+      });
+    }
+    if (path.startsWith('/checkout/')) {
+      if (post) originCheck(request, origin);
+      const token = path.slice('/checkout/'.length);
+      if (!/^prj_[a-f0-9]{32}\.[a-f0-9-]{36}$/.test(token)) missing();
+      const form = post ? await body(request, true) : {};
+      fields(form, ['action', 'nonce']);
+      if (post) check(['pay', 'cancel'].includes(form.action) && typeof form.nonce === 'string');
+      const page = await projectOp(db, origin, 'id=?', [token.split('.')[0]], (book) =>
+        book.page(token, form.action, form.nonce),
+      );
+      if (post) return new Response(null, { status: 303, headers: { ...headers, Location: path } });
+      return new Response(checkoutPage(page), {
+        headers: {
+          ...headers,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy':
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        },
+      });
+    }
+    if (!path.startsWith('/v1/')) missing();
+    if (request.headers.has('origin')) fail(403, 'server_only', '项目密钥仅用于服务端。');
+    const key = request.headers.get('authorization')?.match(/^Bearer (op_test_[0-9a-f]{64})$/)?.[1];
+    if (!key) denied();
+    const data = post ? await body(request) : {};
+    const result = await projectOp(
+      db,
+      origin,
+      'auth=?',
+      [await hash(key)],
+      (book, project) =>
+        apiCall(
+          book,
+          project,
+          path,
+          post,
+          data,
+          request.headers.get('idempotency-key'),
+          url.searchParams,
+        ),
+      true,
+    );
+    return json({ data: result });
+  } catch (e) {
+    const safe =
+      Number.isInteger(e?.status) && e.status >= 400 && e.status <= 503 && typeof e.code === 'string';
+    return json(
+      {
+        error: safe
+          ? { code: e.code, message: e.message }
+          : { code: 'internal_error', message: '请求未完成，请稍后重试。' },
+        requestId,
+      },
+      safe ? e.status : 500,
+    );
+  }
+}

@@ -18,10 +18,11 @@ const hash = (...parts: string[]) => createHash('sha256').update(JSON.stringify(
 export async function connectCloud(session: string) {
   const apiKey = process.env.ONEPAY_CLOUD_KEY;
   const baseUrl = process.env.ONEPAY_CLOUD_URL;
-  if (!apiKey && !baseUrl) return;
+  const sitesToken = process.env.ONEPAY_SITES_TOKEN;
+  if (!apiKey && !baseUrl && !sitesToken) return;
   if (!apiKey || !baseUrl || process.env.ONEPAY_LOCAL_KEY || process.env.ONEPAY_ALLOW_SANDBOX === '1')
     throw new Problem('云端测试需要同时配置地址和项目密钥，不能混用控制台同步或官方沙箱。', 503);
-  const client = new OnePay({ baseUrl, apiKey });
+  const client = new OnePay({ baseUrl, apiKey, sitesToken });
   const project = await client.project();
   if (
     project.mode !== 'test' ||

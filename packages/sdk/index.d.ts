@@ -3,6 +3,8 @@ export interface OnePayOptions {
   baseUrl: string;
   /** Secret project test key, never a browser credential. */
   apiKey: string;
+  /** Raw server token for a private https://<slug>.<unique>.chatgpt.site origin only. */
+  sitesToken?: string;
   fetch?: typeof globalThis.fetch;
   /** Per-request deadline, in milliseconds. Defaults to 10000. */
   timeoutMs?: number;

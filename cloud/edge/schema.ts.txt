@@ -1,0 +1,13 @@
+import { sqliteTable, text, integer, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const projects = sqliteTable("projects", {
+  id: text("id").primaryKey(),
+  owner: text("owner").notNull(),
+  name: text("name").notNull(),
+  offer: text("offer").notNull(),
+  auth: text("auth").notNull().unique(),
+  enabled: integer("enabled").notNull().default(1),
+  revision: integer("revision").notNull().default(0),
+  state: text("state").notNull().default("{}"),
+  created: integer("created").notNull(),
+}, t => [uniqueIndex("project_owner_name").on(t.owner, t.name)]);

@@ -34,7 +34,10 @@
 | --- | --- |
 | `ONEPAY_API_KEY` | 必填。使用服务端签发的项目测试密钥，前缀为 `op_test_`。不接受管理密钥 |
 | `ONEPAY_BASE_URL` | 默认 `http://127.0.0.1:8787`。远程服务使用 HTTPS，填写源站地址，不加 `/v1` |
+| `ONEPAY_SITES_TOKEN` | 仅连接私有 ChatGPT Site 时注入对应站点的令牌原文，不加 `Bearer` 前缀。其他部署省略此变量，不要设为空字符串 |
 | `ONEPAY_MCP_ALLOW_WRITES` | 默认为关闭。仅值 `1` 注册写入工具，改动后重启子进程 |
+
+私有站点请核对 `ONEPAY_BASE_URL` 是可信的 `https://<slug>.<unique>.chatgpt.site`，不可带端口（含显式 `:443`）、路径或重定向。站点令牌仅通过子进程环境注入，不作为工具参数。平台验证并移除 `OAI-Sites-Authorization`，OnePay 仍用 `Authorization` 中的项目密钥认证。站点令牌不提供用户身份，也不能附在链接中让买家访问私有收银台。
 
 请直接使用 `node packages/mcp/index.js` 启动，避免包管理器的额外输出干扰 JSON-RPC。程序等待客户端通过标准输入发送消息，标准输出保留给协议。它不会监听公网端口。
 

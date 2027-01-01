@@ -16,7 +16,22 @@
 
 Open the [interactive tutorial](https://ethanalgox.github.io/onepay/). Click **精简文案** twice. The first rewrite uses the free trial. The second pauses until you choose Alipay or Creem and click **确认模拟支付**. The rewrite resumes and the pack has **19 credits** left. Use **模拟退款** to revoke the unused credits.
 
-The [educational example](docs/playground) runs in your browser and clears all data on reload. It uses the project's pricing parser and CopyLab rewrite function. It has no login, payment gateway or server-side API. For persistent projects and the developer API, start the self-hosted service below.
+The [educational example](docs/playground) runs in your browser and clears all data on reload. It uses the project's pricing parser and CopyLab rewrite function. It has no login, payment gateway or server-side API. For a persistent ledger and the developer API, choose a deployment.
+
+| Goal | Sign-in and storage | Guide |
+| --- | --- | --- |
+| Test a pricing prompt on your phone and inspect orders on another device | ChatGPT account and D1 | [Private Sites workspace](deploy/sites/README.md) |
+| Let developers register, manage plans and export CSV files | Instance accounts and a persistent SQLite volume | [Self-hosted portal](#start-the-portal) |
+
+Each deployment has its own ledger. Both support the SDK, MCP and generated apps. A private Site also requires service access for external clients and browser access for checkout.
+
+<details>
+<summary>Private workspace on desktop and mobile</summary>
+
+<a href="docs/images/sites-console.png"><img src="docs/images/sites-console.png" width="76%" align="top" alt="Test balance, separate currency totals and orders"></a>
+<a href="docs/images/sites-mobile.png"><img src="docs/images/sites-mobile.png" width="20%" align="top" alt="Mobile workspace with simulated payments and a refund"></a>
+
+</details>
 
 ## Start the portal
 

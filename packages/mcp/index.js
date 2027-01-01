@@ -82,9 +82,13 @@ function safeError(cause) {
 }
 
 async function main() {
-  const { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: baseUrl = 'http://127.0.0.1:8787' } = process.env;
+  const {
+    ONEPAY_API_KEY: apiKey,
+    ONEPAY_BASE_URL: baseUrl = 'http://127.0.0.1:8787',
+    ONEPAY_SITES_TOKEN: sitesToken,
+  } = process.env;
   if (!/^op_test_[0-9a-f]{64}$/.test(apiKey ?? '')) throw new Error();
-  const api = new OnePay({ apiKey, baseUrl });
+  const api = new OnePay({ apiKey, baseUrl, sitesToken });
   const server = new McpServer(
     { name: 'onepay', version: '0.4.0' },
     {
@@ -202,6 +206,8 @@ async function main() {
 }
 
 main().catch(() => {
-  process.stderr.write('OnePay MCP startup failed. Check ONEPAY_API_KEY and ONEPAY_BASE_URL.\n');
+  process.stderr.write(
+    'OnePay MCP startup failed. Check ONEPAY_API_KEY, ONEPAY_BASE_URL and optional ONEPAY_SITES_TOKEN.\n',
+  );
   process.exitCode = 1;
 });

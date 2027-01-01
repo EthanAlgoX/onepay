@@ -23,6 +23,22 @@ function serviceOrigin(input) {
   return url.origin;
 }
 
+function validateSitesToken(baseUrl, token) {
+  if (token === undefined) return;
+  // Check the original input before URL normalization can hide a port or encoded label.
+  if (!/^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){2}chatgpt\.site\/?$/i.test(baseUrl)) {
+    throw new TypeError('sitesToken requires an HTTPS ChatGPT Site origin with no port.');
+  }
+  if (
+    typeof token !== 'string' ||
+    token.length > 8192 ||
+    !/^[a-zA-Z0-9._~+/-]+=*$/.test(token) ||
+    /^op_(?:test|admin)_[a-f0-9]{64}$/i.test(token)
+  ) {
+    throw new TypeError('A raw Sites access token is required.');
+  }
+}
+
 function identifier(name, value) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value)) {
     throw new TypeError(name + ' must be a valid OnePay identifier.');
@@ -38,10 +54,11 @@ function safeText(value, fallback) {
 export class OnePay {
   #origin;
   #key;
+  #sitesToken;
   #fetch;
   #timeout;
 
-  constructor({ baseUrl, apiKey, fetch = globalThis.fetch, timeoutMs = 10000 } = {}) {
+  constructor({ baseUrl, apiKey, sitesToken, fetch = globalThis.fetch, timeoutMs = 10000 } = {}) {
     this.#origin = serviceOrigin(baseUrl);
     if (typeof apiKey !== 'string' || !/^op_test_[a-f0-9]{64}$/.test(apiKey)) {
       throw new TypeError('A valid OnePay project test key is required.');
@@ -50,6 +67,8 @@ export class OnePay {
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
       throw new TypeError('timeoutMs must be a positive 32-bit integer.');
     }
+    validateSitesToken(baseUrl, sitesToken);
+    this.#sitesToken = sitesToken;
     this.#key = apiKey;
     this.#fetch = fetch;
     this.#timeout = timeoutMs;
@@ -59,6 +78,7 @@ export class OnePay {
   async #request(path, body, idempotencyKey) {
     const signal = AbortSignal.timeout(this.#timeout);
     const bearer = 'Bearer ' + this.#key;
+    const sitesBearer = this.#sitesToken && 'Bearer ' + this.#sitesToken;
     let response, payload;
     try {
       response = await this.#fetch(this.#origin + '/v1' + path, {
@@ -69,13 +89,23 @@ export class OnePay {
         headers: {
           Accept: 'application/json',
           Authorization: bearer,
+          ...(sitesBearer && { 'OAI-Sites-Authorization': sitesBearer }),
           ...(body && { 'Content-Type': 'application/json' }),
           ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }),
         },
         body: body ? JSON.stringify(body) : undefined,
         signal,
       });
+      if (response.redirected || (response.status >= 300 && response.status < 400)) throw Error();
       payload = await response.json();
+      // Reject echoed site credentials before exposing data, errors or request IDs.
+      if (
+        this.#sitesToken &&
+        (JSON.stringify(payload).includes(this.#sitesToken) ||
+          response.headers.get('x-request-id')?.includes(this.#sitesToken))
+      ) {
+        throw Error();
+      }
     } catch {
       if (signal.aborted) throw new OnePayError(0, 'timeout', 'OnePay request timed out.');
       if (!response) throw new OnePayError(0, 'network_error', 'OnePay connection failed.');

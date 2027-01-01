@@ -8,6 +8,7 @@
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
+  <a href="deploy/sites/README.md">私有云工作台</a> ·
   <a href="packages/sdk">SDK</a> ·
   <a href="packages/mcp">MCP</a> ·
   <a href="docs/onepay-demo.mp4">52 秒演示</a> ·
@@ -33,7 +34,22 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 2. 选 **支付宝** 或 **Creem**，确认模拟支付。原任务继续执行，20 次包还剩 **19 次**。
 3. 在「订单明细」里核对金额、服务费试算和剩余次数。点 **模拟退款** 收回未使用的次数。
 
-这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。要使用持久账本、开发者 API、SDK 或 MCP，请启动下方的自托管服务。
+这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。需要保留订单时，可以选择以下两种部署方式。
+
+| 用途 | 登录和存储 | 接入方式 |
+| --- | --- | --- |
+| 用手机验证定价、模拟退款，回电脑继续看账 | ChatGPT 登录，独立 D1 数据库 | [部署私有云工作台](deploy/sites/README.md) |
+| 让多位开发者自行注册，管理套餐或导出 CSV | 实例账号，SQLite 持久卷 | [启动自托管门户](#快速开始) |
+
+两种服务均提供项目 API，可以接入 SDK、MCP 和生成的项目副本。私有工作台还需要站点访问权限。不同部署各自记账。
+
+<details>
+<summary>查看私有云工作台的电脑和手机实测截图</summary>
+
+<a href="docs/images/sites-console.png"><img src="docs/images/sites-console.png" width="76%" align="top" alt="OnePay 工作台显示剩余 19 次、双币种试算和订单明细"></a>
+<a href="docs/images/sites-mobile.png"><img src="docs/images/sites-mobile.png" width="20%" align="top" alt="手机上查看模拟支付、取消和退款记录"></a>
+
+</details>
 
 ## 快速开始
 

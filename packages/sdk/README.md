@@ -30,6 +30,22 @@ const balance = await client.balance(customerId);
 console.log(project.mode, balance.available);
 ```
 
+## 连接私有 ChatGPT Site
+
+把项目测试密钥和对应站点的访问令牌分别注入可信服务端。SDK 不会自动读取环境变量，可在上方构造函数中增加 `sitesToken`。
+
+```js
+const client = new OnePay({
+  baseUrl: process.env.ONEPAY_BASE_URL,
+  apiKey: process.env.ONEPAY_API_KEY,
+  sitesToken: process.env.ONEPAY_SITES_TOKEN,
+});
+```
+
+- 仅对自己信任的 `https://<slug>.<unique>.chatgpt.site` 使用站点令牌。核对完整域名，不要允许用户输入目标地址。禁止端口（包括显式 `:443`）、路径和重定向。
+- 传入令牌原文，不加 `Bearer ` 前缀。SDK 通过 `OAI-Sites-Authorization` 发送站点令牌，平台验证并移除该请求头。OnePay 仍通过 `Authorization` 接收项目密钥。站点访问权限不提供买家身份，应用仍需自行验证会话。
+- 其他部署省略 `sitesToken` 即可。空字符串会触发配置错误。请勿将令牌放进浏览器、日志、查询参数或收银台链接。买家打开私有站点的收银台时需要自己的访问权限。
+
 ## 预留、扣次和取消
 
 一个业务任务对应一个稳定的 `taskId`。在应用自己的任务表里保证同一时刻只有一个执行者。重复预留可能返回同一个 `reserved` 记录，不能据此判定本次调用拥有独占执行权。

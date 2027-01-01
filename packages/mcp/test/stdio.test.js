@@ -11,6 +11,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 const entry = fileURLToPath(new URL('../index.js', import.meta.url));
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
 const customerId = 'test.customer';
+const siteEnv = {
+  ONEPAY_API_KEY: apiKey,
+  ONEPAY_BASE_URL: 'https://demo-pay.id-123.chatgpt.site',
+  ONEPAY_SITES_TOKEN: 'synthetic_credential_only_123',
+};
 const orderId = 'ord_' + 'a'.repeat(32);
 const reservationId = 'rsv_' + 'b'.repeat(32);
 const createdAt = '2027-01-01T04:30:00.000Z';
@@ -202,11 +207,75 @@ test('write opt-in enables checkout, reservation and resolution without payment 
 });
 
 test('invalid startup settings fail closed and never print credentials or corrupt stdout', () => {
-  for (const env of [{}, { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: 'http://untrusted.invalid' }]) {
+  for (const env of [
+    {},
+    { ONEPAY_API_KEY: apiKey, ONEPAY_BASE_URL: 'http://untrusted.invalid' },
+    { ...siteEnv, ONEPAY_BASE_URL: 'https://billing.example.invalid' },
+    { ...siteEnv, ONEPAY_BASE_URL: siteEnv.ONEPAY_BASE_URL + ':443' },
+    { ...siteEnv, ONEPAY_SITES_TOKEN: '' },
+    { ...siteEnv, ONEPAY_SITES_TOKEN: 'Bearer ' + siteEnv.ONEPAY_SITES_TOKEN },
+  ]) {
     const r = spawnSync(process.execPath, [entry], { env, timeout: 8000, encoding: 'utf8' });
     assert.equal(r.status, 1);
     assert.equal(r.stdout, '');
     assert.equal(r.stderr.includes(apiKey), false);
+    assert.equal(r.stderr.includes(siteEnv.ONEPAY_SITES_TOKEN), false);
     assert.match(r.stderr, /OnePay MCP startup failed/);
+  }
+});
+
+test('Sites authentication stays in the stdio server environment on success and failure', async (t) => {
+  // Replace fetch before loading the server. No DNS or external requests.
+  const mock = `
+    globalThis.fetch = async (url, init) => {
+      const site = process.env.ONEPAY_SITES_TOKEN;
+      const base = process.env.ONEPAY_BASE_URL + '/v1';
+      if (init.redirect !== 'error' ||
+          init.headers.Authorization !== 'Bearer ' + process.env.ONEPAY_API_KEY ||
+          init.headers['OAI-Sites-Authorization'] !== 'Bearer ' + site) {
+        throw new Error('unexpected request');
+      }
+      if (url === base + '/project') return Response.json({ data: ${JSON.stringify(project)} });
+      if (url === base + '/customers/echo/balance') {
+        return Response.json({ data: { ...${JSON.stringify(balance)}, customerId: site } });
+      }
+      return Response.json({ error: { code: site, message: site } }, { status: 403 });
+    };
+  `;
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: ['--import', 'data:text/javascript,' + encodeURIComponent(mock), entry],
+    stderr: 'pipe',
+    env: siteEnv,
+  });
+  const client = new Client({ name: 'onepay-mcp-test', version: '0.4.0' });
+  let stderr = '';
+  transport.stderr.on('data', (chunk) => {
+    stderr += chunk;
+  });
+  const check = (value) => {
+    const text = JSON.stringify(value);
+    assert.ok(!text.includes(siteEnv.ONEPAY_SITES_TOKEN));
+    assert.ok(!text.includes(apiKey));
+  };
+  t.after(async () => {
+    await client.close();
+    check(stderr);
+  });
+  await client.connect(transport);
+  const { tools } = await client.listTools();
+  check(tools);
+  assert.doesNotMatch(JSON.stringify(tools), /sitesToken|ONEPAY_SITES_TOKEN/i);
+  const success = await client.callTool({ name: 'onepay_project', arguments: {} });
+  check(success);
+  assert.deepEqual(success.structuredContent, project);
+  for (const input of [
+    { name: 'onepay_balance', arguments: { customerId: 'echo' } },
+    { name: 'onepay_balance', arguments: { customerId: 'denied' } },
+    { name: 'onepay_project', arguments: { sitesToken: 'override' } },
+  ]) {
+    const failure = await client.callTool(input);
+    check(failure);
+    assert.equal(failure.isError, true);
   }
 });
