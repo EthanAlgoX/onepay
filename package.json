@@ -30,6 +30,8 @@
     "cloud:demo": "node cloud/demo.mjs",
     "cloud:showcase": "tsx bin/showcase.ts --example-only --cloud",
     "cloud:project": "node --experimental-strip-types cloud/project.mjs",
+    "docs:build": "node docs/playground/build.mjs",
+    "test:playground": "npm run docs:build && node --test docs/playground/session.test.mjs && node tests-v4/playground-browser.mjs",
     "test:portal-browser": "node --experimental-strip-types tests-v4/portal-browser.mjs",
     "test:browser": "node tests-v4/browser.mjs",
     "test:cloud": "node --experimental-strip-types --test cloud/*.test.mjs",

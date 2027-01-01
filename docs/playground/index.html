@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta
+      name="description"
+      content="用一句话定义试用次数和双币种价格。在浏览器里体验免费试用、模拟支付、原任务重试和退款。"
+    />
+    <title>OnePay · 交互式接入教程</title>
+    <link rel="icon" href="./icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./playground.mjs"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="./"><img src="./icon.svg" width="32" height="32" alt="" />OnePay</a
+        ><span class="line"></span><span class="doc">交互教程</span>
+        <div class="spacer"></div>
+        <button id="reset" class="link">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 4v6h6M3.7 10a9 9 0 1 1 1.1 7" /></svg
+          >重置
+        </button>
+        <a class="git" href="https://github.com/EthanAlgoX/onepay" target="_blank" rel="noopener"
+          >GitHub ↗</a
+        >
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="intro">
+        <span class="badge"><i></i>纯模拟 · 不会扣款</span>
+        <h1>用一句话，<em>接入按次收费</em></h1>
+        <p>在示例应用里试用、解锁，再看每笔订单如何改变可用次数。</p>
+      </section>
+      <noscript>此互动教程需要浏览器启用 JavaScript。</noscript>
+      <section class="offer paper" aria-labelledby="offer-title">
+        <div class="spread">
+          <label id="offer-title" for="prompt"><span class="glyph">✦</span> 收费指令</label>
+          <button type="button" class="link small" id="preset">换个报价 ↻</button>
+        </div>
+        <div class="promptline">
+          <textarea id="prompt" rows="2" maxlength="1000" spellcheck="false">
+每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。</textarea>
+          <button id="apply">应用定价 <span aria-hidden="true">→</span></button>
+        </div>
+        <p role="alert" id="error" hidden></p>
+        <div class="spread tariff">
+          <div id="summary"></div>
+          <span id="hint" aria-live="polite"></span>
+        </div>
+      </section>
+      <section class="workspace" aria-label="模拟应用和计费记录">
+        <section class="paper app" aria-labelledby="lab">
+          <div class="spread">
+            <h2 id="lab"><span class="labicon">Aa</span>CopyLab <small>文案精简</small></h2>
+            <span class="credit" aria-live="polite">剩余 <strong id="remaining">1</strong> 次</span>
+          </div>
+          <div class="spread caption">
+            <label for="source" id="source-label">原文</label>
+            <button id="swap" class="link small">换个示例 ↻</button>
+          </div>
+          <textarea id="source" maxlength="1000" rows="3"></textarea>
+          <div class="row actions">
+            <button id="run" class="primary" disabled>精简文案 <span aria-hidden="true">→</span></button>
+            <button id="skip" class="link small">跳过试用</button>
+          </div>
+          <p id="notice" role="status"></p>
+          <div class="output" id="output" hidden>
+            <h3>精简结果 <small id="saved"></small></h3>
+            <p id="result"></p>
+          </div>
+        </section>
+        <section class="paper monitor" aria-label="模拟计费记录">
+          <div class="spread">
+            <h2>计费记录</h2>
+            <span class="tag">浏览器内模拟</span>
+          </div>
+          <ol id="trace" aria-live="polite"></ol>
+          <div class="spread total">
+            <span>试用剩余 <b id="free"></b></span><span>已购剩余 <b id="paid"></b></span>
+          </div>
+          <h3>订单明细</h3>
+          <div id="orders"></div>
+        </section>
+      </section>
+      <details class="paper guide">
+        <summary>怎样用 AI 给自己的项目接入收费？</summary>
+        <p>
+          在支持项目技能的编程助手中打开 OnePay 仓库，粘贴以下指令。把示例路径和接口换成你的 Next.js
+          项目。生成器会创建一个独立副本。
+        </p>
+        <pre id="instruction"></pre>
+        <div class="row">
+          <button id="copy" class="link">复制指令</button>
+          <a
+            target="_blank"
+            rel="noopener"
+            href="https://github.com/EthanAlgoX/onepay/blob/main/docs/guide.md"
+            >查看接入手册 ↗</a
+          >
+        </div>
+      </details>
+      <footer>
+        <p>
+          OnePay
+          开源项目的教学演示。所有输入和模拟订单仅保留在当前页面，刷新即清空。请勿填写个人信息或密钥。
+        </p>
+        <div class="row">
+          <a href="https://github.com/EthanAlgoX/onepay/blob/main/docs/cloud.md">开发者 API</a>
+          <a href="https://github.com/EthanAlgoX/onepay/tree/main/packages/sdk">Node.js SDK</a>
+          <a href="https://github.com/EthanAlgoX/onepay/tree/main/packages/mcp">MCP Server</a>
+        </div>
+      </footer>
+    </main>
+    <dialog id="checkout" aria-labelledby="checkout-title">
+      <div class="spread">
+        <span class="badge"><i></i>模拟演示 · 无真实交易</span
+        ><button id="cancel" class="link">取消</button>
+      </div>
+      <h2 id="checkout-title">试用次数已用完</h2>
+      <p id="why"></p>
+      <div class="methods" id="methods">
+        <button id="alipay">
+          <span class="symbol domestic">支</span>支付宝<b id="cny"></b><span>›</span>
+        </button>
+        <button id="creem">
+          <span class="symbol global">C</span>Creem<b id="usd"></b><span>›</span>
+        </button>
+      </div>
+      <div id="payment" hidden>
+        <div class="spread amount"><b id="method"></b><strong id="price"></strong></div>
+        <button id="confirm" class="primary">确认模拟支付</button>
+      </div>
+      <small>无需登录，无需银行卡，不连接任何支付平台。</small>
+    </dialog>
+  </body>
+</html>

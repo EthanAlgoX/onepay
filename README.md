@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="README.en.md">English</a> ·
+  <a href="https://ethanalgox.github.io/onepay/">在线体验</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/portal.md">开发者门户</a> ·
   <a href="docs/cloud.md">部署与 API</a> ·
@@ -23,6 +24,16 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 **默认全程模拟。** 独立 API 的支付宝和 Creem 业务订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
 
 [![OnePay 开发者控制台，显示 CopyLab 的报价、双渠道模拟订单、服务费和套餐](docs/images/portal.png)](docs/portal.md)
+
+## 手机或电脑直接体验
+
+**[打开交互教程 ↗](https://ethanalgox.github.io/onepay/)**　无需安装或登录。可以直接试用，也可以改写收费指令，再点 **应用定价**。
+
+1. 按默认报价，第一次点 **精简文案** 用掉免费次数。第二次点击时，文案任务暂停。
+2. 选 **支付宝** 或 **Creem**，确认模拟支付。原任务继续执行，20 次包还剩 **19 次**。
+3. 在「订单明细」里核对金额、服务费试算和剩余次数。点 **模拟退款** 收回未使用的次数。
+
+这个[开源教学示例](docs/playground)使用项目里的定价解析器与 CopyLab 精简逻辑。输入和模拟订单仅保存在当前页面，刷新后清空。页面不请求支付平台，也不接受 API 密钥。要使用持久账本、开发者 API、SDK 或 MCP，请启动下方的自托管服务。
 
 ## 快速开始
 

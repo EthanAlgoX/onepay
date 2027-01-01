@@ -8,9 +8,15 @@
 
 **All customer payments through the standalone API are simulated.** Try Alipay in CNY or Creem in USD without logging in to a provider or entering a card. Only the operator’s Pro plan supports optional live Creem payments. OnePay runs on your machine or server and has no public SaaS endpoint.
 
-[Start the portal](#start-the-portal) · [Run the API demo](#run-the-api-demo) · [SDK and MCP](#connect-your-tools) · [Next.js workbench](#try-the-nextjs-workbench) · [Supported projects](#supported-projects)
+[Try the interactive tutorial](https://ethanalgox.github.io/onepay/) · [Start the portal](#start-the-portal) · [Run the API demo](#run-the-api-demo) · [SDK and MCP](#connect-your-tools) · [Next.js workbench](#try-the-nextjs-workbench) · [Supported projects](#supported-projects)
 
 [![OnePay developer portal with project pricing, simulated orders and separate CNY and USD totals](docs/images/portal.png)](docs/portal.md)
+
+## Try it on your phone
+
+Open the [interactive tutorial](https://ethanalgox.github.io/onepay/). Click **精简文案** twice. The first rewrite uses the free trial. The second pauses until you choose Alipay or Creem and click **确认模拟支付**. The rewrite resumes and the pack has **19 credits** left. Use **模拟退款** to revoke the unused credits.
+
+The [educational example](docs/playground) runs in your browser and clears all data on reload. It uses the project's pricing parser and CopyLab rewrite function. It has no login, payment gateway or server-side API. For persistent projects and the developer API, start the self-hosted service below.
 
 ## Start the portal
 
