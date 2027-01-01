@@ -1,7 +1,8 @@
 FROM node:24-alpine
 WORKDIR /app
 RUN mkdir -p /data && chown node:node /data
-COPY --chown=node:node cloud/start.mjs cloud/ledger.mjs cloud/server.mjs cloud/pages.mjs cloud/openapi.json ./cloud/
+COPY --chown=node:node cloud/start.mjs cloud/ledger.mjs cloud/server.mjs cloud/pages.mjs cloud/openapi.json cloud/accounts.mjs cloud/portal.mjs cloud/portal-pages.mjs cloud/creem.mjs cloud/plans.mjs ./cloud/
+COPY --chown=node:node lib/prompt.ts ./lib/
 USER node
 ENV NODE_ENV=production ONEPAY_HOST=0.0.0.0 PORT=8787 ONEPAY_DB=/data/cloud.sqlite
 EXPOSE 8787

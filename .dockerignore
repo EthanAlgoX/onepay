@@ -6,3 +6,11 @@ cloud/**
 !cloud/server.mjs
 !cloud/pages.mjs
 !cloud/openapi.json
+!cloud/accounts.mjs
+!cloud/plans.mjs
+!cloud/creem.mjs
+!cloud/portal.mjs
+!cloud/portal-pages.mjs
+!lib/
+lib/**
+!lib/prompt.ts

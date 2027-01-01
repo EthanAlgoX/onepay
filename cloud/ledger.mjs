@@ -398,6 +398,8 @@ export function openLedger({ file, origin, apiKey, adminKey, now = Date.now, hol
     return holdJson(find(p, id));
   }
   return {
+    db,
+    project,
     authenticate,
     provision,
     rotate,

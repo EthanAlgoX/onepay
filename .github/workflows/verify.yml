@@ -29,7 +29,7 @@ jobs:
           npm --prefix packages/mcp ci --no-audit --no-fund
       - name: Cloud API, SDK and MCP
         run: |
-          npm run test:v4
+          npm run test:cloud-stack
           npm pack ./packages/sdk --dry-run
       - name: Run a simulated purchase in Docker and restart against the same volume
         run: |
@@ -54,6 +54,7 @@ jobs:
           runner=$!
           trap 'kill "$runner" || true; docker compose --env-file .data/cloud.env down -v' EXIT
           curl --retry 50 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:3193/ -o /dev/null || { tail -50 /tmp/onepay-cloud.log; exit 1; }
+          npm run test:portal-browser -- --ci-container
           npm run test:browser || { tail -50 /tmp/onepay-cloud.log; exit 1; }
       - name: Next.js workbench and generated application
         run: |

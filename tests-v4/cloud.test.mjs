@@ -96,7 +96,7 @@ test('server credentials, invalid fields, trusted origin and rate limits', async
   assert.throws(() => serviceOrigin('https://billing.example.com/path'));
   const { apiKey, request, url } = await fixture(t, { requestsPerMinute: 8 });
   assert.equal((await fetch(url + '/healthz')).status, 200);
-  assert.equal((await fetch(url + '/openapi.json').then((r) => r.json())).info.version, '0.4.0');
+  assert.equal((await fetch(url + '/openapi.json').then((r) => r.json())).info.version, '0.5.0');
   const unauthorized = await fetch(url + '/v1/project');
   assert.equal(unauthorized.status, 401);
   const error = await unauthorized.json();

@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { ApiError, check, fail, fields, openLedger } from './ledger.mjs';
 import { checkoutPage, errorPage, landingPage } from './pages.mjs';
 
-export const version = '0.4.0';
+import { createPortal } from './portal.mjs';
+
+export const version = '0.5.0';
 const isLocal = (host) => ['localhost', '127.0.0.1', '[::1]'].includes(host);
 export function serviceOrigin(input) {
   const url = new URL(input);
@@ -15,16 +17,17 @@ export function serviceOrigin(input) {
     throw Error('Set ONEPAY_PUBLIC_URL to an HTTPS origin, or HTTP on loopback');
   return url.origin;
 }
-async function read(req, mime) {
+async function read(req, mime, asBytes = false) {
   if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== mime)
     fail(415, 'content_type', 'Expected ' + mime);
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 16384) fail(413, 'payload_too_large', 'Request body exceeds 16 KiB');
+    if (size > (asBytes ? 262144 : 16384)) fail(413, 'payload_too_large', 'Request body too large');
     chunks.push(chunk);
   }
+  if (asBytes) return Buffer.concat(chunks);
   const raw = Buffer.concat(chunks).toString('utf8');
   if (mime === 'application/json') {
     try {
@@ -33,7 +36,10 @@ async function read(req, mime) {
       fail(400, 'invalid_json', 'Invalid JSON body');
     }
   }
-  return Object.fromEntries(new URLSearchParams(raw));
+  const params = new URLSearchParams(raw);
+  const form = Object.fromEntries(params);
+  check(Object.keys(form).length === params.size, 'Duplicate form fields');
+  return form;
 }
 function route(ledger, method, url, bearer, data, key) {
   const path = url.pathname;
@@ -83,11 +89,18 @@ function route(ledger, method, url, bearer, data, key) {
   });
 }
 
-// The API process does not load the workbench or any payment provider settings.
+// Project orders always use the simulator. Only developer plans can use Creem.
 export function createCloud(options) {
   const origin = serviceOrigin(options.origin);
   const publicURL = new URL(origin);
   const ledger = openLedger({ ...options, origin });
+  let portal;
+  try {
+    portal = createPortal(ledger, { ...options, origin });
+  } catch (error) {
+    ledger.close();
+    throw error;
+  }
   const counters = new Map();
   const server = createServer(
     { requestTimeout: 15000, headersTimeout: 10000, maxHeaderSize: 16384 },
@@ -136,6 +149,15 @@ export function createCloud(options) {
         if (req.method === 'GET' && url.pathname === '/openapi.json')
           return send(200, 'application/json', readFileSync(new URL('./openapi.json', import.meta.url)));
         if (req.method === 'GET' && url.pathname === '/favicon.ico') return send(204, 'text/plain', '');
+        if (url.pathname === '/portal' || url.pathname.startsWith('/portal/')) {
+          browser = true;
+          return await portal.handle({ req, res, url, read, html });
+        }
+        if (req.method === 'POST' && url.pathname === '/webhooks/creem') {
+          const raw = await read(req, 'application/json', true);
+          await portal.webhook(raw, req.headers['creem-signature']);
+          return json(200, { received: true });
+        }
         const checkout = url.pathname.match(/^\/checkout\/([^/]+)$/);
         if (checkout) {
           browser = true;

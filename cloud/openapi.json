@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "OnePay Cloud",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "仅模拟交易。服务端使用项目密钥访问 /v1，管理接口单独使用管理密钥。金额均为整数分或美分。请勿将密钥或订单链接写入公开日志。"
   },
   "servers": [{ "url": "/" }],
