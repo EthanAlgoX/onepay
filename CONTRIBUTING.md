@@ -8,6 +8,8 @@
 
 ```sh
 npm ci
+npm --prefix packages/mcp ci --ignore-scripts
+npm run test:v4
 npm run check
 npm test
 npm run build
@@ -16,12 +18,16 @@ npm run showcase
 
 等工作台和 CopyLab 启动后，另开终端运行 `npm run verify`，验证 Briefly 的两条本地模拟链路。修改接入生成器时，请同时用 [CopyLab](example/copylab) 验证新副本的购买和重试。常规贡献无需支付账号、官方沙箱或商户配置。
 
+修改服务或生成副本时，按 [v0.4 运行检查](docs/cloud.md#运行检查) 在 Chrome 里验证两个模拟渠道。GitHub Actions 还会重建容器，检查持久卷中的剩余次数。
+
 | 你要修改的内容 | 相关目录 |
 | --- | --- |
 | 指令与价格解析 | [lib/prompt.ts](lib/prompt.ts)、[tests/prompt.test.ts](tests/prompt.test.ts) |
 | 项目识别与生成 | [lib/integration](lib/integration)、[bin/onepay.ts](bin/onepay.ts) |
 | 买家弹窗和业务路由 | [adapter](adapter)、[tests/adapter.test.ts](tests/adapter.test.ts) |
 | 下单、扣次、退款、同步 | [lib/ledger.ts](lib/ledger.ts)、[lib/platform.ts](lib/platform.ts)、[tests](tests) |
+| 独立服务、订单与预留 | [cloud](cloud)、[OpenAPI](cloud/openapi.json)、[服务集成测试](tests-v4) |
+| SDK 与编程助手工具 | [Node.js SDK](packages/sdk)、[MCP Server](packages/mcp) |
 
 ## 提交问题或改动
 

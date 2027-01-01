@@ -252,6 +252,9 @@ test('生成的 src/app 处理器复用服务端 Cookie，业务结果只交付�
   const before = { ...process.env };
   process.env.DEMO_DB = ':memory:';
   process.env.ONEPAY_ALLOW_SANDBOX = '0';
+  delete process.env.ONEPAY_LOCAL_KEY;
+  delete process.env.ONEPAY_CLOUD_KEY;
+  delete process.env.ONEPAY_CLOUD_URL;
   t.after(() => {
     process.env = before;
   });

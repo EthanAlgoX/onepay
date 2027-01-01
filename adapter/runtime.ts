@@ -148,7 +148,14 @@ export async function billing(req: NextRequest): Promise<Response> {
     const raw = await req.text();
     if (raw.length > 4096) throw new Problem('请求过长。');
     const { action, id, channel, taskId } = JSON.parse(raw);
-    if (cloud) return reply(NextResponse.json(await cloudView(cloud, { action, id, channel })));
+    if (cloud) {
+      try {
+        return reply(NextResponse.json(await cloudView(cloud, { action, id, channel })));
+      } catch (e) {
+        // Preserve a first-time buyer's identity if the checkout response was lost.
+        return reply(error(e));
+      }
+    }
     if (!(mode === 'mock' ? ['checkout', 'cancel', 'pay'] : ['checkout', 'sync']).includes(action))
       throw new Problem('操作不可用。');
     if (channels && (action === 'checkout' || action === 'pay')) {
@@ -218,6 +225,8 @@ export function withBilling(handler: Handler) {
         }
       } catch (e) {
         if (original && !original.ok) return c.reply(original);
+        // A first request can fail after the cloud has already committed the hold.
+        if (c.cloud) return c.reply(error(e));
         throw e;
       }
       const headers = {

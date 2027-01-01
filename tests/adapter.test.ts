@@ -9,6 +9,8 @@ import { prepareProject, verifyProject } from '../lib/integration';
 process.env.DEMO_DB = ':memory:';
 process.env.ONEPAY_ALLOW_SANDBOX = '0';
 delete process.env.ONEPAY_LOCAL_KEY;
+delete process.env.ONEPAY_CLOUD_KEY;
+delete process.env.ONEPAY_CLOUD_URL;
 type Handler = (req: NextRequest) => Promise<Response>;
 
 // Only load the bundled sample, never a folder selected by the user.
