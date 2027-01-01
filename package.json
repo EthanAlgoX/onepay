@@ -19,6 +19,8 @@
     "verify": "node bin/verify.mjs",
     "setup": "node bin/setup.mjs",
     "sandbox:creem": "node bin/creem-sandbox.mjs",
+    "sandbox:copylab": "tsx bin/showcase.ts --example-only --creem-test",
+    "sandbox:copylab:verify": "tsx bin/reconcile.ts --copylab",
     "sandbox:keys": "node bin/alipay-keys.mjs --prepare",
     "sandbox:verify": "tsx bin/reconcile.ts",
     "showcase": "tsx bin/showcase.ts",

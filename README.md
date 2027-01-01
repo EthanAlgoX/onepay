@@ -20,7 +20,7 @@
 
 OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项目副本**，保留原工程。v0.5.1 提供可自托管的开发者控制台。注册后就能用一句话定价、拿到项目密钥，并按币种查看订单。其他框架可以调用 REST API，编程助手可以通过 MCP 查账。
 
-**默认全程模拟。** 业务项目的支付宝和 Creem 订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
+**默认全程模拟。** 独立 API 的支付宝和 Creem 业务订单只记测试账，服务费只做试算。无需支付账号或银行卡。只有运营者向开发者销售的 Pro 套餐可以单独启用 Creem 正式支付。[查看开关和适用范围](docs/portal.md)。
 
 [![OnePay 开发者控制台，显示 CopyLab 的报价、双渠道模拟订单、服务费和套餐](docs/images/portal.png)](docs/portal.md)
 
@@ -77,6 +77,24 @@ npm run cloud:showcase
 ```
 
 在 [CopyLab](http://127.0.0.1:3193/) 点一次「精简文案」，再点「换个示例」重新精简。选择支付宝或 Creem，在新窗口确认模拟支付。回到原页面点「查询付款结果」，第二份结果就会出现。打开[次数与订单](http://127.0.0.1:3193/onepay)核对余额。
+
+### 试用 Creem 官方沙箱
+
+如果想看真实的第三方测试收银台，可单独启动 CopyLab 副本。需要先执行 `npm ci`。第一条命令会使用已有测试配置，或向 Creem 申请临时测试店铺并创建测试商品。无需登录支付宝。
+
+```sh
+npm run sandbox:creem
+npm run sandbox:copylab
+```
+
+打开 [CopyLab 官方沙箱版](http://127.0.0.1:3196/)，用完 1 次试用后选择 Creem。确认收银台明确标注**测试结账**，仅用[官方测试卡](https://docs.creem.io/getting-started/test-mode)。回到应用点 **查询付款结果**，原任务会继续执行。另开终端执行 `npm run sandbox:copylab:verify` 对账。
+
+| 已在官方测试环境验证 | 验证结果 |
+| --- | --- |
+| [CopyLab 次数包](docs/images/creem-copylab-test.png) | US$4.99 购买 20 次，原请求重试成功，剩余 19 次 |
+| [开发者 Pro 套餐](docs/images/creem-pro-test.png) | US$9.90 测试交易核实后上限升至 10 个项目，重启后成功创建第二个项目 |
+
+两条流程使用独立账本。CopyLab 官方沙箱版直接访问 Creem 测试环境。独立计费 API 的业务订单仍为模拟。[测试步骤与店铺认领](SANDBOX.md#copylab-官方测试收银台)
 
 ### 按你的开发方式接入
 

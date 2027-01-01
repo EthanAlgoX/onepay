@@ -408,6 +408,9 @@ function planCard(plan, csrf, origin) {
       ${url ? `<a class="btn primary full" href="${url}" target="_blank" rel="noopener noreferrer">${mock ? '打开模拟收银台' : live ? '前往 Creem 付款' : '打开 Creem 测试收银台'} ↗</a>` : ''}
       <p>${plan.autoSync && !mock ? '已开启自动核对，刷新页面可查看最新记录。' : '仅手动核对，付款后请在此查询。'}请勿重复付款。</p>
       ${post('/portal/purchases/' + segment(plan.pending.id) + '/sync', csrf, '<button class="full" type="submit">查询付款结果</button>')}`;
+  } else if (history[0]?.status === 'creating') {
+    purchase =
+      '<p class="msg">正在确认收银台创建结果。请稍后刷新，若状态不变，请提供下方订单号给运营者核对。请勿重复付款。</p>';
   } else if (plan.tier === 'free') {
     const label = mock ? '模拟升级 Pro' : live ? '创建 Pro 付款订单' : '测试升级 Pro';
     purchase =

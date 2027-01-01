@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { fail } from './ledger.mjs';
-import { createCreem } from './creem.mjs';
+import { createCreem, CreemPreflightError } from './creem.mjs';
 
 // A developer's one-time purchase is independent of every application's test orders.
 export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImpl }) {
@@ -45,8 +45,9 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
         "SELECT * FROM plan_purchases WHERE developer=? AND mode=? AND status IN ('creating','pending','paid')",
       )
       .get(developer, mode);
-  const busy = new Set();
   const inFlight = new Map();
+  const checkingOrders = new Map();
+  const webhookReads = new Set();
   const history = db.prepare(`
     SELECT p.id,p.status,p.amount,p.created,c.checked,c.failures
     FROM plan_purchases p LEFT JOIN plan_checks c ON c.purchase=p.id
@@ -71,37 +72,31 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
       ...(row?.status === 'pending' && { pending: { id: row.id, url: row.url } }),
     };
   }
-  function sameOffer(row) {
-    if (row.product !== product || row.amount !== amount)
-      fail(409, 'plan_changed', '订单与当前配置不一致，请联系运营者核对，切勿再次购买。');
-  }
   async function upgrade(developer) {
-    let row = current(developer);
+    const row = current(developer);
     if (row?.status === 'paid') fail(409, 'already_pro', '当前账号已开通 Pro。');
     if (row?.status === 'pending') return;
-    if (row) sameOffer(row);
-    if (!row) {
-      const id = 'pro_' + randomBytes(16).toString('hex');
-      db.prepare(
-        `INSERT INTO plan_purchases(id,developer,mode,product,amount,created,status) VALUES(?,?,?,?,?,?,'creating')`,
-      ).run(id, developer, mode, product, amount, now());
-      row = lookup(id, developer);
-    }
-    const id = row.id;
-    if (busy.has(id)) fail(409, 'processing', '正在创建收银台，请稍后刷新。');
-    busy.add(id);
+    // A surviving 'creating' row could already have been submitted before a disconnect or restart.
+    if (row) fail(409, 'processing', '收银台创建结果待确认，请刷新或联系运营者核对，勿重复付款。');
+    const id = 'pro_' + randomBytes(16).toString('hex');
+    db.prepare(
+      `INSERT INTO plan_purchases(id,developer,mode,product,amount,created,status) VALUES(?,?,?,?,?,?,'creating')`,
+    ).run(id, developer, mode, product, amount, now());
     try {
-      // A failed create never exposes a checkout URL. Reuse the same reference on explicit retry.
       const { checkoutId, url } = gateway
         ? await gateway.create({ reference: id, returnUrl: origin + '/portal/return' })
         : { checkoutId: id, url: origin + '/portal/purchases/' + id };
       db.prepare(
         "UPDATE plan_purchases SET checkout=?,url=?,status='pending' WHERE id=? AND status='creating'",
       ).run(checkoutId, url, id);
-    } catch {
-      fail(502, 'provider_error', '创建收银台失败，请检查商品和渠道配置后重试。');
-    } finally {
-      busy.delete(id);
+    } catch (error) {
+      if (error instanceof CreemPreflightError) {
+        db.prepare("UPDATE plan_purchases SET status='cancelled' WHERE id=? AND status='creating'").run(
+          id,
+        );
+        fail(502, 'provider_error', '未提交收银台订单，请检查商品和渠道配置后重试。');
+      }
+      fail(502, 'provider_error', '收银台创建结果待确认，请联系运营者核对，勿重复付款。');
     }
   }
   function mock(id, developer, decision) {
@@ -169,11 +164,22 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
             { ...billing, mode, origin, amount: row.amount, productId: row.product },
             fetchImpl,
           );
-    let result;
+    let result, checking;
     try {
-      result = await verifier.verify({ reference: id, checkoutId: row.checkout });
+      result = await verifier.verify({
+        reference: id,
+        checkoutId: row.checkout,
+        // Before the first transaction read, a refund can reference an order not yet
+        // persisted locally. This temporary mapping only locates a fresh verification.
+        onOrder(orderId) {
+          checking = orderId;
+          checkingOrders.set(orderId, { id, developer });
+        },
+      });
     } catch {
       fail(502, 'verification_failed', '尚未核实付款，请稍后再查询，不要重复付款。');
+    } finally {
+      if (checkingOrders.get(checking)?.id === id) checkingOrders.delete(checking);
     }
     const { status, orderId } = result;
     if (status === 'paid' || status === 'refunded') {
@@ -198,15 +204,29 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
       fail(400, 'invalid_webhook', '无效的回调。');
     }
     if (!checkout) return;
+    const task = checkAfterEvent(checkout);
+    webhookReads.add(task);
+    try {
+      await task;
+    } finally {
+      webhookReads.delete(task);
+    }
+  }
+  async function checkAfterEvent(checkout) {
     const row =
       typeof checkout === 'string'
         ? db
             .prepare('SELECT id,developer FROM plan_purchases WHERE mode=? AND checkout=?')
             .get(mode, checkout)
-        : db
+        : (db
             .prepare('SELECT id,developer FROM plan_purchases WHERE mode=? AND receipt=?')
-            .get(mode, checkout.orderId);
-    if (row) await sync(row.id, row.developer);
+            .get(mode, checkout.orderId) ?? checkingOrders.get(checkout.orderId));
+    if (!row) return;
+    // Never acknowledge a new event using a read started before its arrival.
+    // Events waiting on the same old read can still share the next verification.
+    const prior = inFlight.get(row.id);
+    if (prior) await Promise.allSettled([prior]);
+    await sync(row.id, row.developer);
   }
   // Poll existing references only. Never create a checkout, retry a charge or
   // infer payment from the age of an order or the contents of a webhook.
@@ -240,7 +260,7 @@ export function createPlans({ db, origin, billing = {}, now = Date.now, fetchImp
   function stop() {
     clearInterval(timer);
     timer = undefined;
-    return Promise.allSettled([...inFlight.values()]);
+    return Promise.allSettled([...inFlight.values(), ...webhookReads]);
   }
   return { plan, upgrade, mock, sync, webhook, reconcile, start, stop };
 }

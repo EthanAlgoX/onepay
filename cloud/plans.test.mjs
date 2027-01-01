@@ -265,8 +265,104 @@ test('history is capped at five even with identical timestamps and abandoned cre
     },
   });
   await assert.rejects(external.upgrade('alice'), { status: 502 });
-  assert.equal(external.plan('alice').history[0].status, 'creating');
+  assert.equal(external.plan('alice').history[0].status, 'cancelled');
   assert.equal(external.plan('alice').history.length, 1);
   await external.reconcile();
   assert.equal(attempts, 1);
 });
+
+test('correcting a failed product preflight permits a new checkout after restart', async (t) => {
+  const options = fixture(t);
+  const { billing, fetchImpl, calls } = provider();
+  const wrong = createPlans({ ...options, billing: { ...billing, amount: 1990 }, fetchImpl });
+  await assert.rejects(wrong.upgrade('alice'), { status: 502 });
+  const rejected = wrong.plan('alice').history[0];
+  assert.equal(rejected.status, 'cancelled');
+  assert.equal(calls().created, 0);
+
+  const fixed = createPlans({ ...options, billing, fetchImpl });
+  await fixed.upgrade('alice');
+  const state = fixed.plan('alice');
+  assert.notEqual(state.pending.id, rejected.id);
+  assert.equal(state.amount, 990);
+  assert.equal(calls().created, 1);
+});
+
+test('a lost checkout response leaves one unresolved record and never repeats the POST', async (t) => {
+  const options = fixture(t);
+  const { billing, fetchImpl, calls } = provider();
+  const interrupted = createPlans({
+    ...options,
+    billing,
+    fetchImpl: async (url, init) => {
+      const response = await fetchImpl(url, init);
+      if (init.method === 'POST') throw Error('lost response');
+      return response;
+    },
+  });
+  await assert.rejects(interrupted.upgrade('alice'), { status: 502 });
+  const original = interrupted.plan('alice').history[0];
+  assert.equal(original.status, 'creating');
+  for (const amount of [990, 1990]) {
+    const plans = createPlans({
+      ...options,
+      billing: { ...billing, amount },
+      fetchImpl,
+      now: () => Date.now() + 60_000,
+    });
+    await plans.reconcile();
+    await assert.rejects(plans.upgrade('alice'), { status: 409 });
+    assert.deepEqual(plans.plan('alice').history, [original]);
+  }
+  assert.deepEqual(calls(), { created: 1, queries: 0 });
+});
+
+for (const scenario of ['paid', 'initial', 'error', 'initial error']) {
+  test(`signed refund waits for a fresh check after an in-flight ${scenario} read`, async (t) => {
+    const { billing, checkout, order, tx, secret, fetchImpl, calls } = provider();
+    const captured = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    let delay = false;
+    const plans = createPlans({
+      ...fixture(t),
+      billing: { ...billing, autoSync: false },
+      fetchImpl: async (url, init) => {
+        const snapshot = await fetchImpl(url, init);
+        if (delay && new URL(url).pathname === '/v1/transactions') {
+          delay = false;
+          captured.resolve();
+          await resume.promise;
+          if (scenario.endsWith('error')) throw Error('timeout');
+        }
+        return snapshot;
+      },
+    });
+    await plans.upgrade('alice');
+    const { id } = plans.plan('alice').pending;
+    Object.assign(checkout, { status: 'completed', order });
+    const initial = scenario.startsWith('initial');
+    if (!initial) await plans.sync(id, 'alice');
+
+    delay = true;
+    const old = plans.sync(id, 'alice');
+    await captured.promise;
+    tx.refunded_amount = 990;
+    const body = Buffer.from(
+      JSON.stringify({
+        id: 'evt_refund',
+        eventType: 'refund.created',
+        object: { mode: 'test', object: 'refund', order: order.id },
+      }),
+    );
+    const signature = createHmac('sha256', secret).update(body).digest('hex');
+    const notifications = Promise.all([plans.webhook(body, signature), plans.webhook(body, signature)]);
+    resume.resolve();
+    if (scenario.endsWith('error')) await assert.rejects(old, { status: 502 });
+    else assert.equal(await old, 'paid');
+    await notifications;
+    assert.equal(plans.plan('alice').tier, 'free');
+    assert.equal(plans.plan('alice').history[0].status, 'refunded');
+    assert.equal(plans.plan('alice').history[0].checkFailed, false);
+    assert.deepEqual(calls(), { created: 1, queries: initial ? 4 : 6 });
+  });
+}

@@ -193,6 +193,13 @@ test('pending plans keep one manual check and show the background setting and fa
   }
 });
 
+test('an uncertain checkout creation shows the reference instead of a duplicate order button', () => {
+  const html = showPlan({ mode: 'test', history: [{ ...examplePurchase, status: 'creating' }] });
+  assert.match(html, /请提供下方订单号/);
+  assert.ok(html.includes(examplePurchase.id));
+  assert.doesNotMatch(html, /action="\/portal\/upgrade"|\/sync"/);
+});
+
 test('only settled external Pro accounts get a single status refresh with CSRF protection', () => {
   const settings = { tier: 'pro', limit: 10, history: [{ ...examplePurchase, status: 'paid' }] };
   for (const mode of ['test', 'live']) {

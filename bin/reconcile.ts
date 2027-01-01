@@ -5,9 +5,10 @@ import { lookup, status } from '../lib/sandbox/config';
 import type { Channel } from '../lib/types';
 
 if (existsSync('.env.local')) process.loadEnvFile('.env.local');
-const file = process.env.DEMO_DB || '.data/ledger.sqlite';
+const copylab = process.argv.includes('--copylab');
+const file = copylab ? '.data/copylab-creem.sqlite' : process.env.DEMO_DB || '.data/ledger.sqlite';
 const db = existsSync(file) ? new DatabaseSync(file, { readOnly: true }) : undefined;
-const channels: Channel[] = ['alipay', 'creem'];
+const channels: Channel[] = copylab ? ['creem'] : ['alipay', 'creem'];
 try {
   const health = status();
   for (const c of channels) {

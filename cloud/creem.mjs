@@ -11,6 +11,9 @@ const local = (host) => ['127.0.0.1', 'localhost', '[::1]'].includes(host);
 const idOf = (obj) => (typeof obj === 'string' ? obj : obj?.id);
 const reversed = (status) => ['refunded', 'partialRefund', 'chargedBack', 'chargeback'].includes(status);
 
+// Only preflight failures guarantee that this call never submitted a checkout.
+export class CreemPreflightError extends Error {}
+
 function requireMatch(ok) {
   if (!ok) throw Error('Creem checkout or receipt mismatch');
 }
@@ -123,17 +126,21 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
 
   async function create({ reference, returnUrl }) {
     const target = typeof returnUrl === 'string' && URL.parse(returnUrl);
-    requireMatch(
-      refOK(reference) &&
-        target &&
-        target.origin === origin &&
-        !target.username &&
-        !target.password &&
-        !target.hash,
-    );
-    const product = await request('/products/' + productId);
-    matchProduct(product);
-    requireMatch(product.status === 'active');
+    try {
+      requireMatch(
+        refOK(reference) &&
+          target &&
+          target.origin === origin &&
+          !target.username &&
+          !target.password &&
+          !target.hash,
+      );
+      const product = await request('/products/' + productId);
+      matchProduct(product);
+      requireMatch(product.status === 'active');
+    } catch (error) {
+      throw new CreemPreflightError(error.message);
+    }
     const c = await request('/checkouts', {
       request_id: reference,
       product_id: productId,
@@ -152,7 +159,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
     return { checkoutId: c.id, url: c.checkout_url };
   }
 
-  async function verify({ reference, checkoutId }) {
+  async function verify({ reference, checkoutId, onOrder }) {
     requireMatch(refOK(reference) && checkoutIdOK(checkoutId));
     const c = await request('/checkouts?checkout_id=' + checkoutId);
     matchCheckout(c, reference);
@@ -185,6 +192,7 @@ export function createCreem(config, fetchImpl = globalThis.fetch) {
 
     // A Creem refund can leave the original order marked paid. Re-read the
     // transaction and suspend the upgrade even on partial refunds/chargebacks.
+    onOrder?.(o.id);
     const tx = await request('/transactions?transaction_id=' + o.transaction);
     requireMatch(
       tx?.object === 'transaction' &&

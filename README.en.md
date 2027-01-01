@@ -43,9 +43,22 @@ Free accounts can create **1 project**. Pro raises the limit to **10 projects** 
 
 **Check your upgrade under 套餐订单 (plan orders).** The portal shows the last five purchases for your account in the current mode. Creem test and live checkouts are rechecked automatically for 24 hours. If a payment is still pending, use **查询付款结果** to refresh its status before trying again. [View a simulated receipt](docs/images/portal-plan.png).
 
-Each mode tracks Pro access separately. The Pro adapter has been checked against Creem's test product and pending checkout APIs. Paid and refunded states are covered by offline fixtures. No live charges have been made. OnePay does not process payouts or collect commissions. See the [portal deployment and configuration guide in Chinese](docs/portal.md) for registration, credentials and webhooks.
+Each mode tracks Pro access separately. A [Creem test purchase](docs/images/creem-pro-test.png) verified both checkout and transaction status. The test account retained Pro after a restart and created a second project. Refunds and disputes are covered by offline fixtures. No live charges have been made. OnePay does not process payouts or collect commissions. See the [portal deployment and configuration guide in Chinese](docs/portal.md) for registration, credentials and webhooks.
 
 To host your own demo, follow the [Docker Compose instructions](docs/cloud.md#自托管与数据持久化) or the [Railway setup guide](deploy/railway/README.md). Use a dedicated Railway project. The example manages the full environment and keeps both project and plan payments simulated.
+
+### Try the official Creem test checkout
+
+After `npm ci`, run the following from the repository root. The first command reuses your test configuration or provisions a temporary Creem test store and product. The second generates and starts a standalone CopyLab project with only Creem test payments enabled.
+
+```sh
+npm run sandbox:creem
+npm run sandbox:copylab
+```
+
+Open [CopyLab](http://127.0.0.1:3196/), click **精简文案**, then **换个示例** and **精简文案** again. Choose Creem. Check the test banner and use only a [Creem test card](https://docs.creem.io/getting-started/test-mode). Return to the app and click **查询付款结果**. Run `npm run sandbox:copylab:verify` from another terminal to compare the provider receipt and local credits.
+
+We verified a US$4.99 test purchase for 20 credits. The original request resumed and [19 credits remained](docs/images/creem-copylab-test.png). The generated app talks directly to Creem's test API. This flow is separate from the simulated cloud API and the Pro upgrade.
 
 ## Run the API demo
 
@@ -221,7 +234,7 @@ Register a local test account in the [developer console](http://127.0.0.1:3188/c
 | Identity | Browser cookie or a server-side `userFor(req)` that returns a verified ID or `null`. Pass `--user-module src/lib/server-user.ts` to both `plan` and `apply` for the latter. |
 | Pricing | One lifetime trial and one credit pack. No subscriptions or periodic resets. |
 
-Keep the workbench and generated demos on your machine. The local workbench stores orders and task results on disk. Never publish credentials or ledger files. [Provider sandbox testing](SANDBOX.md) is an optional, separate workflow for the Briefly demo.
+Keep the workbench and generated demos on your machine. The local workbench stores orders and task results on disk. Never publish credentials or ledger files. [Provider sandbox testing](SANDBOX.md) is an optional, separate workflow for CopyLab and Briefly.
 
 ## Development
 

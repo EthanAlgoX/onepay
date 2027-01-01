@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, randomBytes } from 'node:crypto';
-import { createCreem } from './creem.mjs';
+import { createCreem, CreemPreflightError } from './creem.mjs';
 
 // Every API request in this suite goes to an in-memory fetch implementation.
 const key = (mode) => 'creem_' + mode + '_' + randomBytes(12).toString('hex');
@@ -338,5 +338,24 @@ test('a lost response or provider error never retries checkout creation or leaks
     const { provider, calls } = stub([product, error]);
     await assert.rejects(provider.create(args), { message: 'Creem request failed' });
     assert.equal(calls.length, 2);
+  }
+});
+
+test('only errors before checkout submission are marked safe to replace', async () => {
+  for (const failed of [new Error('offline'), { ...product, price: 1 }]) {
+    const { provider, calls } = stub([failed]);
+    await assert.rejects(provider.create(args), CreemPreflightError);
+    assert.deepEqual(
+      calls.map((call) => call.options.method),
+      ['GET'],
+    );
+  }
+  for (const failed of [new Error('offline'), { ...checkout, request_id: 'wrong' }]) {
+    const { provider, calls } = stub([product, failed]);
+    await assert.rejects(provider.create(args), (error) => !(error instanceof CreemPreflightError));
+    assert.deepEqual(
+      calls.map((call) => call.options.method),
+      ['GET', 'POST'],
+    );
   }
 });
