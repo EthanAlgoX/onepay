@@ -7,6 +7,7 @@ import { inspect } from 'node:util';
 import { OnePay, OnePayError } from '@onepay-dev/sdk';
 
 const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+const recoveryKey = 'op_recovery_' + randomBytes(32).toString('hex');
 const operatorKey = 'op_ops_' + randomBytes(32).toString('hex');
 const serviceKey = 'op_service_' + randomBytes(32).toString('hex');
 const baseUrl = 'https://billing.example.invalid';
@@ -116,6 +117,8 @@ test('invalid identifiers and inputs never reach fetch', async () => {
     'task:' + serviceKey,
     operatorKey,
     'task:' + operatorKey,
+    recoveryKey,
+    'task:' + recoveryKey,
   ]) {
     await assert.rejects(client.getOrder(bad), TypeError);
     await assert.rejects(client.balance(bad), TypeError);
@@ -137,14 +140,19 @@ test('service credentials are redacted from HTTP error codes, diagnostics and re
     ...options,
     fetch: async () =>
       Response.json(
-        { error: { code: serviceKey, message: 'received ' + serviceKey + ' and ' + operatorKey } },
+        {
+          error: {
+            code: serviceKey,
+            message: 'received ' + serviceKey + ' and ' + operatorKey + ' and ' + recoveryKey,
+          },
+        },
         { status: 403, headers: { 'x-request-id': 'request-' + serviceKey } },
       ),
   });
   await assert.rejects(client.project(), {
     status: 403,
     code: '[REDACTED]',
-    message: 'received [REDACTED] and [REDACTED]',
+    message: 'received [REDACTED] and [REDACTED] and [REDACTED]',
     requestId: 'request-[REDACTED]',
   });
 });
@@ -289,6 +297,7 @@ test('Sites credentials require an exact portless two-label HTTPS origin and a r
     apiKey,
     serviceKey,
     operatorKey,
+    recoveryKey,
   ]) {
     assert.throws(() => new OnePay({ baseUrl: siteUrl, apiKey, sitesToken: bad }), TypeError);
   }

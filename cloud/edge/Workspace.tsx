@@ -342,6 +342,29 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   const [detail, setDetail] = useState<Detail>();
   const [newProject, setNew] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [needsRecovery, setNeedsRecovery] = useState(false);
+  useEffect(() => {
+    if (!email) return;
+    const ctrl = new AbortController();
+    void fetch('/account/security', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      signal: ctrl.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const { data } = (await response.json()) as { data?: { email: string; hasRecovery: boolean } };
+        setNeedsRecovery(data?.email === email && !data.hasRecovery);
+      })
+      .catch(() => {
+        /* The workspace remains usable if the reminder cannot load. */
+      });
+    return () => ctrl.abort();
+  }, [email]);
   const [busy, setBusy] = useState(false);
   const [alert, setAlert] = useState('');
   const [key, setKey] = useState('');
@@ -516,6 +539,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
           {signOut ? (
             <nav aria-label="商户导航" className="actions">
               <a href="/">回首页</a>
+              {email && <a href="/security">账号安全</a>}
               {email ? (
                 <button
                   className="link"
@@ -554,6 +578,11 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
           <span className="dot" /> {shared ? '已登录 · 模拟交易 · 不会扣款' : '单人预演 · 不会扣款'}
         </div>
         {shared && <p className="op-identity">{email ? '邮箱账号 · ' + email : 'ChatGPT 账号'}</p>}
+        {email && needsRecovery && !key && (
+          <p className="op-recovery-reminder">
+            还没有恢复码。<a href="/security">生成并保存恢复码</a>，忘记密码时可用它找回账号。
+          </p>
+        )}
         <div className="between head">
           <h1>{newProject ? '创建测试项目' : p?.name || '开发者控制台'}</h1>
           {loaded && projects.length > 0 && (

@@ -26,7 +26,9 @@ function fields(value, names) {
 }
 export const containsCredential = (value) =>
   typeof value === 'string' &&
-  /(?:op_(?:test|admin|direct|live|service|ops)|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(value);
+  /(?:op_(?:test|admin|direct|live|service|ops|recovery)|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(
+    value,
+  );
 function identifier(value, name) {
   check(
     typeof value === 'string' &&

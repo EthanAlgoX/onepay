@@ -73,7 +73,7 @@ node deploy/sites/sync.mjs /absolute/path/to/onepay-site
 
 站点访问令牌由站点管理方通过 Sites 的受支持服务访问机制获取。它和项目密钥相互独立。仅将令牌原文用于自己核对过的完整站点源地址 `https://<slug>.<unique>.chatgpt.site`。平台验证 `OAI-Sites-Authorization`，项目 API 检查 `Authorization`。站点服务访问不授予个人控制台权限。请勿将令牌放进浏览器、收银台链接、日志或聊天消息中。
 
-私有收银台要求浏览器有站点访问权限。[公开模式](public-beta.md)允许买家凭完整链接打开模拟收银台。需要独立账号注册、邀请制或套餐管理时，参阅 [Node.js 自托管版](../../docs/portal.md)。
+私有收银台要求浏览器有站点访问权限。[公开模式](public-beta.md)允许买家凭完整链接打开模拟收银台，商户可以用[独立邮箱账号注册并保存一次性恢复码](public-beta.md#创建商户账号)。需要邀请制或套餐管理时，参阅 [Node.js 自托管版](../../docs/portal.md)。
 
 ## 运行测试
 

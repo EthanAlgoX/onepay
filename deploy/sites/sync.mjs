@@ -36,6 +36,10 @@ for (const file of [
     ? [
         'cloud/edge/PublicHome.tsx',
         'cloud/edge/Access.tsx',
+        'cloud/edge/Security.tsx',
+        'cloud/edge/account-security.mjs',
+        'cloud/edge/account-common.mjs',
+        'cloud/edge/mail.mjs',
         'cloud/edge/Operations.tsx',
         'cloud/edge/email.mjs',
         'cloud/edge/store.mjs',
@@ -58,7 +62,7 @@ await emit(
 await copyFile(resolve(root, 'app/icon.svg'), resolve(path, 'public/favicon.svg'));
 const styles = [
   'workspace.css',
-  ...(publicBeta ? ['public-home.css', 'access.css', 'operations.css'] : []),
+  ...(publicBeta ? ['public-home.css', 'access.css', 'operations.css', 'security.css'] : []),
 ];
 await emit(
   'app/globals.css',
@@ -116,6 +120,25 @@ export default function Account(){return <Access signup={${intent === 'signup'}}
     );
   }
   await emit(
+    'app/security/page.tsx',
+    `import {merchantEmail} from '../identity';
+import {redirect} from 'next/navigation';
+import Security from '../../onepay/cloud/edge/Security';
+export const dynamic='force-dynamic';
+export default async function Settings(){
+  if(!(await merchantEmail()))redirect('/login');
+  return <Security recover={false}/>;
+}
+`,
+  );
+  await emit(
+    'app/recover/page.tsx',
+    `import Security from '../../onepay/cloud/edge/Security';
+export const dynamic='force-dynamic';
+export default function Recover(){return <Security recover={true}/>;}
+`,
+  );
+  await emit(
     'app/ops/page.tsx',
     `import Operations from '../../onepay/cloud/edge/Operations';
 export const dynamic='force-dynamic';
@@ -145,12 +168,12 @@ const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"
   : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
 const call = publicBeta
-  ? `const runtime=env as {ONEPAY_OPS_HASH?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
-  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
+  ? `const runtime=env as {ONEPAY_OPS_HASH?:string;ONEPAY_RESEND_KEY?:string;ONEPAY_MAIL_FROM?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
+  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{defer:waitUntil,mailKey:runtime.ONEPAY_RESEND_KEY,mailFrom:runtime.ONEPAY_MAIL_FROM,operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
   : 'return handle(req,env.DB,owner,parsePrompt,rewrite);';
 await emit(
   'app/[...onepay]/route.ts',
-  `import {env} from 'cloudflare:workers';
+  `import {env${publicBeta ? ',waitUntil' : ''}} from 'cloudflare:workers';
 import {getChatGPTUser} from '../chatgpt-auth';
 ${adapter}
 import {parsePrompt} from '../../onepay/lib/prompt';

@@ -1,6 +1,6 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup) · [商户登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) · [账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security) · [找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [体验一句话定价](https://onepay-beta.firmsaffron7.chatgpt.site/) · [商户工作台](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
 这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和 1% 服务费试算。**支付宝和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
@@ -17,9 +17,27 @@
 
 ## 创建商户账号
 
-[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)不需要 ChatGPT 账号。用密码管理器保存 15 至 128 个字符的独立密码。邮箱仅作登录名，系统没有验证邮箱归属，不会发验证码或密码重置邮件。忘记密码后，目前不能通过邮箱找回。原有商户请继续使用 [ChatGPT 登录](https://onepay-beta.firmsaffron7.chatgpt.site/login)，相同邮箱不合并账本。
+[邮箱注册](https://onepay-beta.firmsaffron7.chatgpt.site/signup)不需要 ChatGPT 账号。用密码管理器保存 15 至 128 个字符的独立密码。用 [ChatGPT 登录](https://onepay-beta.firmsaffron7.chatgpt.site/login) 创建的项目请继续使用原登录方式。两种账号即便邮箱相同，也分别记账。
 
-商户登录有效期为 12 小时。退出会撤销当前会话。使用公共设备时，请同时退出所用的 ChatGPT 账号。运营口令和项目测试密钥都不能代替商户密码。
+邮箱账号登录有效期为 12 小时。退出会撤销当前会话。使用公共设备时，请同时退出所用的 ChatGPT 账号。运营口令和项目测试密钥都不能代替商户密码。
+
+### 保存恢复码和找回密码
+
+**公网测试站尚未开通邮件服务。** 邮箱只作登录名。请在还记得密码时生成恢复码。如果密码和恢复码同时丢失，当前无法自助找回。
+
+1. 使用邮箱账号登录，从工作台打开[账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security)。确认页面上的邮箱，输入当前密码，点 **生成恢复码**。
+2. 把完整恢复码存进密码管理器。页面仅显示一次，2 分钟后自动隐藏。重新生成会立即替换旧码。请勿粘贴到聊天、工单或代码里。
+3. 忘记密码时，点登录页的 **忘记密码？**，在[找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover)输入邮箱、恢复码和新密码。成功后用新密码重新登录，再生成新的恢复码。
+
+| 操作 | 该邮箱账号的登录状态 | 旧恢复码 |
+| --- | --- | --- |
+| 退出登录 | 退出当前设备的当前会话 | 继续有效 |
+| 退出所有设备 | 撤销全部会话 | 继续有效 |
+| 修改密码或重设密码 | 撤销全部会话 | 失效 |
+
+以上操作保留项目、订单、店铺绑定、账单和项目密钥。若项目密钥可能泄露，请在项目设置中单独轮换。ChatGPT 登录不受这些操作影响。
+
+[![商户账号安全，可生成恢复码、修改密码或退出所有设备](../../docs/images/merchant-security.png)](https://onepay-beta.firmsaffron7.chatgpt.site/security)
 
 ## 绑定测试店铺
 
@@ -73,7 +91,7 @@ JS
 
 - 每个登录账号对应独立商户。商户可拥有 10 个项目，各自有独立的密钥、订单、余额、对账批次和测试账单。不同商户可以使用相同项目名。同一商户内不能重名。
 - 用 `/merchant` 登录管理项目。`/console/*` 使用邮箱会话或托管平台提供的账号身份，写操作还校验来源。`/v1/*` 项目 API 只供服务端调用，浏览器页面不应持有密钥。请勿在工单、日志或聊天中粘贴密钥或完整收银台链接。
-- 邮箱账号保存规范化邮箱、独立随机盐、口令校验值和会话摘要。D1 保存账号标识摘要、项目名、报价、项目密钥摘要、测试用户标识和账本。CopyLab 预演会将文案发到站点处理，账本使用任务摘要。请勿输入个人信息或生产数据。单项目快照大小上限 1,000,000 字节。此服务用于小规模联调，不承诺永久保留数据。
+- 邮箱账号保存规范化邮箱、独立随机盐、口令校验值和会话摘要。恢复码只保存摘要，邮件验证码只保存带密钥的校验值及验证所需的状态。D1 保存账号标识摘要、项目名、报价、项目密钥摘要、测试用户标识和账本。CopyLab 预演会将文案发到站点处理，账本使用任务摘要。请勿输入个人信息或生产数据。单项目快照大小上限 1,000,000 字节。此服务用于小规模联调，不承诺永久保留数据。
 - 自托管版的邀请注册、商户直连、Pro 套餐和真实支付凭据均未在此开放。需要这些能力可查看 [Node.js 部署指南](../beta/README.md)。
 
 ## 部署自己的公开测试实例
@@ -89,9 +107,23 @@ node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
+node tests-v4/security-browser.mjs http://127.0.0.1:5185
 ```
 
-新站点通过 Sites 发布后，将受众设为公开。已有站点按原受众发布，先检查迁移只新增账号、会话、请求限制和店铺绑定表，保留 `projects`。`/healthz` 应显示 `mode=test`、`planMode=mock`、`storage=d1`。未登录时，`/merchant` 应跳转至 `/login`，`/console/projects` 与 `/v1/project` 应返回 401。
+账号测试脚本会创建一个虚构邮箱账号，验证双会话、恢复码单次使用、密码变更、退出所有设备与重新登录。脚本会阻止发信请求。仅在自己管理的 HTTPS 实例上验收时，替换为站点源地址并明确附加 `--hosted-test`。测试账号会保留，不创建支付订单。
+
+新站点通过 Sites 发布后，将受众设为公开。已有站点按原受众发布。已有邮箱账号的版本升级时，应只给 `merchant_accounts` 增加 `epoch`、`recovery`、`verified` 三列，并新建 `merchant_challenges` 及索引。保留原有账号、会话、店铺与 `projects` 账本。`/healthz` 应显示 `mode=test`、`planMode=mock`、`storage=d1`。未登录时，`/merchant` 应跳转至 `/login`，`/console/projects` 与 `/v1/project` 应返回 401。
+
+### 可选的邮件验证和找回
+
+此选项只适用于独立邮箱商户。仓库和公网测试站默认关闭发信，恢复码可单独使用。
+
+1. 在 Resend [验证发信域名](https://resend.com/docs/dashboard/domains/introduction)，为该域名准备能[发送邮件](https://resend.com/docs/api-reference/emails/send-email)的专用 API 密钥。
+2. 在站点服务端配置两个运行时机密。`ONEPAY_RESEND_KEY` 填发信密钥，`ONEPAY_MAIL_FROM` 填该域名下的纯邮箱地址，不带显示名称。不要使用 `NEXT_PUBLIC_` 前缀，也不要把值写入仓库或聊天。
+3. 重新部署后，用自己的测试邮箱登录，在 **账号安全 → 邮箱验证** 输入当前密码并发送验证邮件。在同一登录会话中输入 8 位验证码。刷新后可选 **已有本次登录的验证码**。
+4. 只有完成验证的邮箱才能通过邮件重置密码。打开 **找回密码**，输入邮箱并点 **发送验证码**。使用新收到的验证码设置新密码。验证码 15 分钟内有效，发送成功后需至少间隔 60 秒才能重发，重发后旧码失效。
+
+邮件流程会把收件地址和验证码交给 Resend 投递。公开的找回接口对未注册、未验证和已验证邮箱显示相同提示。提示只表示请求已受理。上线前请实测收信，检查发信域名、权限和投递状态。轮换发信密钥会使当前邮件验证码失效，已保存的一次性恢复码仍可使用。
 
 ### 为自己的部署启用运营员
 

@@ -30,7 +30,9 @@ function fixture(t) {
 test('a private OnePay Site keeps sign-in at the root and cannot enable service grants', (t) => {
   const { read, sync } = fixture(t);
   const route = sync();
-  assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS/);
+  assert.doesNotMatch(route, /ONEPAY_SERVICE_GRANTS|ONEPAY_RESEND_KEY|ONEPAY_MAIL_FROM/);
+  assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
+  assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
   assert.match(read('app/page.tsx'), /requireChatGPTUser\('\/'\)/);
   assert.throws(() => sync('--service-grants'));
   assert.throws(() => sync('--public-beta', '--unknown'));
@@ -42,6 +44,17 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(read('app/signup/page.tsx'), /chatGPTSignInPath\('\/merchant'\)/);
   assert.match(read('app/page.tsx'), /merchantEmail/);
   assert.match(route, /ONEPAY_OPS_HASH/);
+  assert.match(route, /mailKey:runtime.ONEPAY_RESEND_KEY/);
+  assert.match(route, /mailFrom:runtime.ONEPAY_MAIL_FROM/);
+  assert.match(route, /defer:waitUntil/);
+  assert.match(read('app/security/page.tsx'), /if\(!\(await merchantEmail\(\)\)\)redirect\('\/login'\)/);
+  assert.match(read('app/recover/page.tsx'), /Security recover=\{true\}/);
+  for (const page of ['Security', 'Access', 'Workspace'])
+    assert.doesNotMatch(
+      read('onepay/cloud/edge/' + page + '.tsx'),
+      /ONEPAY_RESEND_KEY|ONEPAY_MAIL_FROM/,
+    );
+  assert.match(read('db/schema.ts'), /merchant_challenges/);
   assert.match(read('db/schema.ts'), /merchant_accounts/);
   const merchant = read('app/merchant/page.tsx');
   assert.match(merchant, /if\(!account && !\(await getChatGPTUser\(\)\)\)redirect\('\/login'\)/);

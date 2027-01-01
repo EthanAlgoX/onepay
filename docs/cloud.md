@@ -12,7 +12,7 @@ v0.7 增加[运营中心与商户接入](merchant-setup.md)和[直连服务费�
 
 ## 选择运行环境
 
-**直接连接公网测试服务**　[用邮箱或 ChatGPT 登录创建项目](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)，再将 `ONEPAY_CLOUD_URL` 设为 `https://onepay-beta.firmsaffron7.chatgpt.site`，以该项目的测试密钥访问项目 API。公网版不需要站点令牌。范围和用量限制见[多商户测试站指南](../deploy/sites/public-beta.md)。
+**直接连接公网测试服务**　[用邮箱或 ChatGPT 登录创建项目](https://onepay-beta.firmsaffron7.chatgpt.site/merchant)，再将 `ONEPAY_CLOUD_URL` 设为 `https://onepay-beta.firmsaffron7.chatgpt.site`，以该项目的测试密钥访问项目 API。公网版不需要站点令牌。邮箱商户请先在[账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security)生成并保存恢复码。修改登录密码不会轮换项目密钥。范围和用量限制见[多商户测试站指南](../deploy/sites/public-beta.md)。
 
 本页的启动命令、管理接口、套餐和 SQLite 配置适用于 Node.js 版。只想在手机和电脑之间保留同一份测试账本，可以[部署私有云工作台](../deploy/sites/README.md)。私有版通过 ChatGPT 登录，用 D1 保存项目，提供下文的项目级 `/v1` 接口。外部程序需要同时通过站点和项目认证，收银台只对有站点访问权的浏览器开放。各部署互不迁移密钥、订单和余额。
 

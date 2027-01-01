@@ -24,7 +24,7 @@ function serviceOrigin(input) {
 }
 
 // Also reject embedded credentials, e.g. a key pasted after a task prefix.
-const credentialPattern = /op_(?:test|admin|direct|service|ops)_[a-f0-9]{64}/gi;
+const credentialPattern = /op_(?:test|admin|direct|service|ops|recovery)_[a-f0-9]{64}/gi;
 
 function validateSitesToken(baseUrl, token) {
   if (token === undefined) return;

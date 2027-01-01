@@ -52,10 +52,27 @@ OnePay 为独立开发者和小团队生成一个**带付费墙的 Next.js 项�
 
 公网版只读核验 Creem 测试商品和店铺标识，不保存测试密钥。**审核通过后仍然模拟支付。** 一笔 $4.99 的订单按 1% 试算，佣金为 $0.05。模拟收讫后若整单退款，重新对账会产生 $0.05 美元抵扣。
 
-邮箱仅作登录名，不发送验证码或找回邮件。邮箱和 ChatGPT 登录对应不同商户。详见[店铺绑定和运营指南](deploy/sites/public-beta.md#绑定测试店铺)。
+[查看店铺绑定和运营指南](deploy/sites/public-beta.md#绑定测试店铺)
 
 <a href="docs/images/merchant-registration.png"><img src="docs/images/merchant-registration.png" width="24%" align="top" alt="在手机上创建独立邮箱账号"></a>
 <a href="docs/images/merchant-operations.png"><img src="docs/images/merchant-operations.png" width="69%" align="top" alt="运营概览、示例申请审核和双币种模拟佣金账单"></a>
+
+### 首次用邮箱登录后，先保存恢复码
+
+1. 打开[账号安全](https://onepay-beta.firmsaffron7.chatgpt.site/security)，输入当前密码，点 **生成恢复码**。页面只显示一次，请立刻存进密码管理器。
+2. 忘记密码时，到[找回密码](https://onepay-beta.firmsaffron7.chatgpt.site/recover)输入邮箱、恢复码和新密码。登录后重新生成恢复码。
+3. 修改或重设密码会撤销旧恢复码，并让该邮箱账号在所有设备退出。已有项目、订单和 API 密钥保持不变。
+
+**公网测试站尚未启用邮件找回。** 忘记密码前没有保存恢复码，就无法自助恢复。使用 ChatGPT 创建的项目请继续用 ChatGPT 登录，两种账号的数据各自独立。
+
+<details>
+<summary>查看账号安全页面和自托管邮件配置</summary>
+
+[![账号安全页面。查看活跃会话，生成恢复码，修改密码或退出所有设备。](docs/images/merchant-security.png)](https://onepay-beta.firmsaffron7.chatgpt.site/security)
+
+[为自己的公网部署配置邮箱验证及邮件找回](deploy/sites/public-beta.md#可选的邮件验证和找回)
+
+</details>
 
 ## 让编程助手接入收费
 

@@ -6,8 +6,20 @@ export const merchantAccounts = sqliteTable('merchant_accounts', {
   salt: text('salt').notNull(),
   rounds: integer('rounds').notNull(),
   verifier: text('verifier').notNull(),
+  epoch: text('epoch').notNull().default(''),
+  recovery: text('recovery'),
+  verified: integer('verified'),
   created: integer('created').notNull(),
 });
+
+export const merchantChallenges = sqliteTable('merchant_challenges', {
+  slot: text('slot').primaryKey(),
+  account: text('account').notNull().references(() => merchantAccounts.id, {onDelete:'cascade'}),
+  nonce: text('nonce').notNull(),
+  proof: text('proof').notNull(),
+  sent: integer('sent').notNull(),
+  expires: integer('expires').notNull(),
+}, t => [merchantIndex('merchant_challenge_account').on(t.account)]);
 
 export const merchantSessions = sqliteTable('merchant_sessions', {
   digest: text('digest').primaryKey(),

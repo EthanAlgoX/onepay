@@ -1,0 +1,182 @@
+.op-forgot {
+  align-self: flex-end;
+  margin-top: -6px;
+  font-size: 14px;
+}
+.op-recovery-reminder {
+  display: inline-block;
+  margin: 12px 0 6px;
+  padding: 9px 14px;
+  border-left: 3px solid var(--brand);
+  border-radius: 0 10px 10px 0;
+  background: #eeecff;
+  color: #463c7c;
+  font-size: 14px;
+}
+.op-recovery-reminder a {
+  font-size: inherit;
+}
+.op-security .brand {
+  min-width: 0;
+}
+.op-security .op-profile {
+  position: relative;
+  margin-bottom: 20px;
+  padding: 26px 30px;
+  border-radius: 20px;
+  background:
+    repeating-radial-gradient(circle at top right, transparent 0 26px, #ffffff13 27px 28px),
+    linear-gradient(125deg, #4231ce, #6954f6);
+  box-shadow: 0 12px 32px #35217712;
+  color: #fff;
+}
+.op-profile p {
+  font-weight: 530;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.op-profile span {
+  color: #f3f1ff;
+  font-size: 14px;
+}
+.op-secure-home main {
+  max-width: 912px;
+}
+.op-security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+.op-security .card {
+  padding: clamp(18px, 3vw, 28px);
+}
+.op-security .card,
+.op-security .stack,
+.op-security label {
+  min-width: 0;
+}
+.op-security .card h2 {
+  font-size: 1.15rem;
+}
+.op-security .op-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: #514191;
+  padding: 4px 12px;
+  border-radius: 16px;
+  background: #f1eeff;
+}
+.op-security .op-badge.valid {
+  color: #066448;
+  background: #dcf7ee;
+}
+.op-security .alert {
+  font-size: 14px;
+}
+.op-keybox a {
+  text-align: center;
+}
+.op-security .actions button {
+  flex: 1 1 auto;
+}
+.op-security input {
+  margin-top: 0;
+}
+.op-security .op-security-actions {
+  padding-block: 0;
+}
+.op-security-actions details + details {
+  border-top: 1px solid var(--edge);
+}
+.op-security-actions summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  list-style: none;
+  padding: 20px 0;
+  font-weight: 650;
+  font-size: 1rem;
+}
+.op-security-actions summary::-webkit-details-marker {
+  display: none;
+}
+.op-security-actions summary::after {
+  content: '';
+  height: 8px;
+  width: 8px;
+  border-bottom: 2px solid var(--muted);
+  border-right: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 5px 5px;
+}
+.op-security-actions details[open] summary::after {
+  transform: rotate(225deg);
+  margin-bottom: 0;
+}
+.op-security-actions form {
+  padding-bottom: 20px;
+}
+#op-recovery-code {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 16px;
+  color: #38249e;
+  background: #f3f1ff;
+  font-size: 15px;
+  line-height: 1.65;
+  border: 1px solid #d8d2fb;
+  border-radius: 12px;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-family: ui-monospace, Menlo, monospace;
+}
+@media (max-width: 740px) {
+  .op-security-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .op-secure-home main {
+    margin-top: 22px;
+    max-width: 530px;
+  }
+  .op-security .op-profile {
+    padding: 18px 20px;
+    margin-bottom: 14px;
+    border-radius: 16px;
+  }
+}
+@media (max-width: 560px) {
+  .merchant-header .bar:has(a[href='/security']) {
+    height: auto;
+    min-height: 62px;
+    gap: 6px;
+    justify-content: space-between;
+    padding-block: 8px;
+  }
+  .merchant-header .bar:has(a[href='/security']) .brand span {
+    display: none;
+  }
+  .merchant-header nav:has(a[href='/security']) {
+    gap: 12px;
+  }
+  .merchant-header nav:has(a[href='/security']) button.link {
+    font-size: 14px;
+    padding: 0;
+  }
+}
+@media (max-width: 355px) {
+  .merchant-header nav:has(a[href='/security']) {
+    gap: 8px;
+  }
+  .merchant-header nav:has(a[href='/security']) :is(a, button.link) {
+    font-size: 13px;
+  }
+}
+@media print {
+  #op-recovery-code {
+    visibility: hidden;
+  }
+}

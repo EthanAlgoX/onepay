@@ -183,7 +183,7 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
-    if (path.startsWith('/account/')) return await emailRoute(request, db);
+    if (path.startsWith('/account/')) return await emailRoute(request, db, config);
     if (!path.startsWith('/console/') && !path.startsWith('/ops-api/'))
       return await handle(request, db, undefined, parsePrompt, rewrite, config.serviceGrants);
     const post = request.method === 'POST';

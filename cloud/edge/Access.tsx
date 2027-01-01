@@ -1,16 +1,50 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 export default function Access({ signup, chat }: { signup: boolean; chat: string }) {
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [visible, setVisible] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [mailEnabled, setMailEnabled] = useState<boolean>();
+  useEffect(() => {
+    setReady(true);
+    if (!signup) {
+      const status = new URLSearchParams(location.search).get('status');
+      if (status === 'reset' || status === 'password')
+        setNotice('密码已更新。请重新登录，在「账号安全」生成新恢复码。');
+      if (status === 'logout') setNotice('此邮箱账号已在所有设备退出。ChatGPT 登录不受影响。');
+      return;
+    }
+    const ctrl = new AbortController();
+    void fetch('/account/options', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      credentials: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+      signal: ctrl.signal,
+    })
+      .then(async (r) => {
+        if (r.ok)
+          setMailEnabled(
+            ((await r.json()) as { data?: { mailEnabled?: boolean } }).data?.mailEnabled === true,
+          );
+      })
+      .catch(() => {
+        /* Registration still works without mail delivery. */
+      });
+    return () => ctrl.abort();
+  }, [signup]);
   const title = signup ? '创建商户账号' : '登录商户工作台';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const data = new FormData(event.currentTarget);
     setBusy(true);
+    setNotice('');
     setError('');
     try {
       const response = await fetch(signup ? '/account/signup' : '/account/login', {
@@ -58,11 +92,17 @@ export default function Access({ signup, chat }: { signup: boolean; chat: string
             商户工作台 · 测试模式
           </span>
           <h1>{title}</h1>
+          {notice && (
+            <p className="note" role="status">
+              {notice}
+            </p>
+          )}
           <p className="sub">
             {signup
               ? '每个账号都有独立的测试项目、订单和佣金账本。'
               : '使用创建项目时的登录方式，查看自己的项目和账单。'}
           </p>
+          <noscript>请启用 JavaScript 以登录或注册邮箱账号。</noscript>
           <form
             method="post"
             action={signup ? '/account/signup' : '/account/login'}
@@ -97,18 +137,23 @@ export default function Access({ signup, chat }: { signup: boolean; chat: string
                 </button>
               </span>
             </label>
-            {signup && (
+            {signup ? (
               <p className="sub">
-                请用密码管理器生成 15 至 128
-                位独立密码。邮箱仅作登录名，目前不验证邮箱归属，也不提供邮件找回。
+                请使用 15 至 128 个字符的独立密码。注册后到「账号安全」生成并保存恢复码。
+                {mailEnabled === true && '验证邮箱后，也可用邮件找回密码。'}
+                {mailEnabled === false && '本站暂未启用邮件找回。'}
               </p>
+            ) : (
+              <a className="op-forgot" href="/recover">
+                忘记密码？
+              </a>
             )}
             {error && (
               <p className="alert" role="alert">
                 {error}
               </p>
             )}
-            <button disabled={busy} className="primary">
+            <button disabled={!ready || busy} className="primary">
               {busy ? '处理中…' : signup ? '注册并进入工作台' : '邮箱登录'}
             </button>
           </form>

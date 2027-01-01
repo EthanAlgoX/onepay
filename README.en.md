@@ -12,7 +12,7 @@
 
 [Preview a pricing prompt](https://onepay-beta.firmsaffron7.chatgpt.site/) · [Open the merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant) · [Deployment notes in Chinese](deploy/sites/public-beta.md)
 
-Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Email is an unverified login name. There is no email delivery or password recovery yet. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
+Try the checkout in your browser without signing in. Click **免费创建项目** to carry the price into the project form. [Create an email account](https://onepay-beta.firmsaffron7.chatgpt.site/signup) or sign in with ChatGPT, name the project and confirm the offer. These are separate accounts even when the emails match. Each account has its own ledger and can create up to ten test projects. The public API uses a server-side project key. Keep it out of prompts and browser code.
 
 [![OnePay public beta with a pricing prompt and an interactive checkout in CNY and USD](docs/images/public-beta.png)](https://onepay-beta.firmsaffron7.chatgpt.site/)
 
@@ -25,6 +25,21 @@ In the [merchant console](https://onepay-beta.firmsaffron7.chatgpt.site/merchant
 The [operator console](https://onepay-beta.firmsaffron7.chatgpt.site/ops) uses a separate credential. Operators can review applications, pause projects, close statements and export fee balances. A simulated $4.99 sale incurs a $0.05 fee at 1%. After recording receipt and refunding the sale, close the next statement to see a $0.05 credit. Credits stay in their original currency.
 
 [![Test store application and simulated CNY and USD fees in the operator console](docs/images/merchant-operations.png)](deploy/sites/public-beta.md)
+
+### Save a recovery code after your first email sign-in
+
+Open [Account security](https://onepay-beta.firmsaffron7.chatgpt.site/security), enter your current password and click **生成恢复码**. Save the code in your password manager while it is visible. The [password reset page](https://onepay-beta.firmsaffron7.chatgpt.site/recover) asks for your email, saved code and new password.
+
+Changing or resetting your password signs this email account out on every device and invalidates its old recovery code. Sign in again to generate a new one. Projects, orders and API keys stay intact. If you use ChatGPT sign-in, continue with ChatGPT.
+
+**The public beta has no email delivery.** If you lose your password without saving a code first, you cannot recover the account yourself. Operators can [enable verified email recovery on their own deployment](deploy/sites/public-beta.md#可选的邮件验证和找回).
+
+<details>
+<summary>View the account security screen</summary>
+
+[![Active sessions, one-time code, password change and sign-out controls](docs/images/merchant-security.png)](https://onepay-beta.firmsaffron7.chatgpt.site/security)
+
+</details>
 
 ## Connect an existing app with one prompt
 
