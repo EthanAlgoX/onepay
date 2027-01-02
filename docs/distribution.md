@@ -2,14 +2,14 @@
 
 先选与你的项目对应的包。已有 React 或 Vue 网站只想嵌入模拟收银台时，安装第二行即可。Node.js 和 Python SDK 运行在服务端，项目密钥请留在服务端。
 
-| 使用场景                                                   | 包和运行环境                                         | [v1.5.0 发布附件](https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0)                                                          |
+| 使用场景                                                   | 包和运行环境                                         | [v1.6.0 发布附件](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0)                                                          |
 | ---------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [查询额度、扣次、选渠道和验签](../packages/sdk/README.md)  | `@onepay-dev/sdk` · Node.js 22.13+ · ESM             | [onepay-dev-sdk-0.9.0.tgz](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz)                   |
-| [嵌入匿名收银台](../packages/checkout/README.md)           | `@onepay-dev/checkout` · React 18.2 / 19 或 Vue 3.3+ | [onepay-dev-checkout-0.1.0.tgz](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz)         |
-| [为 Python 应用接入模拟计费](../packages/python/README.md) | `onepay-dev` · Python 3.9+ · 导入名 `onepay`         | [onepay_dev-0.9.0-py3-none-any.whl](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl) |
-| 审阅或自行构建 Python 包                                   | 同一版本的源码归档                                   | [onepay_dev-0.9.0.tar.gz](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0.tar.gz)                     |
+| [查询额度、扣次、选渠道和验签](../packages/sdk/README.md)  | `@onepay-dev/sdk` · Node.js 22.13+ · ESM             | [onepay-dev-sdk-0.10.0.tgz](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz)                   |
+| [嵌入匿名收银台](../packages/checkout/README.md)           | `@onepay-dev/checkout` · React 18.2 / 19 或 Vue 3.3+ | [onepay-dev-checkout-0.1.0.tgz](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz)         |
+| [为 Python 应用接入模拟计费](../packages/python/README.md) | `onepay-dev` · Python 3.9+ · 导入名 `onepay`         | [onepay_dev-0.10.0-py3-none-any.whl](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl) |
+| 审阅或自行构建 Python 包                                   | 同一版本的源码归档                                   | [onepay_dev-0.10.0.tar.gz](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0.tar.gz)                     |
 
-`v1.5.0` 是 OnePay 仓库的版本号。各包独立编号。下方命令直接使用 GitHub 附件，无需 npm 或 PyPI 账号。若附件还未上传，可按下文从源码构建。仅凭包名无法确认公共仓库中的发布者，请优先使用这里的固定版本链接。
+`v1.6.0` 是 OnePay 仓库的版本号。各包独立编号。下方命令直接使用 GitHub 附件，无需 npm 或 PyPI 账号。若附件还未上传，可按下文从源码构建。仅凭包名无法确认公共仓库中的发布者，请优先使用这里的固定版本链接。
 
 ## 在已有项目中安装
 
@@ -18,14 +18,14 @@
 **Node.js 服务端**
 
 ```sh
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz
 node --input-type=module -e "import { OnePay } from '@onepay-dev/sdk'; console.log(OnePay.name)"
 ```
 
 **React 或 Vue 3 前端**
 
 ```sh
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz
 ```
 
 从商户工作台复制公开的 `/pay/` 链接，用它设置 [React 或 Vue 组件](../packages/checkout/README.md#3-选择框架)的 `link` 属性。组件只展示模拟收银台，买家确认时会打开独立页面。
@@ -35,22 +35,22 @@ npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay
 在项目虚拟环境中执行。尚无虚拟环境时，可先运行 `python3 -m venv .venv` 和 `source .venv/bin/activate`。
 
 ```sh
-python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl
 python3 -c 'from onepay import OnePay; print(OnePay.__name__)'
 ```
 
 ## 完整性校验
 
-从同一个 Release 下载四个附件和 [SHA256SUMS](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/SHA256SUMS)。下面的命令在项目的 `vendor/onepay` 子目录内核对文件，成功时应看到四行 `OK`。如果任一文件缺失或校验失败，请停止安装，核对仓库、版本号和下载来源。
+从同一个 Release 下载四个附件和 [SHA256SUMS](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)。下面的命令在项目的 `vendor/onepay` 子目录内核对文件，成功时应看到四行 `OK`。如果任一文件缺失或校验失败，请停止安装，核对仓库、版本号和下载来源。
 
 ```sh
 (
   set -eu
-  base=https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0
+  base=https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0
   mkdir -p vendor/onepay
   cd vendor/onepay
-  for file in onepay-dev-sdk-0.9.0.tgz onepay-dev-checkout-0.1.0.tgz \
-    onepay_dev-0.9.0-py3-none-any.whl onepay_dev-0.9.0.tar.gz SHA256SUMS
+  for file in onepay-dev-sdk-0.10.0.tgz onepay-dev-checkout-0.1.0.tgz \
+    onepay_dev-0.10.0-py3-none-any.whl onepay_dev-0.10.0.tar.gz SHA256SUMS
   do
     curl --fail --show-error --location --output "$file" "$base/$file"
   done
@@ -67,9 +67,9 @@ python3 -c 'from onepay import OnePay; print(OnePay.__name__)'
 校验后从项目目录选择所需的本地包安装。若使用本地路径生成 npm 锁文件，请让 CI 也能访问相同路径。
 
 ```sh
-npm install ./vendor/onepay/onepay-dev-sdk-0.9.0.tgz
+npm install ./vendor/onepay/onepay-dev-sdk-0.10.0.tgz
 npm install ./vendor/onepay/onepay-dev-checkout-0.1.0.tgz
-python3 -m pip install ./vendor/onepay/onepay_dev-0.9.0-py3-none-any.whl
+python3 -m pip install ./vendor/onepay/onepay_dev-0.10.0-py3-none-any.whl
 ```
 
 ## 从源码构建
@@ -91,7 +91,7 @@ PATH="$PWD/build/distributions-tools/bin:$PATH" bash bin/distributions.sh
 构建脚本只在本地运行。安装、接入和模拟购买都不需要执行本节操作。
 
 1. 核对待发布提交、Git 标签、四个包的版本和文件内容，确认测试通过且没有夹带密钥。若修改了包内文件，请重新构建整组附件。
-2. 在 `EthanAlgoX/onepay` 的 `v1.5.0` Release 草稿上传构建目录中的四个包和同批 `SHA256SUMS`。复核目标提交后再发布。按上文下载并校验一次，确认外部用户可以安装。
+2. 在 `EthanAlgoX/onepay` 的 `v1.6.0` Release 草稿上传构建目录中的四个包和同批 `SHA256SUMS`。复核目标提交后再发布。按上文下载并校验一次，确认外部用户可以安装。
 3. 如需额外分发到公共仓库，先确认获准公开发布、持有对应 npm 组织和 PyPI 项目权限、版本尚未占用，并完成账户验证。不要把访问令牌、验证码或配置文件写入仓库。
 4. 在仓库根目录进入下方目录，逐条核对目标后执行。每条发布命令都会对外公开文件。仅上传已校验的安装包，避免重新打包后与 GitHub 附件不一致。
 
@@ -100,10 +100,10 @@ PATH="$PWD/build/distributions-tools/bin:$PATH" bash bin/distributions.sh
 
 ```sh
 cd build/distributions
-npm publish ./onepay-dev-sdk-0.9.0.tgz --access public --registry=https://registry.npmjs.org/
+npm publish ./onepay-dev-sdk-0.10.0.tgz --access public --registry=https://registry.npmjs.org/
 npm publish ./onepay-dev-checkout-0.1.0.tgz --access public --registry=https://registry.npmjs.org/
 ../distributions-tools/bin/python -m twine upload --repository-url https://upload.pypi.org/legacy/ \
-  onepay_dev-0.9.0-py3-none-any.whl onepay_dev-0.9.0.tar.gz
+  onepay_dev-0.10.0-py3-none-any.whl onepay_dev-0.10.0.tar.gz
 ```
 
 发布后核对各自的项目页、所有者和版本，在独立项目中按包名安装并检查导入，再更新用户安装说明。若某一步失败，请先核对已上线的版本和校验和，仅重试尚未发布的文件。

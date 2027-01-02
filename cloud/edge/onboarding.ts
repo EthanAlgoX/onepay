@@ -27,7 +27,7 @@ export function offerText(
     usd > 99999999
   )
     return '';
-  return `每人终身免费 ${free} 次，${plan?.billing === 'monthly' ? '每月' : '每包'} ${pack} 次，国内支付宝${plan?.channels?.includes('wechat') ? '和微信支付' : ''} ${(cny / 100).toFixed(2)} 元，海外 Creem ${(usd / 100).toFixed(2)} 美元。`;
+  return `每人终身免费 ${free} 次，${plan?.billing === 'monthly' ? '每月' : '每包'} ${pack} 次，国内支付宝${plan?.channels?.includes('wechat') ? '和微信支付' : ''} ${(cny / 100).toFixed(2)} 元，海外 Creem${plan?.channels?.includes('stripe') ? ' 和 Stripe' : ''} ${(usd / 100).toFixed(2)} 美元。`;
 }
 
 export function agentPrompt(offer: Project['offer'], plan?: Pick<Project, 'billing' | 'channels'>) {
@@ -41,7 +41,7 @@ export function agentPrompt(offer: Project['offer'], plan?: Pick<Project, 'billi
 
 export const projectId = /^prj_[a-f0-9]{32}$/;
 export const hasCredential =
-  /(?:op_(?:test|admin|live|direct|service|ops|invite|recovery|hook)|whsec|creem_(?:test|live|claim)|oplocal)_[a-z0-9_-]{10,}|prj_[a-f0-9]{32}\.[a-f0-9-]{36}/i;
+  /(?:op_(?:test|admin|live|direct|service|ops|invite|recovery|hook)|whsec|creem_(?:test|live|claim)|(?:sk|rk)_(?:test|live)|oplocal)_[a-z0-9_-]{10,}|prj_[a-f0-9]{32}\.[a-f0-9-]{36}/i;
 export const validBuyer = (value: string) =>
   /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value) && !hasCredential.test(value);
 export const initialPaths = {

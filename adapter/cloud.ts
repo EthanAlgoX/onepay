@@ -39,13 +39,15 @@ export async function connectCloud(session: string) {
     (project.id !== binding.projectId ||
       project.enabled !== true ||
       !Array.isArray(project.channels) ||
-      project.channels.length !== ('wechat' in binding && binding.wechat === true ? 3 : 2) ||
+      project.channels.length !==
+        2 + Number(project.channels.includes('wechat')) + Number(project.channels.includes('stripe')) ||
+      project.channels.includes('stripe') !== ('stripe' in binding && binding.stripe === true) ||
       project.channels.includes('wechat') !== ('wechat' in binding && binding.wechat === true) ||
       project.billing !== ('billing' in binding ? binding.billing : undefined) ||
       !project.channels.includes('creem') ||
       !project.channels.includes('alipay'))
   )
-    throw new Problem('请检查项目编号、计费周期、双渠道和可选微信支付状态。', 503);
+    throw new Problem('请检查项目编号、计费周期、支付宝与 Creem 双渠道及可选渠道设置。', 503);
   if (
     project.mode !== 'test' ||
     Object.entries(offer).some(([k, v]) => project.offer[k as keyof typeof offer] !== v)
@@ -111,6 +113,7 @@ export async function cloudView(
     selectedId: selected?.id,
     billing: project.billing,
     wechat: balance.wechat,
+    stripe: balance.stripe,
     subscription: balance.subscription,
     offer,
     free,

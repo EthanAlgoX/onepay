@@ -149,6 +149,9 @@ export class OnePay {
     return this.#request('/customers/' + identifier('customerId', customerId) + '/balance');
   }
 
+  async apiMeter() {
+    return this.#request('/meter');
+  }
   async usage() {
     return this.#request('/usage');
   }
@@ -164,7 +167,7 @@ export class OnePay {
   }
 
   async createCheckout({ customerId, channel, idempotencyKey }) {
-    if (channel !== 'alipay' && channel !== 'creem' && channel !== 'wechat')
+    if (channel !== 'alipay' && channel !== 'creem' && channel !== 'wechat' && channel !== 'stripe')
       throw new TypeError('Invalid channel.');
     return this.#request(
       '/checkouts',

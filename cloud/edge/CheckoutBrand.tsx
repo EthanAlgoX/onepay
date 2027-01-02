@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import CustomDomain from './CustomDomain';
 import { themes } from '../pages.mjs';
 import type { Project } from './onboarding';
 
 type Theme = keyof typeof themes;
-type Brand = { name: string; note: string; theme: Theme };
+type Brand = { name: string; note: string; theme: Theme; whiteLabel?: boolean };
 type Report = { revision: number; brand: Brand | null };
 const empty: Brand = { name: '', note: '', theme: 'violet' };
 
@@ -148,6 +149,14 @@ export default function CheckoutBrand({ project, busy }: { project: Project; bus
                 ))}
               </div>
             </fieldset>
+            <label className="op-tick">
+              <input
+                type="checkbox"
+                checked={draft.whiteLabel ?? false}
+                onChange={(e) => setDraft({ ...draft, whiteLabel: e.target.checked })}
+              />
+              白标收银台 · 隐藏 OnePay 标识，保留模拟提示
+            </label>
             <div className="actions">
               <button className="primary" disabled={disabled || !draft.name.trim()}>
                 保存品牌
@@ -186,12 +195,18 @@ export default function CheckoutBrand({ project, busy }: { project: Project; bus
               <div>
                 Creem <b>US${(project.offer.usd / 100).toFixed(2)}</b>
               </div>
+              {project.channels?.includes('stripe') && (
+                <div>
+                  Stripe <b>US${(project.offer.usd / 100).toFixed(2)}</b>
+                </div>
+              )}
               <span style={{ background: color }}>预览实付金额</span>
             </div>
-            <p>样式预览 · 不创建订单</p>
+            <p>{draft.whiteLabel ? '白标预览' : '样式预览'} · 不创建订单</p>
           </aside>
         </div>
       )}
+      {report && <CustomDomain key={project.id} id={project.id} busy={disabled} />}
     </details>
   );
 }

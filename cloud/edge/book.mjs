@@ -1,3 +1,4 @@
+import { channelLabels, usesUsd } from './pricing.mjs';
 import { enqueue } from './events.mjs';
 import { movements, makeBatch, sealOrders, statementCSV } from '../settlements.mjs';
 // Only intentionally public errors may be serialized by the HTTP adapter.
@@ -27,7 +28,7 @@ function fields(value, names) {
 }
 export const containsCredential = (value) =>
   typeof value === 'string' &&
-  /(?:op_(?:test|admin|direct|live|service|ops|recovery|hook)|whsec|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(
+  /(?:op_(?:test|admin|direct|live|service|ops|recovery|hook)|whsec|(?:creem|sk|rk)_(?:test|live))_[a-z0-9_-]{16,}/i.test(
     value,
   );
 function identifier(value, name) {
@@ -40,8 +41,8 @@ function identifier(value, name) {
 }
 const hex = () => crypto.randomUUID().replaceAll('-', '');
 const iso = (time) => new Date(time).toISOString();
-const channels = ['alipay', 'creem', 'wechat'];
-const currency = (o) => (o.channel === 'creem' ? 'USD' : 'CNY');
+const channels = Object.keys(channelLabels);
+const currency = (o) => (usesUsd(o.channel) ? 'USD' : 'CNY');
 const feeFor = (o) => (o.status === 'paid' ? Math.floor((o.amount * o.bps + 5000) / 10000) : 0);
 const valid = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
 
@@ -195,11 +196,13 @@ export function createBook(project, state, origin, now = Date.now()) {
     let alipay = 0,
       wechat = 0,
       creem = 0,
+      stripe = 0,
       reserved = 0;
     for (const row of orders) {
       if (row.customerId !== customerId || row.status !== 'paid') continue;
       if (row.channel === 'alipay') alipay += row.remaining;
       else if (row.channel === 'wechat') wechat += row.remaining;
+      else if (row.channel === 'stripe') stripe += row.remaining;
       else creem += row.remaining;
     }
     for (const r of holds) if (r.customerId === customerId && r.status === 'reserved') reserved++;
@@ -209,8 +212,9 @@ export function createBook(project, state, origin, now = Date.now()) {
       alipay,
       creem,
       ...(project.channels.includes('wechat') || wechat ? { wechat } : {}),
+      ...(project.channels.includes('stripe') || stripe ? { stripe } : {}),
       ...(monthly ? { subscription: subscription(customerId) } : {}),
-      available: trial + alipay + wechat + creem,
+      available: trial + alipay + wechat + creem + stripe,
       reserved,
     };
   }

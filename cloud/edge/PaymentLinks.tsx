@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 const labels = { active: '可用', full: '名额已满', expired: '已过期', disabled: '已停用' };
 type Entry = { id: string; limit: number; used: number; expiresAt: number; status: keyof typeof labels };
-type Link = Entry & { url: string };
+type Link = Entry & { url: string; customUrl?: string };
 type Coupon = Entry & { code: string; percentOff: number };
 type Report = { revision: number; links: Link[]; coupons: Coupon[] };
 type Props = { id: string; busy: boolean; enabled: boolean };
@@ -139,6 +139,11 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
             <button disabled={!ready || !enabled} onClick={() => void copy(link ? item.url : item.code)}>
               复制{subject}
             </button>
+            {link && enabled && item.customUrl && (
+              <button disabled={!ready} onClick={() => void copy(item.customUrl!)}>
+                复制自有域名链接
+              </button>
+            )}
             {link && enabled && (
               <button disabled={!ready} onClick={() => void copy(snippet(item.url))}>
                 复制嵌入代码

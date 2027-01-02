@@ -8,6 +8,7 @@ import styles from './PayPage.module.css';
 type View = Pick<Snapshot, 'offer' | 'free' | 'alipay' | 'creem' | 'sandbox'> & {
   orders: Order[];
   wechat?: number;
+  stripe?: number;
   billing?: 'monthly';
   subscription?: Subscription;
   channels?: Channel[];
@@ -15,8 +16,15 @@ type View = Pick<Snapshot, 'offer' | 'free' | 'alipay' | 'creem' | 'sandbox'> & 
   cloud?: boolean;
   selectedId?: string;
 };
-const name = (c: Channel) => (c === 'alipay' ? '支付宝' : c === 'wechat' ? '微信支付' : 'Creem');
-const price = (c: Channel, n: number) => (c !== 'creem' ? '¥' : '$') + (n / 100).toFixed(2);
+const names: Record<Channel, string> = {
+  alipay: '支付宝',
+  wechat: '微信支付',
+  creem: 'Creem',
+  stripe: 'Stripe',
+};
+const name = (c: Channel) => names[c];
+const usesCny = (c: Channel) => c === 'alipay' || c === 'wechat';
+const price = (c: Channel, n: number) => (usesCny(c) ? '¥' : '$') + (n / 100).toFixed(2);
 const label = { pending: '待付款', paid: '已支付', refunded: '已退款', cancelled: '已取消' };
 async function api(data?: Record<string, unknown>): Promise<View> {
   const r = await fetch(
@@ -107,7 +115,9 @@ export function Purchase({
       lock(false);
     }
   }
-  const balance = state ? state.free + state.alipay + state.creem + (state.wechat ?? 0) : 0;
+  const balance = state
+    ? state.free + state.alipay + state.creem + (state.wechat ?? 0) + (state.stripe ?? 0)
+    : 0;
   const monthly = state?.billing === 'monthly',
     sub = state?.subscription;
   const inPeriod = sub?.status === 'active' || sub?.status === 'cancelled';
@@ -225,7 +235,10 @@ export function Purchase({
           {!inPeriod &&
             (state.channels ?? (['alipay', 'creem'] as const)).map((c) => (
               <button
-                disabled={busy || !!(state.sandbox && (c === 'wechat' || !state.sandbox[c].ready))}
+                disabled={
+                  busy ||
+                  !!(state.sandbox && (c === 'wechat' || c === 'stripe' || !state.sandbox[c].ready))
+                }
                 key={c}
                 className={styles.method}
                 onClick={() => transact('checkout', c)}
@@ -233,14 +246,14 @@ export function Purchase({
                 <span>
                   {name(c)}
                   <small>
-                    {state.sandbox && (c === 'wechat' || !state.sandbox[c].ready)
+                    {state.sandbox && (c === 'wechat' || c === 'stripe' || !state.sandbox[c].ready)
                       ? '未配置'
-                      : c !== 'creem'
+                      : usesCny(c)
                         ? '人民币'
                         : '美元'}
                   </small>
                 </span>
-                <strong>{price(c, c !== 'creem' ? state.offer!.cny : state.offer!.usd)}　→</strong>
+                <strong>{price(c, usesCny(c) ? state.offer!.cny : state.offer!.usd)}　→</strong>
               </button>
             ))}
           {displayOrders.length > 0 && <h2>最近订单</h2>}

@@ -7,7 +7,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="https://onepay.runs-at.dev/en">Website</a> ·
   <a href="https://onepay.runs-at.dev/en/pricing">Pricing</a> ·
-  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0">Downloads</a> ·
+  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0">Downloads</a> ·
   <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
   <a href="README.md">简体中文</a>
@@ -53,17 +53,17 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 
 ### Install a package
 
-Choose the command for your stack. These [v1.5.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/SHA256SUMS)
+Choose the command for your stack. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz
 
 # Node.js backend
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz
 
 # Python virtual environment
-python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl
 ```
 
 ### Connect an AI coding tool
@@ -112,7 +112,11 @@ The [automation guide](docs/cli.md) covers listing routes with `onepay inspect -
 
 </details>
 
-**Verify and recover a generated app.** The v1.4 [MCP workflow](docs/agent-repair.md) runs from source with preconfigured input, output and recovery paths. Ask your assistant to use `onepay_plan`, create a copy with `onepay_apply` and check it with `onepay_verify`. If a copy is damaged, `onepay_repair` can rebuild it in a separate folder while preserving the original files. Verification inspects files and simulates both channels in memory without executing your application. The v1.2.0 CLI still uses its existing Connect tools.
+**Generate and verify a copy in one step.** Configure the [v1.6 MCP workflow](docs/agent-repair.md) from source, with separate input and output directories. The workflow checks the generated files against the current source and stops if the two diverge.
+
+> Use `onepay_integrate` to create a separate copy with simulated billing and verify it. Use this price rule exactly. 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+
+**Verify and recover a generated app.** You can also configure a separate recovery directory. Ask your assistant to use `onepay_plan`, create a copy with `onepay_apply` and check it with `onepay_verify`. If a copy is damaged, `onepay_repair` can rebuild it in a separate folder while preserving the original files. Verification inspects files and simulates both channels in memory without executing your application. The v1.2.0 CLI still uses its existing Connect tools.
 
 ### Run CopyLab locally
 
@@ -152,7 +156,7 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 
 1. Check your offer in the [pricing preview](https://onepay.runs-at.dev/demo). Click **免费创建项目** (create project), sign in with email or ChatGPT, name your project and save it.
 2. Save the project key when it appears. Keep it on the server and out of prompts, frontend code and Git.
-3. In the [merchant console](https://onepay.runs-at.dev/merchant), click **一键验收全部渠道** (check all channels). Each channel gets its own temporary ledger to test a purchase, one credit and a retry. Look for **已通过 2 / 2** or **3 / 3**. Your project balance stays unchanged.
+3. In the [merchant console](https://onepay.runs-at.dev/merchant), click **一键验收全部渠道** (check all channels). Each channel gets its own temporary ledger to test a purchase, one credit and a retry. Look for **已通过 2 / 2**, **3 / 3** or **4 / 4**. Your project balance stays unchanged.
 4. To record a test order, run two CopyLab rewrites with the default offer, choose Creem and confirm the simulated purchase. To [connect your Next.js app](docs/guide.en.md#bind-a-public-beta-project), choose **接入应用** in the [integration wizard](https://onepay.runs-at.dev/developer).
 
 To test routing, create a project with **图像生成** (image generation). Open **预览 AI 选渠道**. In CNY the buyer can choose Alipay or WeChat Pay. In USD the only matching channel is Creem. This preview creates no orders. With the [MCP server from source](packages/mcp/README.md), try asking your assistant:
@@ -160,6 +164,8 @@ To test routing, create a project with **图像生成** (image generation). Open
 > Use `onepay_select_channel` to check which channels accept CNY for this project. If there are several, ask me to choose. Do not create an order.
 
 [![Three channels verified on an isolated ledger. The USD preview selects Creem at $5.99.](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
+
+**Try all four channels.** Select **双美元渠道** in the [demo](https://onepay.runs-at.dev/demo), click **免费创建项目**, then add **加微信支付** in the merchant console. Alipay and WeChat Pay use CNY. Creem and Stripe share a USD price. Existing projects keep their channels. Use [Connect from source](packages/mcp/README.md) for a Stripe project. The v1.2.0 CLI does not include Stripe.
 
 **Rehearse a fee settlement.** Click **生成对账单** to close the statement. At the default 1% rate, a $4.99 order adds a $0.05 fee. Click **申请模拟结算 USD** to submit it for operator review. Approval creates a simulated receipt. You can also enable **开启自动对账** to close a separate statement for each future payment or refund. No funds move. [View a pending request](docs/images/merchant-request.png)
 
@@ -200,6 +206,18 @@ To embed checkout, use a plain HTML iframe or [install the React or Vue componen
 </table>
 
 The widget uses anonymous test buyers. Previewing a price consumes no slots. Use the server API to credit a specific app account. Operators can [review unusual orders](deploy/sites/public-beta.md#复核异常订单) and [configure volume discounts](deploy/sites/public-beta.md#设置阶梯费率). The default fixed rate remains 1%.
+
+For a white-label checkout, choose **白标收银台** in the brand settings. To serve payment links on your own subdomain, verify the DNS TXT record and deploy the downloaded Worker in your own Cloudflare account. [Domain setup](docs/custom-domain.md)
+
+### Control API usage and inspect revenue
+
+The [usage page](https://onepay.runs-at.dev/usage) shows each project's monthly simulation. A new API order or reservation counts as one unit. Replays do not count twice. The first 100 units each UTC month are included. Each additional unit adds ¥0.01 to the estimate. Set a cap of zero to block new orders and reservations, or leave it blank for no cap. No money is collected. [Meter details](docs/api-meter.md)
+
+[![API statement with two units used and a monthly limit of two](docs/images/api-meter.png)](docs/api-meter.md)
+
+Operators can compare platform revenue over 7 or 30 days by currency, review refunds and referrals, and download a CSV. Simulated API estimates are excluded. [Calculation guide](docs/revenue.md)
+
+[![Simulated USD fee income with refunds and subscription adjustments](docs/images/ops-revenue.png)](docs/revenue.md)
 
 ### Diagnostics, events and reports
 

@@ -69,7 +69,7 @@ const normalizedRoute = (route: string) => {
 type Options = { project: string; route?: string; userModule?: string };
 // connect pins a single billing target. Older apply copies choose their target at runtime.
 export type Binding =
-  'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true };
+  'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true; stripe?: true };
 type Prepare = Options & { prompt: string; output?: string; binding?: Binding };
 
 function analyze(files: Files) {
@@ -219,9 +219,11 @@ function configuration(offer: Offer, route: string, userModule?: string, binding
     ...(binding === undefined
       ? []
       : [
-          (binding && binding !== 'local' && (binding.billing || binding.wechat)
-            ? "export const binding: 'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true } | null = "
-            : "export const binding: 'local' | { projectId: string; originHash: string } | null = ") +
+          (binding && binding !== 'local' && binding.stripe
+            ? "export const binding: 'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true; stripe?: true } | null = "
+            : binding && binding !== 'local' && (binding.billing || binding.wechat)
+              ? "export const binding: 'local' | { projectId: string; originHash: string; billing?: 'monthly'; wechat?: true } | null = "
+              : "export const binding: 'local' | { projectId: string; originHash: string } | null = ") +
             JSON.stringify(binding) +
             ';',
         ]),
@@ -278,7 +280,7 @@ function guide(route: string, layout: string, bridge: boolean, userModule?: stri
   ].join('\n');
 }
 
-export function prepareProject(opts: Prepare) {
+function buildProject(opts: Prepare) {
   const { root, files, skipped } = readProject(opts.project);
   const info = analyze(files);
   const route = chooseRoute(info, opts.route);
@@ -359,13 +361,45 @@ export function prepareProject(opts: Prepare) {
     binding: info.framework === 'next' ? (opts.binding ?? null) : 'local',
   };
   put(manifest, JSON.stringify({ ...details, checks }, null, 2) + '\n');
-  if (opts.output) saveProject(root, opts.output, files);
-  return {
+  const plan = {
     ...details,
     warnings: info.warnings,
     changes,
     skippedEntries: skipped,
     output: opts.output || null,
+  };
+  return { root, files, plan };
+}
+
+export function prepareProject(opts: Prepare) {
+  const { root, files, plan } = buildProject(opts);
+  if (opts.output) saveProject(root, opts.output, files);
+  return plan;
+}
+
+// Compare against a fresh transformation of the trusted source, independently
+// of the destination's own manifest. Never serialize source bytes to the agent.
+export function prepareLocalIntegration(opts: Options & { prompt: string }) {
+  const { root, files, plan } = buildProject({ ...opts, binding: 'local' });
+  return {
+    plan,
+    write(output: string) {
+      saveProject(root, output, files);
+    },
+    compare(output: string) {
+      const actual = readProject(output).files;
+      if (actual.size !== files.size) return null;
+      for (const [file, content] of files) {
+        if (!actual.get(file)?.equals(content)) return null;
+      }
+      const added = plan.changes.filter((change) => change.kind === '+').length;
+      return {
+        compared: files.size,
+        added,
+        modified: plan.changes.length - added,
+        unchanged: files.size - plan.changes.length,
+      };
+    },
   };
 }
 
@@ -382,6 +416,7 @@ export function verifyProject(project: string) {
         /^prj_(?:default|[a-f0-9]{32})$/.test(data.binding.projectId) &&
         (data.binding.billing === undefined || data.binding.billing === 'monthly') &&
         (data.binding.wechat === undefined || data.binding.wechat === true) &&
+        (data.binding.stripe === undefined || data.binding.stripe === true) &&
         typeof data.binding.originHash === 'string' &&
         /^[a-f0-9]{64}$/.test(data.binding.originHash)
       )) ||

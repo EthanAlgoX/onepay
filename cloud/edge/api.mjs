@@ -2,7 +2,8 @@
 // All balance changes and the order/reservation that caused them commit together.
 import { containsCredential, createBook, EdgeError } from './book.mjs';
 import { currentRate, monthStart, qualified } from './commission.mjs';
-import { cloudPricing } from './pricing.mjs';
+import { cloudPricing, enabledChannels } from './pricing.mjs';
+import { apiMeter, setLimit, meteredCall } from './meter.mjs';
 import { FREE_LIMIT, PRO_LIMIT, planInfo } from './tiers.mjs';
 import { usageReport } from './usage.mjs';
 import { checkoutPage } from '../pages.mjs';
@@ -47,7 +48,7 @@ const originCheck = (request, origin) => {
   if (request.headers.get('origin') !== origin) fail(403, 'invalid_origin', '仅允许本站操作。');
 };
 const dto = (r) => {
-  const { billing, wechat, ...offer } = JSON.parse(r.offer);
+  const { billing, wechat, stripe, ...offer } = JSON.parse(r.offer);
   return {
     id: r.id,
     name: r.name,
@@ -55,7 +56,7 @@ const dto = (r) => {
     ...(billing === 'monthly' ? { billing } : {}),
     enabled: !!r.enabled && !r.blocked,
     ...(r.blocked ? { blocked: true } : {}),
-    channels: wechat === true ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
+    channels: enabledChannels(wechat === true, stripe === true),
     ...currentRate(r.feeBps ?? 100, r.steps, r.qualified),
     mode: 'test',
   };
@@ -230,11 +231,12 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     check(!containsCredential(name) && !containsCredential(data.prompt), '请勿填写支付密钥。');
     let offer;
     try {
-      const { pricing, monthly, wechat } = cloudPricing(data.prompt);
+      const { pricing, monthly, wechat, stripe } = cloudPricing(data.prompt);
       offer = {
         ...parsePrompt(pricing),
         ...(monthly ? { billing: 'monthly' } : {}),
         ...(wechat ? { wechat: true } : {}),
+        ...(stripe ? { stripe: true } : {}),
       };
     } catch (e) {
       // The local pricing grammar throws plain Errors with user-facing hints.
@@ -414,7 +416,14 @@ export async function handle(
     if (!db) fail(503, 'unavailable', '数据库暂不可用。');
     if (path === '/healthz' && !post) {
       await db.prepare('SELECT id FROM projects LIMIT 1').first();
-      return json({ ok: true, version: '0.8.0', mode: 'test', planMode: 'mock', storage: 'd1' });
+      return json({
+        ok: true,
+        version: '0.8.0',
+        release: '1.6.0',
+        mode: 'test',
+        planMode: 'mock',
+        storage: 'd1',
+      });
     }
     const statementPath = path.match(
       /^\/console\/projects\/(prj_[a-f0-9]{32})\/settlements\/(stl_[a-f0-9]{32})\.csv$/,
@@ -432,6 +441,25 @@ export async function handle(
           'Content-Disposition': 'attachment; filename="onepay-' + batchId + '.csv"',
         },
       });
+    }
+    const meterPath = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/meter$/);
+    if (meterPath) {
+      const owner = await ownerHash(ownerId);
+      if (!post)
+        return json({
+          data: await stateOp(db, 'id=? AND owner=?', [meterPath[1], owner], (state) => apiMeter(state)),
+        });
+      originCheck(request, origin);
+      const input = await body(request);
+      fields(input, ['revision', 'month', 'limit', 'confirm']);
+      const report = await projectOp(
+        db,
+        origin,
+        'id=? AND owner=?',
+        [meterPath[1], owner],
+        (_book, _project, _row, state) => setLimit(state, input),
+      );
+      return json({ data: report });
     }
     // Use a read-only snapshot so viewing usage cannot modify expired holds.
     const usage = !post && path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/usage$/);
@@ -521,21 +549,27 @@ export async function handle(
     }
     const key = request.headers.get('authorization')?.match(/^Bearer (op_test_[0-9a-f]{64})$/)?.[1];
     if (!key) denied();
+    if (!post && path === '/v1/meter')
+      return json({
+        data: await stateOp(db, 'auth=?', [await hash(key)], (state) => apiMeter(state), true),
+      });
     const data = post ? await body(request) : {};
     const result = await projectOp(
       db,
       origin,
       'auth=?',
       [await hash(key)],
-      (book, project) =>
-        apiCall(
-          book,
-          project,
-          path,
-          post,
-          data,
-          request.headers.get('idempotency-key'),
-          url.searchParams,
+      (book, project, _row, state) =>
+        meteredCall(state, () =>
+          apiCall(
+            book,
+            project,
+            path,
+            post,
+            data,
+            request.headers.get('idempotency-key'),
+            url.searchParams,
+          ),
         ),
       true,
     );

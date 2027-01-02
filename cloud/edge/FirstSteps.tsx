@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels as labels } from './pricing.mjs';
 import { useState } from 'react';
 import { offerText, type Project } from './onboarding';
 import { selectChannel, type Currency, type Channel } from '../../packages/sdk/channels.js';
@@ -60,7 +61,6 @@ export function Templates({ busy, apply }: { busy: boolean; apply: (prompt: stri
   );
 }
 
-const labels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 const reasons = {
   preferred: '使用指定渠道',
   only_match: '只有一个匹配渠道',
@@ -133,9 +133,11 @@ export function FirstSteps({ project, passed, hasSale, disabled, run }: Props) {
             指定渠道
             <select value={preferred} onChange={(e) => setPreferred(e.target.value as Channel | '')}>
               <option value="">不指定</option>
-              <option value="alipay">支付宝</option>
-              <option value="wechat">微信支付</option>
-              <option value="creem">Creem</option>
+              {Object.entries(labels).map(([key, label]) => (
+                <option value={key} key={key}>
+                  {label}
+                </option>
+              ))}
             </select>
           </label>
           <label className="op-tick">

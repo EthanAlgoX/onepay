@@ -32,7 +32,7 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     }),
   );
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 12);
   async function call(name, args, expectedError = false) {
     const reply = await client.callTool({ name: 'onepay_' + name, arguments: args });
     assert.equal(Boolean(reply.isError), expectedError, name);
@@ -41,6 +41,8 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     return reply.structuredContent;
   }
 
+  // The self-hosted SQLite API does not expose the optional Sites meter.
+  assert.equal((await call('api_meter', {}, true)).error.status, 404);
   for (const channel of ['creem', 'alipay']) {
     const customerId = 'buyer-' + channel;
     const balance = () => call('balance', { customerId });

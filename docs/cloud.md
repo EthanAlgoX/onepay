@@ -164,7 +164,9 @@ sequenceDiagram
 
 > 查看当前项目的报价和 demo-user 的可用次数，不要下单。
 
-默认提供 7 个查询工具，包括按项目配置预览支付渠道和价格的 [`onepay_select_channel`](channel-selection.md)。显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥。项目密钥在 REST 层仍可写入，请隔离进程。
+默认提供 8 个查询工具，包括按项目配置预览支付渠道和价格的 [`onepay_select_channel`](channel-selection.md)。其中 `onepay_api_meter` 只适用于 Sites，查询当月 API 用量和模拟超额费用。自托管 Node 服务不提供该接口，其余 7 个查询工具仍可用。
+
+显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥、调整 API 上限。项目密钥在 REST 层仍可写入，请隔离进程。
 
 ## 自托管与数据持久化
 

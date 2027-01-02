@@ -14,6 +14,7 @@ import {
   random,
   stateOp,
 } from './api.mjs';
+import { activeDomain } from './domains.mjs';
 import { createBook, EdgeError } from './book.mjs';
 import {
   billingPage,
@@ -24,9 +25,9 @@ import {
 } from '../pages.mjs';
 
 const day = 86400000;
-const labels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
-const money = (channel, cents) => (channel === 'creem' ? 'US$' : '¥') + (cents / 100).toFixed(2);
-const price = (project, channel) => (channel === 'creem' ? project.offer.usd : project.offer.cny);
+import { channelLabels as labels, usesUsd } from './pricing.mjs';
+const money = (channel, cents) => (usesUsd(channel) ? 'US$' : '¥') + (cents / 100).toFixed(2);
+const price = (project, channel) => (usesUsd(channel) ? project.offer.usd : project.offer.cny);
 function conflict(message) {
   throw new EdgeError(409, 'link_conflict', message);
 }
@@ -97,7 +98,15 @@ export function merchantLinks(db, origin, owner, id, data) {
     return {
       revision: state.linkRevision ?? 0,
       links: (state.paymentLinks ?? [])
-        .map((item) => ({ ...summary(item), url: origin + '/pay/' + id + '.' + item.token }))
+        .map((item) => {
+          const path = '/pay/' + id + '.' + item.token;
+          const shop = activeDomain(state, now);
+          return {
+            ...summary(item),
+            url: origin + path,
+            ...(shop ? { customUrl: 'https://' + shop.domain + path } : {}),
+          };
+        })
         .reverse(),
       coupons: (state.coupons ?? [])
         .map((item) => ({ ...summary(item), code: item.code, percentOff: item.percentOff }))
@@ -136,6 +145,7 @@ function signature(link, customer, form, issued, project, state) {
         project.offer.pack,
         coupon?.id,
         coupon?.percentOff,
+        ...(project.binding ? [project.binding] : []),
       ]),
     )
     .digest('hex');
@@ -144,9 +154,10 @@ function signature(link, customer, form, issued, project, state) {
 // capabilities are needed inside it. The signed handoff opens the top-level
 // checkout, where the visitor explicitly confirms the amount as a guest.
 function continueQuote(link, project, state, now, input) {
-  const parts = /^(alipay|wechat|creem)\.(0|[0-9a-f]{32})\.(\d{13}\.[0-9a-f]{32})\.([0-9a-f]{64})$/.exec(
-    input,
-  );
+  const parts =
+    /^(alipay|wechat|creem|stripe)\.(0|[0-9a-f]{32})\.(\d{13}\.[0-9a-f]{32})\.([0-9a-f]{64})$/.exec(
+      input,
+    );
   check(parts, '请重新预览报价。');
   const [, channel, ref, issued, proof] = parts;
   const coupon = ref === '0' ? null : state.coupons?.find((c) => c.id === 'cpn_' + ref);
@@ -162,7 +173,7 @@ function continueQuote(link, project, state, now, input) {
   if (now >= Number(issued.split('.')[0]) + 600000) conflict('预览已过期，请重新确认价格。');
   return { form, issued };
 }
-async function purchase(db, url, id, token, guest, form, embed) {
+async function purchase(db, url, id, token, guest, form, embed, binding) {
   const customerId = embed
     ? null
     : 'guest_' + (await hash('onepay-guest/' + id + '/' + guest)).slice(0, 32);
@@ -170,7 +181,8 @@ async function purchase(db, url, id, token, guest, form, embed) {
     const now = Date.now();
     const link = state.paymentLinks?.find((item) => item.token === token);
     if (!link) missing();
-    const project = { ...projectSnapshot(row, state, now), brand: state.checkoutBrand, embed };
+    if (binding !== null && (embed || activeDomain(state, now)?.binding !== binding)) missing();
+    const project = { ...projectSnapshot(row, state, now), brand: state.checkoutBrand, embed, binding };
     const path = '/pay/' + id + '.' + token;
     if (embed || !form || form.action === 'preview') {
       const handoff = url.search
@@ -248,8 +260,9 @@ function render(title, project, content) {
     styles + checkoutLook(project.brand) + (project.embed ? embeddedStyles : ''),
     `<main><section class="card receipt">${checkoutIdentity(project.brand)}
     <p class="project">${esc(project.name)}</p><h1>${esc(title)}</h1>${content}
-    ${project.embed ? '<p class="widget-note"><strong>OnePay 模拟环境</strong> · 不会扣款</p>' : ''}
+    ${project.embed ? `<p class="widget-note"><strong>${project.brand?.whiteLabel ? '' : 'OnePay '}模拟环境</strong> · 不会扣款</p>` : ''}
   </section><p class="meta">仅供测试 · 不会登录支付平台或真实扣款</p></main>`,
+    project.brand,
   );
 }
 function selection(project) {
@@ -282,7 +295,7 @@ function confirmation(project, q, ticket, path, next) {
     <p class="note">请在 10 分钟内确认，名额以确认时为准。${project.billing === 'monthly' ? '到期不自动续费。' : ''}</p>
     ${
       project.embed
-        ? `<form><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${esc(next)}">前往 OnePay 确认 ↗</a>`
+        ? `<form><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${esc(next)}">${project.brand?.whiteLabel ? '前往独立收银页确认' : '前往 OnePay 确认 ↗'}</a>`
         : `<form method="post" action="${esc(path)}">${Object.entries({
             channel: q.channel,
             code: q.code,
@@ -357,7 +370,9 @@ export async function payLink(request, db, url, headers) {
           (secure ? '; Secure' : ''),
       );
     }
-    const html = await purchase(db, url, route[1], route[2], guest, form, embed);
+    const binding = request.headers.get('x-onepay-store');
+    const html = await purchase(db, url, route[1], route[2], guest, form, embed, binding);
+    if (binding) headers.set('X-OnePay-Store', binding);
     return new Response(html, { headers });
   } catch (error) {
     const safe = error instanceof EdgeError;

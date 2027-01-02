@@ -45,26 +45,28 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | --- | --- |
 | 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) · [自动验证与恢复](docs/agent-repair.md) |
 | 在已有网站嵌入收银台 | [HTML、React 和 Vue 3](#品牌与嵌入式收银台) |
-| 让 AI 按币种选择支付宝、微信支付或 Creem | [用 MCP 或 SDK 选渠道](docs/channel-selection.md) · [在工作台预览](https://onepay.runs-at.dev/merchant) |
+| 让 AI 按币种选择支付宝、微信支付、Creem 或 Stripe | [用 MCP 或 SDK 选渠道](docs/channel-selection.md) · [在工作台预览](https://onepay.runs-at.dev/merchant) |
 | 将 Python 接口接入按次收费 | [运行 Flask 与 FastAPI 示例](packages/python/README.md#flask-和-fastapi) |
 | 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
 | 检查接入、接收事件或分析订单转化 | [诊断、通知与报表](#诊断通知与报表) |
+| 限制 API 用量、查看模拟费用 | [项目月账单](docs/api-meter.md) · [运营收入分析](docs/revenue.md) |
+| 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
 ### 直接安装开发包
 
-已有项目请按需选择一条命令。v1.5.0 通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+已有项目请按需选择一条命令。v1.6.0 通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
 
 ```sh
 # 在 React 或 Vue 项目里嵌入收银台
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz
 
 # Node.js 服务端
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz
 
 # Python 虚拟环境
-python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl
 ```
 
 ### 用 AI 助手接入已有项目
@@ -111,7 +113,11 @@ npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次�
 
 </details>
 
-**想让助手验证并修复接入？** v1.4 源码提供独立的 [MCP 工作流](docs/agent-repair.md)。预先指定原项目、输出和恢复目录后，把定价连同下面的指令发给助手。
+**让助手生成副本并验收**　按 [MCP 工作流指南](docs/agent-repair.md)配置 v1.6 源码版，指定原项目和独立输出目录。然后把下面这句话发给助手。
+
+> 请调用 `onepay_integrate`，给当前项目的独立副本接入并验收模拟收费。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。报告路由、价格、文件比对和演练结果。
+
+同一份副本可重复验证。原项目有变动或副本与预期不一致时，助手会停下。若要分步操作或恢复损坏的副本，预设另一个恢复目录后使用下面的指令。
 
 > 请先用 `onepay_plan` 检查，再用 `onepay_apply` 创建收费副本，用 `onepay_verify` 验证。如果副本损坏，允许用 `onepay_repair` 在恢复目录重建，保留旧文件。每人终身免费 1 次，每包 20 次，支付宝 19.90 元，Creem 4.99 美元。
 
@@ -155,7 +161,7 @@ npm run showcase
 
 1. 打开[收银台预览](https://onepay.runs-at.dev/demo)，确认报价后点 **免费创建项目**。用邮箱或 ChatGPT 登录，命名并创建项目。
 2. 保存只显示一次的项目密钥。只在服务端使用，勿写入前端、Git 仓库或 AI 指令。
-3. 在[商户工作台](https://onepay.runs-at.dev/merchant)点 **一键验收全部渠道**。每个渠道独立演练付款、扣次和重试。看到 **已通过 2 / 2** 或 **3 / 3**，表示演练成功，项目账本保持不变。
+3. 在[商户工作台](https://onepay.runs-at.dev/merchant)点 **一键验收全部渠道**。每个渠道独立演练付款、扣次和重试。看到 **已通过 2 / 2**、**3 / 3** 或 **4 / 4**，表示演练成功，项目账本保持不变。
 4. 想在账本里看到订单，用默认报价在 CopyLab 精简两次，选 Creem 并确认模拟支付。要绑定自己的 Next.js 应用，打开[接入向导](https://onepay.runs-at.dev/developer)的 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
 
 新建项目时可选 **AI 文案、图像生成、会员订阅** 模板。比如选择「图像生成」，展开 **预览 AI 选渠道**。选人民币时会等待你在支付宝和微信支付之间选择，选美元时只匹配 Creem。预览不会下单。使用源码版 MCP 的助手也能执行同样的[选渠道规则](docs/channel-selection.md)。
@@ -163,6 +169,8 @@ npm run showcase
 > 调用 `onepay_select_channel`，查询这个项目支持的人民币渠道。如果有多个可选渠道，等我确认后再继续。不要创建订单。
 
 [![图像生成模板已通过三个渠道验收，预览美元价格为 5.99 美元，模拟首单待完成](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
+
+**试用四种模拟渠道**　在[收银台预览](https://onepay.runs-at.dev/demo)选择 **双美元渠道**，再点 **免费创建项目**。进入工作台后点 **加微信支付**。支付宝、微信支付使用人民币，Creem、Stripe 共用美元报价。两种美元渠道同时启用时，助手默认等待买家选择。已有项目保留原渠道。绑定四渠道项目请用[源码版 Connect](packages/mcp/README.md#一句话改造已有项目)，现有 CLI v1.2.0 不支持 Stripe。
 
 **试一次模拟结算**　进入 **模拟对账**，点 **生成对账单**。按默认 1% 费率，一笔 $4.99 的订单产生 $0.05 服务费。在 **服务费账单** 点 **申请模拟结算 USD**，运营员通过后即可查看模拟收据。也可以开启自动对账，让后续每笔付款和退款分别出账。全程不划款。[查看申请、撤回与退款抵扣](deploy/sites/public-beta.md#自动对账与模拟结算)
 
@@ -203,6 +211,18 @@ npm run showcase
 </table>
 
 组件面向匿名测试买家，预览不占名额。需要发放应用账号的测试额度，请使用上面的服务端 API。运营员可[复核异常订单](deploy/sites/public-beta.md#复核异常订单)，或为单个项目[设置阶梯费率](deploy/sites/public-beta.md#设置阶梯费率)。默认固定费率仍为 1%。
+
+若希望展示自己的品牌，可以在 **收银台品牌设置** 勾选 **白标收银台**。自有子域名需验证 DNS 并在商户自己的 Cloudflare 账号部署下载的 Worker。[自有域名配置](docs/custom-domain.md)
+
+### 管理开发成本和平台收入
+
+**商户**　在[用量统计](https://onepay.runs-at.dev/usage)查看每月 API 用量。通过项目密钥成功新建一笔订单或一次预留计 1 单位，重试不会重复计量。每项目每月包含 100 单位，超出后每单位模拟 ¥0.01。填 0 暂停新建，留空不设限。**不会扣款**。[计量规则与查询接口](docs/api-meter.md)
+
+[![API 月账单示例，上限为 2，已用 2 单位，模拟费用为零](docs/images/api-meter.png)](docs/api-meter.md)
+
+**运营员**　在全站大盘选择 **平台收入**，按币种查看服务费、退款、套餐和邀请返佣。支持 7 天或 30 天对比及 CSV 导出。API 试算费用不计入收入。[计算方法](docs/revenue.md)
+
+[![运营收入示例，美元服务费扣除退款冲回后剩余 1.55 美元](docs/images/ops-revenue.png)](docs/revenue.md)
 
 ### 诊断、通知与报表
 

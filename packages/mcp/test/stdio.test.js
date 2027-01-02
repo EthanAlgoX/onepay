@@ -37,7 +37,13 @@ const empty = { sales: 0, refunds: 0, gross: 0, reversed: 0, fee: 0, net: 0 };
 const batch = { id: 'stl_' + 'b'.repeat(32), createdAt, totals: { CNY: empty, USD: sale } };
 const report = { pending: { CNY: empty, USD: reversed }, batches: [batch] };
 
-async function fixture(t, writes = false, reportResponse = report, projectResponse = project) {
+async function fixture(
+  t,
+  writes = false,
+  reportResponse = report,
+  projectResponse = project,
+  meterResponse,
+) {
   const calls = [];
   const http = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -65,10 +71,11 @@ async function fixture(t, writes = false, reportResponse = report, projectRespon
       query: Object.fromEntries(url.searchParams),
       key: req.headers['idempotency-key'],
     });
+    const stripe = projectResponse.channels?.includes('stripe');
     const order = {
       id: orderId,
       customerId,
-      channel: 'creem',
+      channel: stripe ? 'stripe' : 'creem',
       amount: 499,
       currency: 'USD',
       pack: 20,
@@ -83,7 +90,7 @@ async function fixture(t, writes = false, reportResponse = report, projectRespon
       id: reservationId,
       customerId,
       taskId: 'rewrite-1',
-      source: 'free',
+      source: stripe ? 'stripe' : 'free',
       status: 'reserved',
       createdAt,
       expiresAt: '2027-01-01T04:35:00.000Z',
@@ -91,8 +98,10 @@ async function fixture(t, writes = false, reportResponse = report, projectRespon
     switch (route) {
       case 'GET /v1/project':
         return ok({ ...projectResponse, apiKey });
+      case 'GET /v1/meter':
+        return ok(meterResponse);
       case 'GET /v1/customers/' + customerId + '/balance':
-        return ok(balance);
+        return ok(stripe ? { ...balance, free: 0, stripe: 1 } : balance);
       case 'GET /v1/customers/bad-reply/balance':
         return ok({ invalid: apiKey });
       case 'GET /v1/customers/reflection/balance':
@@ -109,6 +118,7 @@ async function fixture(t, writes = false, reportResponse = report, projectRespon
         return ok(order);
       case 'POST /v1/reservations':
         if (body.taskId === 'no-credit') return error(402, 'insufficient_credits');
+        if (body.taskId === 'at-cap') return error(429, 'api_quota_exceeded');
         return ok(hold);
       case 'POST /v1/reservations/' + reservationId + '/commit':
         return ok({ ...hold, status: 'committed' });
@@ -157,9 +167,10 @@ async function fixture(t, writes = false, reportResponse = report, projectRespon
   return { tools, call, calls, baseUrl };
 }
 
-test('read-only stdio advertises seven tools, strips private URLs, and fetches through the SDK', async (t) => {
+test('read-only stdio advertises eight tools, strips private URLs, and fetches through the SDK', async (t) => {
   const { tools, call, calls } = await fixture(t);
   assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'onepay_api_meter',
     'onepay_balance',
     'onepay_get_order',
     'onepay_get_reservation',
@@ -190,6 +201,56 @@ test('read-only stdio advertises seven tools, strips private URLs, and fetches t
   assert.equal(calls.length, 6);
   assert.deepEqual(calls.at(-1), { route: 'GET /v1/settlements', body: {}, query: {}, key: undefined });
   assert.equal((await call('balance', { customerId: 'bad-reply' })).isError, true);
+});
+
+test('Sites API meter is a read-only aggregate with a strict argument and response boundary', async (t) => {
+  const month = '2027-01';
+  const current = { month, checkouts: 20, reservations: 82, units: 102, overage: 2, estimate: 2 };
+  const previous = { ...current, month: '2026-12' };
+  const summary = {
+    mode: 'test',
+    revision: 1,
+    month,
+    resetsAt: '2027-02-01T00:00:00.000Z',
+    limit: 120,
+    remaining: 18,
+    included: 100,
+    unitPrice: 1,
+    currency: 'CNY',
+    current,
+    history: [previous],
+  };
+  const response = {
+    ...summary,
+    apiKey,
+    current: { ...current, customerId },
+    history: [{ ...previous, orderId, apiKey }],
+  };
+  const { call, calls } = await fixture(t, false, report, project, response);
+  assert.equal((await call('api_meter', { limit: 10 })).isError, true);
+  assert.equal((await call('api_meter', { projectId: project.id })).isError, true);
+  assert.equal(calls.length, 0);
+  assert.deepEqual((await call('api_meter')).structuredContent, summary);
+  assert.deepEqual(calls, [{ route: 'GET /v1/meter', body: {}, query: {}, key: undefined }]);
+  Object.assign(response, { limit: null, remaining: null });
+  assert.deepEqual((await call('api_meter')).structuredContent, {
+    ...summary,
+    limit: null,
+    remaining: null,
+  });
+  for (const invalid of [
+    { mode: 'live' },
+    { month: '2027-13' },
+    { currency: 'USD' },
+    { resetsAt: 'private' },
+    { current: { ...current, estimate: -1 } },
+    { history: Array(13).fill(previous) },
+  ]) {
+    Object.assign(response, summary, invalid);
+    const result = await call('api_meter');
+    assert.equal(result.isError, true);
+    assert.equal(result.structuredContent.error.code, 'invalid_response');
+  }
 });
 
 test('channel preview fetches the current project only and never substitutes a preference', async (t) => {
@@ -256,6 +317,37 @@ test('channel preview fetches the current project only and never substitutes a p
     assert.deepEqual(call, { route: 'GET /v1/project', body: {}, query: {}, key: undefined });
 });
 
+test('MCP chooses USD only on request, then permits simulated Stripe checkout and credit inspection', async (t) => {
+  const channels = ['alipay', 'wechat', 'creem', 'stripe'];
+  const { call, calls } = await fixture(t, true, report, { ...project, channels });
+  assert.deepEqual((await call('project')).structuredContent.channels, channels);
+  const choice = (await call('select_channel', { currency: 'USD' })).structuredContent;
+  assert.deepEqual(choice.candidates, ['creem', 'stripe']);
+  assert.equal(choice.status, 'choose');
+  const selected = (await call('select_channel', { currency: 'USD', preferred: 'stripe' }))
+    .structuredContent;
+  assert.equal(selected.channel, 'stripe');
+  assert.equal(selected.amount, 499);
+  assert.equal(
+    (await call('select_channel', { currency: 'CNY', preferred: 'stripe', auto: true }))
+      .structuredContent.reason,
+    'currency_mismatch',
+  );
+  assert.ok(calls.every((r) => r.route === 'GET /v1/project'));
+  const order = (
+    await call('create_checkout', { customerId, channel: 'stripe', idempotencyKey: 'intent-2' })
+  ).structuredContent;
+  assert.equal(order.channel, 'stripe');
+  assert.equal(order.currency, 'USD');
+  assert.equal(order.status, 'pending');
+  assert.deepEqual(calls.at(-1).body, { customerId, channel: 'stripe' });
+  assert.equal((await call('balance', { customerId })).structuredContent.stripe, 1);
+  assert.equal((await call('get_reservation', { reservationId })).structuredContent.source, 'stripe');
+  const receipt = (await call('get_order', { orderId })).structuredContent;
+  assert.equal(receipt.channel, 'stripe');
+  assert.equal('checkoutUrl' in receipt, false);
+});
+
 test('service credentials stay out of MCP requests and both result representations', async (t) => {
   const { call, calls } = await fixture(t);
   assert.equal((await call('balance', { customerId: serviceKey })).isError, true);
@@ -298,7 +390,7 @@ test('settlements allow only typed totals and never expose nested order data or 
 
 test('write opt-in enables checkout, reservation and resolution without payment or refund tools', async (t) => {
   const { tools, call, calls, baseUrl } = await fixture(t, true);
-  assert.equal(tools.length, 11);
+  assert.equal(tools.length, 12);
   assert.deepEqual(
     tools
       .filter((t) => !t.annotations.readOnlyHint)
@@ -326,6 +418,11 @@ test('write opt-in enables checkout, reservation and resolution without payment 
   assert.equal(failure.structuredContent.error.code, 'insufficient_credits');
   assert.equal(failure.structuredContent.error.status, 402);
   assert.equal(JSON.stringify(failure).includes('sensitive diagnostic'), false);
+  const capped = await call('reserve', { customerId, taskId: 'at-cap' });
+  assert.equal(capped.isError, true);
+  assert.equal(capped.structuredContent.error.status, 429);
+  assert.equal(capped.structuredContent.error.code, 'api_quota_exceeded');
+  assert.match(capped.structuredContent.error.message, /onepay_api_meter/);
 });
 
 test('invalid startup settings fail closed and never print credentials or corrupt stdout', () => {

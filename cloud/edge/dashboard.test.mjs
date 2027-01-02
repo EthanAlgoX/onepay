@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { dashboard, dashboardCSV, dashboardView } from './dashboard.mjs';
+import { dashboard, dashboardCSV, dashboardView, revenueView, revenueCSV } from './dashboard.mjs';
 
 const now = Date.parse('2028-03-01T08:00:00Z');
 const midnight = Date.parse('2028-03-01T00:00:00Z');
@@ -22,7 +22,7 @@ const order = (status, values = {}) => ({
 function fixture(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
-  for (const file of ['schema', 'store-schema', 'ops-schema'])
+  for (const file of ['schema', 'store-schema', 'ops-schema', 'plan-schema', 'referral-schema'])
     sql.exec(readFileSync(new URL(file + '.sql', import.meta.url), 'utf8'));
   let ordinal = 0;
   function project({ owner = 'merchant-private', enabled = 1, store, state } = {}) {
@@ -143,7 +143,11 @@ test('one read aggregates all pages and current review queues without project or
   assert.equal(usd.totals.placed, 1);
   assert.equal(usd.totals.gross, 199);
   assert.equal(usd.totals.fee, 2);
-  assert.equal(usd.breakdown.length, 1);
+  assert.deepEqual(
+    usd.breakdown.map((row) => row.channel),
+    ['creem', 'stripe'],
+  );
+  assert.equal(usd.breakdown[1].gross, 0);
 });
 
 test('rolling UTC windows include leap days and both boundaries, with zero-filled CSV by currency', async (t) => {
@@ -175,7 +179,7 @@ test('rolling UTC windows include leap days and both boundaries, with zero-fille
   assert.equal(csv.trimEnd().split('\r\n').length, 15);
   assert.doesNotMatch(csv, /USD|creem|private|prj_|op_test_|buyer|checkout/i);
   const empty = dashboardCSV(report, 30, 'USD');
-  assert.equal(empty.trimEnd().split('\r\n').length, 31);
+  assert.equal(empty.trimEnd().split('\r\n').length, 61);
   assert.doesNotMatch(empty, /CNY|alipay|wechat|1250/);
   assert.throws(() => dashboardCSV(report, 7, '=1+1'));
   assert.throws(() => dashboardView(report, 365, 'USD'));
@@ -237,4 +241,194 @@ test('only a valid independent operator session can read the private dashboard',
   sql.exec('UPDATE operator_sessions SET expires=0');
   assert.equal((await request(cookie)).status, 401);
   assert.equal(queries(), 1);
+});
+
+function plansFixture(sql) {
+  sql.prepare('INSERT INTO referral_codes VALUES(?,?,?)').run('inviter-private', 'invite-secret', 0);
+  let index = 0;
+  const plan = (owner, status = 'paid', created = now, amount = 990) => {
+    const id = 'plan-private-' + ++index;
+    sql
+      .prepare('INSERT INTO merchant_plan_orders VALUES(?,?,?,?,?,?,?)')
+      .run(id, owner, 'request-' + id, status, amount, created, now);
+    return id;
+  };
+  const refer = (owner, bps = 2000) => {
+    const id = 'ref-private-' + owner;
+    sql
+      .prepare('INSERT INTO merchant_referrals VALUES(?,?,?,?,?)')
+      .run(id, 'inviter-private', owner, bps, 0);
+    return id;
+  };
+  const settle = (referral, order, amount, recovered = null) => {
+    sql
+      .prepare('INSERT INTO referral_settlements VALUES(?,?,?,?,?,?,?)')
+      .run(
+        referral,
+        order,
+        amount,
+        now,
+        'operator-private',
+        recovered,
+        recovered ? 'operator-private' : null,
+      );
+  };
+  return { plan, refer, settle };
+}
+
+test('one platform snapshot reconciles service fees, Pro and accrued referrals without cross joins or currency mixing', async (t) => {
+  const { sql, db, project, queries } = fixture(t);
+  const { plan, refer, settle } = plansFixture(sql);
+  for (let n = 0; n < 11; n++) project();
+  project({
+    state: {
+      orders: [
+        order('paid'),
+        order('refunded'),
+        order('paid', { channel: 'stripe', amount: 499, bps: 80 }),
+      ],
+      feeReceipts: [{ currency: 'USD', amount: 4 }],
+    },
+  });
+  project({
+    owner: 'other-private',
+    state: {
+      orders: [
+        order('paid', { channel: 'creem', amount: 499 }),
+        order('refunded', { channel: 'stripe', amount: 499 }),
+        order('cancelled', { channel: 'stripe' }),
+        order('pending', { channel: 'creem' }),
+      ],
+    },
+  });
+  const first = refer('merchant-private');
+  plan('merchant-private', 'cancelled');
+  settle(first, plan('merchant-private'), 198);
+  refer('no-project-private', 1500);
+  plan('no-project-private');
+  plan('reversed-private', 'refunded');
+  refer('reversed-private');
+  plan('unpaid-private', 'pending');
+  sql.exec('PRAGMA query_only=ON');
+  const report = await dashboard(db, now);
+  assert.equal(queries(), 1);
+  assert.doesNotMatch(JSON.stringify(report), /private|secret|prj_|buyer|token|owner|customer|@/i);
+  const cny = revenueView(report, 7, 'CNY');
+  assert.deepEqual(cny.totals, {
+    grossFee: 26,
+    reversedFee: 13,
+    fee: 13,
+    planGross: 0,
+    planRefund: 0,
+    plans: 0,
+    rewards: 0,
+    clawback: 0,
+    net: 13,
+  });
+  const usd = revenueView(report, 7, 'USD');
+  assert.deepEqual(usd.totals, {
+    grossFee: 14,
+    reversedFee: 5,
+    fee: 9,
+    planGross: 2970,
+    planRefund: 990,
+    plans: 1980,
+    rewards: 347,
+    clawback: 0,
+    net: 1642,
+  });
+  assert.equal(usd.totals.fee, dashboardView(report, 7, 'USD').totals.fee);
+  assert.equal(usd.days.at(-1).net, 1642);
+  assert.equal(usd.previous.net, 0);
+  assert.deepEqual(
+    dashboardView(report, 7, 'USD').breakdown.map((x) => x.fee),
+    [5, 4],
+  );
+  assert.match(dashboardCSV(report, 7, 'USD'), /USD,stripe,3,2,0,1,1,998,499,4/);
+  const csv = revenueCSV(report, 7, 'USD');
+  assert.equal(csv.trimEnd().split('\r\n').length, 15);
+  assert.ok(csv.endsWith('current,2028-03-01,USD,14,5,9,2970,990,1980,347,0,1642\r\n'));
+  assert.doesNotMatch(csv, /private|CNY|secret|prj_|checkout|operator/i);
+});
+
+test('refunded Pro purchase reverses first-order reward only, tracks unrecovered cost separately and never rewards a repurchase', async (t) => {
+  const { sql, db } = fixture(t);
+  const { plan, refer, settle } = plansFixture(sql);
+  const first = refer('invited');
+  const id = plan('invited');
+  const view = async () => revenueView(await dashboard(db, now), 30, 'USD').totals;
+  assert.equal((await view()).net, 792);
+  settle(first, id, 198);
+  assert.equal((await view()).net, 792);
+  sql.prepare("UPDATE merchant_plan_orders SET status='refunded' WHERE id=?").run(id);
+  assert.equal((await view()).clawback, 198);
+  assert.equal((await view()).net, 0);
+  plan('invited');
+  assert.equal((await view()).net, 990);
+  sql.prepare('UPDATE referral_settlements SET recovered=? WHERE referral=?').run(now, first);
+  assert.equal((await view()).clawback, 0);
+  assert.equal((await view()).net, 990);
+  refer('historical');
+  plan('historical', 'refunded', midnight - 61 * day);
+  plan('historical');
+  const result = await view();
+  assert.equal(result.planGross, 2970);
+  assert.equal(result.rewards, 0);
+  assert.equal(result.net, 1980);
+});
+
+test('income comparison includes the prior window, leaves missing days zero and accepts plans without projects', async (t) => {
+  const { db, sql, project } = fixture(t);
+  const { plan } = plansFixture(sql);
+  plan('before', 'paid', midnight - 59 * day - 1);
+  plan('first', 'paid', midnight - 59 * day);
+  plan('prior', 'paid', midnight - 29 * day - 1);
+  plan('month', 'paid', midnight - 29 * day);
+  plan('week', 'paid', midnight - 6 * day);
+  plan('future', 'paid', now + 1);
+  const only = await dashboard(db, now);
+  assert.deepEqual(only.rows, []);
+  assert.equal(revenueView(only, 7, 'USD').totals.net, 990);
+  project({
+    state: {
+      orders: [
+        order('paid', { channel: 'stripe', created: midnight - 59 * day }),
+        order('paid', { channel: 'stripe', created: midnight - 13 * day }),
+        order('paid', { channel: 'stripe', created: midnight - 6 * day - 1 }),
+        order('paid', { channel: 'stripe', created: now }),
+        order('paid', { channel: 'stripe', created: now + 1 }),
+      ],
+    },
+  });
+  const report = await dashboard(db, now);
+  const month = revenueView(report, 30, 'USD');
+  const week = revenueView(report, 7, 'USD');
+  assert.equal(month.previous.net, 1993);
+  assert.equal(month.totals.net, 2019);
+  assert.equal(month.prior[0].day, '2028-01-02');
+  assert.equal(month.days[0].day, '2028-02-01');
+  assert.equal(week.previous.net, 26);
+  assert.equal(week.totals.net, 1003);
+  assert.equal(week.prior.at(-1).day, '2028-02-23');
+  assert.equal(week.days.at(-2).day, '2028-02-29');
+  assert.equal(week.days.at(-2).net, 0);
+  assert.equal(revenueCSV(report, 30, 'USD').trimEnd().split('\r\n').length, 61);
+});
+
+test('invalid dashboard values, unsafe combined income and injected CSV fields are rejected', async (t) => {
+  const { sql, db, project } = fixture(t);
+  const { plan } = plansFixture(sql);
+  project({ state: { orders: [order('paid', { channel: 'stripe' })] } });
+  plan('ordinary');
+  const report = await dashboard(db, now);
+  assert.throws(() => revenueCSV(report, 28, 'USD'));
+  assert.throws(() => revenueCSV(report, 7, '=SUM()'));
+  report.plans[0].rewards = 991;
+  assert.throws(() => revenueCSV(report, 7, 'USD'));
+  report.plans[0].rewards = '=SUM()';
+  assert.throws(() => revenueCSV(report, 7, 'USD'));
+  report.rows[0].channel = '=private';
+  assert.throws(() => revenueCSV(report, 7, 'USD'));
+  sql.prepare('UPDATE merchant_plan_orders SET amount=?').run(Number.MAX_SAFE_INTEGER);
+  await assert.rejects(dashboard(db, now), /Invalid dashboard value/);
 });

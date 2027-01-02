@@ -1,6 +1,7 @@
 import { check, dto, fields, missing, projectOp } from './api.mjs';
 import { createBook, EdgeError } from './book.mjs';
 
+import { channelLabels } from './pricing.mjs';
 const week = 7 * 86400000;
 // Keep the ISO year at four digits for chronological sorting and CSV.
 const lastIsoDate = Date.parse('9999-12-31T23:59:59.999Z');
@@ -19,7 +20,8 @@ function view({ orders }, now) {
     const { id, channel, periodStart, periodEnd, remaining } = order;
     if (
       !validOrder(id) ||
-      !['alipay', 'wechat', 'creem'].includes(channel) ||
+      typeof channel !== 'string' ||
+      !Object.hasOwn(channelLabels, channel) ||
       !Number.isSafeInteger(periodStart) ||
       !Number.isSafeInteger(periodEnd) ||
       periodStart < 0 ||

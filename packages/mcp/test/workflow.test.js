@@ -89,11 +89,12 @@ function sample(t, framework = 'next') {
     const { tools } = await client.listTools();
     assert.deepEqual(
       tools.map((t) => t.name),
-      ['onepay_plan', 'onepay_apply', 'onepay_verify', 'onepay_repair'],
+      ['onepay_plan', 'onepay_apply', 'onepay_verify', 'onepay_repair', 'onepay_integrate'],
     );
     for (const tool of tools) {
       assert.equal(tool.annotations.readOnlyHint, ['onepay_plan', 'onepay_verify'].includes(tool.name));
       assert.equal(tool.annotations.destructiveHint, false);
+      assert.equal(tool.annotations.idempotentHint, true);
       assert.equal(tool.annotations.openWorldHint, false);
       assert.deepEqual(Object.keys(tool.inputSchema.properties), ['prompt']);
     }
@@ -105,6 +106,7 @@ function sample(t, framework = 'next') {
       assert.equal(!!response.isError, !!expected, JSON.stringify(response));
       const result = response.structuredContent;
       if (expected === 'schema') return;
+      assert.deepEqual(JSON.parse(response.content[0].text), result);
       assert.equal(result.productionReady, false);
       if (expected) assert.equal(result.error.code, expected, action);
       else assert.equal(result.executedApplication, false);
@@ -115,6 +117,57 @@ function sample(t, framework = 'next') {
 }
 
 for (const framework of ['next', 'express', 'hono']) {
+  test(
+    'one-call integration verifies ' + framework + ' and stops on source or output drift',
+    async (t) => {
+      const { project, out, recovery, write, connect } = sample(t, framework);
+      const entry = framework === 'next' ? 'app/api/rewrite/route.ts' : 'server.mjs';
+      const initial = readFileSync(join(project, entry));
+      write('unsafe-file-name.ts', 'export const value = "safe";');
+      const call = await connect();
+      const [first, replay] = await Promise.all([call('integrate'), call('integrate')]);
+      assert.deepEqual([first.written, replay.written].sort(), [false, true]);
+      for (const result of [first, replay]) {
+        assert.equal(result.copy, 'primary');
+        assert.equal(result.framework, framework);
+        assert.equal(result.route, '/api/rewrite');
+        assert.equal(result.verified, true);
+        assert.equal(result.acceptance.sourceMatched, true);
+        const { compared, added, modified, unchanged } = result.acceptance.files;
+        assert.equal(compared, added + modified + unchanged);
+        assert.ok(compared > result.verifiedFiles && added > 0 && modified > 0 && unchanged > 0);
+        assert.ok(result.acceptance.review.includes('scope'));
+        assert.ok(result.acceptance.review.includes('browser_identity'));
+        assert.equal(result.acceptance.review.includes('bridge'), !result.bridge);
+        assert.deepEqual(result.simulations, { alipay: 'passed', creem: 'passed' });
+      }
+      assert.deepEqual(readFileSync(join(project, entry)), initial);
+      assert.notDeepEqual(readFileSync(join(out, entry)), initial);
+      assert.equal(existsSync(join(out, '.env.local')), false);
+      const original = readFileSync(join(out, 'unsafe-file-name.ts'));
+      write('unsafe-file-name.ts', 'export const value = "edited";');
+      await call('integrate', 'copy_diverged');
+      assert.deepEqual(readFileSync(join(out, 'unsafe-file-name.ts')), original);
+      write('unsafe-file-name.ts', original);
+      const extra = join(out, 'new-module.ts');
+      writeFileSync(extra, 'export {};');
+      await call('integrate', 'copy_diverged');
+      assert.equal(readFileSync(extra, 'utf8'), 'export {};');
+      unlinkSync(extra);
+      await call('integrate', 'wrong_copy', { prompt: prompt.replace('4.99', '5.99') });
+      const changed = join(out, 'onepay/README.md');
+      writeFileSync(changed, 'reviewed manually');
+      await call('integrate', 'damaged_copy');
+      // Even a self-consistent edited manifest must match the fresh in-memory build.
+      const manifestPath = join(out, 'onepay/manifest.json');
+      const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+      manifest.checks['onepay/README.md'] = digest('reviewed manually');
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+      await call('integrate', 'copy_diverged');
+      assert.equal(readFileSync(changed, 'utf8'), 'reviewed manually');
+      assert.equal(existsSync(recovery), false);
+    },
+  );
   test(
     'workflow ' +
       framework +
@@ -159,12 +212,30 @@ for (const framework of ['next', 'express', 'hono']) {
       assert.deepEqual(readdirSync(project), before);
       const restarted = await connect();
       assert.equal((await restarted('verify')).copy, 'recovery');
+      const accepted = await restarted('integrate');
+      assert.equal(accepted.copy, 'recovery');
+      assert.equal(accepted.written, false);
       unlinkSync(join(recovery, 'onepay/manifest.json'));
       await restarted('repair', 'recovery_required');
       assert.equal(existsSync(join(recovery, 'onepay/manifest.json')), false);
     },
   );
 }
+
+test('workflow accepts the full one-click instructions in the setup guide and MCP README', async (t) => {
+  const { connect } = sample(t);
+  const call = await connect();
+  for (const [i, file] of ['../../../docs/agent-repair.md', '../README.md'].entries()) {
+    const instruction = readFileSync(new URL(file, import.meta.url), 'utf8')
+      .split('\n')
+      .find((line) => line.startsWith('> ') && line.includes('onepay_integrate'))
+      ?.slice(2);
+    assert.ok(instruction);
+    const result = await call('integrate', null, { prompt: instruction });
+    assert.equal(result.written, i === 0);
+    assert.deepEqual(result.offer, { free: 1, pack: 20, cny: 1990, usd: 499 });
+  }
+});
 
 test('workflow repairs a missing directory and detects a changed runtime even with a rewritten manifest', async (t) => {
   const { out, connect, env } = sample(t);
@@ -188,17 +259,25 @@ test('workflow denies agent paths, credentials, ambiguous projects, multiple rou
   const { connect, write, env, out } = sample(t);
   const call = await connect();
   await call('apply', 'schema', { prompt, path: 'arbitrary' });
+  await call('integrate', 'schema', { prompt, confirm: true });
+  await call('integrate', 'schema', { prompt, path: out });
+  await call('integrate', 'schema', { prompt, [secret]: true });
+  await call('integrate', 'pricing_only', { prompt: prompt + secret });
+  await call('integrate', 'invalid_pricing', { prompt: prompt.replace('每包', '每月') });
   await call('apply', 'schema', { prompt, [secret]: 'value' });
   await call('apply', 'pricing_only', { prompt: prompt + secret });
   await call('apply', 'invalid_pricing', { prompt: '每人免费一次' });
   const bad = await connect({ ...env, ONEPAY_ENABLE_LIVE: '1' });
   assert.ok((await bad('repair', 'source_blocked')).error.checks.includes('simulation'));
+  assert.ok((await bad('integrate', 'source_blocked')).error.checks.includes('simulation'));
   write('app/api/other/route.ts', 'export function POST(){return Response.json({})}');
   assert.ok((await call('apply', 'source_blocked')).error.checks.includes('route'));
+  assert.ok((await call('integrate', 'source_blocked')).error.checks.includes('route'));
   const selected = await connect({ ...env, ONEPAY_CONNECT_ROUTE: '/api/rewrite' });
   assert.equal((await selected('plan')).ready, true);
   write('unsafe-file-name.ts', 'export default ' + JSON.stringify(secret));
   assert.ok((await selected('apply', 'source_blocked')).error.checks.includes('source-secrets'));
+  assert.ok((await selected('integrate', 'source_blocked')).error.checks.includes('source-secrets'));
   assert.equal(existsSync(out), false);
 });
 
@@ -221,10 +300,12 @@ test('workflow refuses conflicting or swapped directories and never uses an exis
   const call = await connect();
   symlinkSync(project, out, 'dir');
   await call('apply', 'unsafe_path');
+  await call('integrate', 'unsafe_path');
   unlinkSync(out);
   mkdirSync(out);
   writeFileSync(join(out, 'mine.txt'), 'preserve');
   await call('repair', 'unsafe_copy');
+  await call('integrate', 'unsafe_copy');
   assert.deepEqual(readdirSync(out), ['mine.txt']);
   assert.equal(existsSync(recovery), false);
 });

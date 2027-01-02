@@ -23,6 +23,7 @@ import { merchantAnalytics } from './analytics.mjs';
 import { monitor } from './monitor.mjs';
 import { qualified, validSteps, currentRate } from './commission.mjs';
 import { withNotifications, merchantNotifications } from './notifications.mjs';
+import { merchantDomain } from './domains.mjs';
 import { merchantBrand } from './brand.mjs';
 import { dashboard } from './dashboard.mjs';
 import { subscriptions } from './subscriptions.mjs';
@@ -312,10 +313,12 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await merchantAnalytics(db, owner));
     }
     const tools = path.match(
-      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications)$/,
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications|domain)$/,
     );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'domain')
+        return json(await merchantDomain(db, url.origin, owner, tools[1], data, config));
       if (tools[2] === 'notifications')
         return json(await merchantNotifications(db, url.origin, owner, tools[1], data, email, config));
       if (tools[2] === 'brand') return json(await merchantBrand(db, url.origin, owner, tools[1], data));

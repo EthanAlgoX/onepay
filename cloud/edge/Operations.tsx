@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { dashboardCSV, dashboardView, type dashboard } from './dashboard.mjs';
+import { dashboardCSV, dashboardView, revenueCSV, revenueView, type dashboard } from './dashboard.mjs';
 import { currentRate, validSteps } from './commission.mjs';
 import { ReferralPanel } from './Referrals';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
@@ -160,7 +160,172 @@ const chartMetrics = {
   fee: '服务费',
 };
 type Metric = keyof typeof chartMetrics;
-const channelNames: Record<string, string> = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
+const channelNames: Record<string, string> = {
+  alipay: '支付宝',
+  wechat: '微信支付',
+  creem: 'Creem',
+  stripe: 'Stripe',
+};
+
+const incomeMetrics = {
+  net: '平台净收入',
+  grossFee: '退款前服务费',
+  reversedFee: '退款冲回服务费',
+  plans: 'Pro 套餐净额',
+  rewards: '应计邀请返佣',
+};
+type IncomeMetric = keyof typeof incomeMetrics;
+
+function Revenue({ report, range, unit }: { report: DashboardData; range: number; unit: Unit }) {
+  const [metric, setMetric] = useState<IncomeMetric>('net');
+  const [selected, setSelected] = useState('');
+  const { days, prior, totals, previous } = revenueView(report, range, unit);
+  const index = days.findIndex((day) => day.day === selected);
+  const active = index < 0 ? days.length - 1 : index;
+  const usd = unit === 'USD';
+  const peak = Math.max(...days.map((d) => d[metric]), ...prior.map((d) => d[metric]));
+  const bar = (value: number) => (value ? Math.max(2, (value / peak) * 100) + '%' : 0);
+  const amount = (value: number) => money(unit, value);
+  const change = totals[metric] - previous[metric];
+  const changeLabel = previous[metric]
+    ? (change > 0 ? '+' : '') + ((change / previous[metric]) * 100).toFixed(1) + '%'
+    : '上期为零';
+  const lines = [
+    ['退款前服务费', totals.grossFee],
+    ['减 · 已退款订单服务费', -totals.reversedFee],
+    ['服务费净额', totals.fee],
+    ...(usd
+      ? [
+          ['Pro 套餐付款', totals.planGross],
+          ['减 · 套餐退款', -totals.planRefund],
+          ['减 · 应计邀请返佣', -totals.rewards],
+          ['套餐扣除返佣后', totals.plans - totals.rewards],
+        ]
+      : []),
+  ] as [string, number][];
+  return (
+    <div className="ops-dashboard-grid ops-revenue">
+      <section className="card stack">
+        <div className="between">
+          <h2>模拟收入趋势</h2>
+          <select
+            aria-label="收入指标"
+            value={metric}
+            onChange={(e) => setMetric(e.target.value as IncomeMetric)}
+          >
+            {Object.entries(incomeMetrics)
+              .filter(([key]) => usd || !['plans', 'rewards'].includes(key))
+              .map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+          </select>
+        </div>
+        <div className="ops-income-head" aria-live="polite">
+          <b data-testid="ops-income-total">{amount(totals[metric])}</b>
+          <span>
+            较上期 {change > 0 ? '+' : ''}
+            {amount(change)} · {changeLabel}
+          </span>
+        </div>
+        <div>
+          <div className="between sub ops-revenue-key">
+            <span>
+              本期 {days[0].day.slice(5)} 至 {days.at(-1)?.day.slice(5)}
+            </span>
+            <span>
+              上期 {prior[0].day.slice(5)} 至 {prior.at(-1)?.day.slice(5)} · {amount(previous[metric])}
+            </span>
+          </div>
+          <div
+            className="ops-daily ops-income-bars"
+            role="group"
+            aria-label={incomeMetrics[metric] + '逐日对比'}
+          >
+            {days.map((d, i) => {
+              const label =
+                d.day +
+                ' ' +
+                amount(d[metric]) +
+                '，上期 ' +
+                prior[i].day +
+                ' ' +
+                amount(prior[i][metric]);
+              return (
+                <button
+                  type="button"
+                  key={d.day}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={i === active}
+                  onClick={() => setSelected(d.day)}
+                >
+                  <span style={{ height: bar(d[metric]) }} />
+                  <span style={{ height: bar(prior[i][metric]) }} />
+                </button>
+              );
+            })}
+          </div>
+          <div className="between sub">
+            <span>{days[0].day.slice(5)}</span>
+            <span>{peak ? '最高 ' + amount(peak) : '两期暂无记录'}</span>
+            <span>{days.at(-1)?.day.slice(5)}</span>
+          </div>
+        </div>
+        <div className="between ops-day-summary" aria-live="polite">
+          <select
+            aria-label="收入日期"
+            value={days[active].day}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {days.map((d) => (
+              <option key={d.day}>{d.day}</option>
+            ))}
+          </select>
+          <b>
+            {incomeMetrics[metric]} {amount(days[active][metric])}
+          </b>
+          <p className="sub">
+            上期对应日 {prior[active].day} · {amount(prior[active][metric])}
+          </p>
+        </div>
+        <p className="sub">
+          按 UTC 下单日归属，退款会更新原下单日。今天统计至当前快照时间，上期按完整自然日统计。
+        </p>
+      </section>
+      <section className="card stack ops-revenue-detail">
+        <h2>{unit} 收入构成</h2>
+        <dl>
+          {lines.map(([title, value]) => (
+            <div key={title}>
+              <dt>{title}</dt>
+              <dd>{amount(value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="between">
+          <span>模拟净收入</span>
+          <strong data-testid="ops-revenue-net">{amount(totals.net)}</strong>
+        </div>
+        {usd ? (
+          <p className="sub">
+            返佣只计获邀商户首次开通 Pro，待结算和已结算都扣除。首单退款后冲回返佣。所选期间订单另有{' '}
+            {amount(totals.clawback)} 已付返佣待追回。
+          </p>
+        ) : (
+          <p className="sub">
+            人民币收入来自支付宝与微信支付订单的服务费。切换到 USD 查看海外订单服务费、Pro
+            套餐和邀请返佣。
+          </p>
+        )}
+        <p className="sub">
+          服务费按原订单费率逐笔取整，不重复计入模拟收款。开发者 API 试算费用不计入收入。
+        </p>
+      </section>
+    </div>
+  );
+}
 
 function Dashboard({
   report,
@@ -176,6 +341,7 @@ function Dashboard({
   const [range, setRange] = useState(7);
   const [unit, setUnit] = useState<Unit>('CNY');
   const [metric, setMetric] = useState<Metric>('gross');
+  const [income, setIncome] = useState(false);
   const [day, setDay] = useState('');
   const [exportError, setExportError] = useState(false);
   const { overview } = report;
@@ -210,8 +376,8 @@ function Dashboard({
             onClick={() => {
               try {
                 downloadCSV(
-                  dashboardCSV(report, range, unit),
-                  `onepay-dashboard-${unit}-${from}-${to}.csv`,
+                  income ? revenueCSV(report, range, unit) : dashboardCSV(report, range, unit),
+                  `onepay-${income ? 'revenue' : 'dashboard'}-${unit}-${from}-${to}.csv`,
                 );
                 setExportError(false);
               } catch {
@@ -219,7 +385,7 @@ function Dashboard({
               }
             }}
           >
-            导出大盘 CSV
+            {income ? '导出收入 CSV' : '导出大盘 CSV'}
           </button>
         </div>
       </div>
@@ -229,6 +395,14 @@ function Dashboard({
         </p>
       )}
       <div className="ops-scope between">
+        <div className="actions" role="group" aria-label="大盘视图">
+          <button aria-pressed={!income} onClick={() => setIncome(false)}>
+            交易概览
+          </button>
+          <button aria-pressed={income} onClick={() => setIncome(true)}>
+            平台收入
+          </button>
+        </div>
         <div className="actions" role="group" aria-label="大盘周期">
           {[7, 30].map((n) => (
             <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
@@ -247,145 +421,155 @@ function Dashboard({
           {from} 至 {to} · 截至 {report.asOf.slice(11, 16)} UTC
         </p>
       </div>
-      <div className="ops-overview" aria-live="polite">
-        <div className="card">
-          <span>{unit} 付款金额</span>
-          <b className="sum">{money(unit, totals.gross)}</b>
-          <dl>
-            <div>
-              <dt>下单</dt>
-              <dd>{totals.placed} 笔</dd>
+      {income ? (
+        <Revenue key={unit} report={report} range={range} unit={unit} />
+      ) : (
+        <>
+          <div className="ops-overview" aria-live="polite">
+            <div className="card">
+              <span>{unit} 付款金额</span>
+              <b className="sum">{money(unit, totals.gross)}</b>
+              <dl>
+                <div>
+                  <dt>下单</dt>
+                  <dd>{totals.placed} 笔</dd>
+                </div>
+                <div>
+                  <dt>已付款</dt>
+                  <dd>{totals.paid} 笔</dd>
+                </div>
+                <div>
+                  <dt>待付款</dt>
+                  <dd>{totals.pending} 笔</dd>
+                </div>
+                <div>
+                  <dt>已取消</dt>
+                  <dd>{totals.cancelled} 笔</dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>已付款</dt>
-              <dd>{totals.paid} 笔</dd>
+            <div className="card" data-currency={unit}>
+              <span>退款金额</span>
+              <b className="sum">{money(unit, totals.refunded)}</b>
+              <dl>
+                <div>
+                  <dt>已退款</dt>
+                  <dd>{totals.refunds} 笔</dd>
+                </div>
+                <div>
+                  <dt>付款转化率</dt>
+                  <dd>{conversion}</dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>待付款</dt>
-              <dd>{totals.pending} 笔</dd>
+            <div className="card" data-currency={unit}>
+              <span>模拟服务费</span>
+              <b className="sum">{money(unit, totals.fee)}</b>
+              <dl>
+                <div>
+                  <dt>商户净额</dt>
+                  <dd>{money(unit, totals.gross - totals.refunded - totals.fee)}</dd>
+                </div>
+                <div>
+                  <dt>付款未退</dt>
+                  <dd>{totals.paid - totals.refunds} 笔</dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>已取消</dt>
-              <dd>{totals.cancelled} 笔</dd>
-            </div>
-          </dl>
-        </div>
-        <div className="card" data-currency={unit}>
-          <span>退款金额</span>
-          <b className="sum">{money(unit, totals.refunded)}</b>
-          <dl>
-            <div>
-              <dt>已退款</dt>
-              <dd>{totals.refunds} 笔</dd>
-            </div>
-            <div>
-              <dt>付款转化率</dt>
-              <dd>{conversion}</dd>
-            </div>
-          </dl>
-        </div>
-        <div className="card" data-currency={unit}>
-          <span>模拟服务费</span>
-          <b className="sum">{money(unit, totals.fee)}</b>
-          <dl>
-            <div>
-              <dt>商户净额</dt>
-              <dd>{money(unit, totals.gross - totals.refunded - totals.fee)}</dd>
-            </div>
-            <div>
-              <dt>付款未退</dt>
-              <dd>{totals.paid - totals.refunds} 笔</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
-      <p className="sub ops-help">
-        按订单创建日（UTC）统计所有项目。付款含后续退款，服务费按下单时费率逐笔计算并扣除退款对应费用。
-        CSV 按日、按渠道导出当前币种，金额单位为分。
-      </p>
-      <div className="ops-dashboard-grid">
-        <section className="card stack">
-          <div className="between">
-            <h2>每日趋势</h2>
-            <select
-              aria-label="趋势指标"
-              value={metric}
-              onChange={(e) => setMetric(e.target.value as Metric)}
-            >
-              {Object.entries(chartMetrics).map(([key, name]) => (
-                <option key={key} value={key}>
-                  {name}
-                </option>
-              ))}
-            </select>
           </div>
-          <div>
-            <div className="between sub">
-              <span>{peak ? '最高 ' + format(peak) : '所选时段暂无' + chartMetrics[metric]}</span>
-              <span>{unit}</span>
-            </div>
-            <div className="ops-daily" role="group" aria-label={'每日' + chartMetrics[metric]}>
-              {days.map((d) => (
-                <button
-                  key={d.day}
-                  aria-label={d.day + ' ' + format(d[metric])}
-                  aria-pressed={d.day === active.day}
-                  title={d.day + ' · ' + format(d[metric])}
-                  onClick={() => setDay(d.day)}
+          <p className="sub ops-help">
+            按订单创建日（UTC）统计所有项目。付款含后续退款，服务费按下单时费率逐笔计算并扣除退款对应费用。
+            CSV 按日、按渠道导出当前币种，金额单位为分。
+          </p>
+          <div className="ops-dashboard-grid">
+            <section className="card stack">
+              <div className="between">
+                <h2>每日趋势</h2>
+                <select
+                  aria-label="趋势指标"
+                  value={metric}
+                  onChange={(e) => setMetric(e.target.value as Metric)}
                 >
-                  <span
-                    style={{ height: d[metric] ? Math.max(2, (d[metric] / peak) * 100) + '%' : 0 }}
-                  />
-                </button>
-              ))}
-            </div>
-            <div className="between sub">
-              <span>{from.slice(5)}</span>
-              <span>{to.slice(5)}</span>
-            </div>
-          </div>
-          <div className="between ops-day-summary" aria-live="polite">
-            <select aria-label="查看日期" value={active.day} onChange={(e) => setDay(e.target.value)}>
-              {days.map((d) => (
-                <option key={d.day}>{d.day}</option>
-              ))}
-            </select>
-            <b>
-              {chartMetrics[metric]} {format(active[metric])}
-            </b>
-            <p className="sub">
-              下单 {active.placed} 笔 · 付款 {money(unit, active.gross)} · 退款{' '}
-              {money(unit, active.refunded)} · 服务费 {money(unit, active.fee)}
-            </p>
-          </div>
-        </section>
-        <section className="card stack">
-          <h2>渠道分布</h2>
-          <p className="sub">按 {unit} 付款金额占比</p>
-          {breakdown.map((channel) => {
-            const share = totals.gross ? (channel.gross / totals.gross) * 100 : 0;
-            return (
-              <div key={channel.channel} className="ops-channel">
-                <div className="between">
-                  <h3>{channelNames[channel.channel]}</h3>
-                  <b>
-                    {money(unit, channel.gross)} · {totals.gross ? share.toFixed(1) + '%' : '—'}
-                  </b>
+                  {Object.entries(chartMetrics).map(([key, name]) => (
+                    <option key={key} value={key}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <div className="between sub">
+                  <span>{peak ? '最高 ' + format(peak) : '所选时段暂无' + chartMetrics[metric]}</span>
+                  <span>{unit}</span>
                 </div>
-                <div className="ops-share">
-                  <span style={{ width: share + '%' }} />
+                <div className="ops-daily" role="group" aria-label={'每日' + chartMetrics[metric]}>
+                  {days.map((d) => (
+                    <button
+                      key={d.day}
+                      aria-label={d.day + ' ' + format(d[metric])}
+                      aria-pressed={d.day === active.day}
+                      title={d.day + ' · ' + format(d[metric])}
+                      onClick={() => setDay(d.day)}
+                    >
+                      <span
+                        style={{ height: d[metric] ? Math.max(2, (d[metric] / peak) * 100) + '%' : 0 }}
+                      />
+                    </button>
+                  ))}
                 </div>
+                <div className="between sub">
+                  <span>{from.slice(5)}</span>
+                  <span>{to.slice(5)}</span>
+                </div>
+              </div>
+              <div className="between ops-day-summary" aria-live="polite">
+                <select
+                  aria-label="查看日期"
+                  value={active.day}
+                  onChange={(e) => setDay(e.target.value)}
+                >
+                  {days.map((d) => (
+                    <option key={d.day}>{d.day}</option>
+                  ))}
+                </select>
+                <b>
+                  {chartMetrics[metric]} {format(active[metric])}
+                </b>
                 <p className="sub">
-                  下单 {channel.placed} 笔 · 付款 {channel.paid} 笔 · 退款 {channel.refunds} 笔
-                </p>
-                <p className="sub">
-                  退款 {money(unit, channel.refunded)} · 服务费 {money(unit, channel.fee)}
+                  下单 {active.placed} 笔 · 付款 {money(unit, active.gross)} · 退款{' '}
+                  {money(unit, active.refunded)} · 服务费 {money(unit, active.fee)}
                 </p>
               </div>
-            );
-          })}
-        </section>
-      </div>
+            </section>
+            <section className="card stack">
+              <h2>渠道分布</h2>
+              <p className="sub">按 {unit} 付款金额占比</p>
+              {breakdown.map((channel) => {
+                const share = totals.gross ? (channel.gross / totals.gross) * 100 : 0;
+                return (
+                  <div key={channel.channel} className="ops-channel">
+                    <div className="between">
+                      <h3>{channelNames[channel.channel]}</h3>
+                      <b>
+                        {money(unit, channel.gross)} · {totals.gross ? share.toFixed(1) + '%' : '—'}
+                      </b>
+                    </div>
+                    <div className="ops-share">
+                      <span style={{ width: share + '%' }} />
+                    </div>
+                    <p className="sub">
+                      下单 {channel.placed} 笔 · 付款 {channel.paid} 笔 · 退款 {channel.refunds} 笔
+                    </p>
+                    <p className="sub">
+                      退款 {money(unit, channel.refunded)} · 服务费 {money(unit, channel.fee)}
+                    </p>
+                  </div>
+                );
+              })}
+            </section>
+          </div>
+        </>
+      )}
       <section className="card stack ops-dashboard-tasks">
         <div className="between">
           <h2>商户与运营待办</h2>

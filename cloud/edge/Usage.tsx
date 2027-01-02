@@ -1,4 +1,5 @@
 'use client';
+import ApiMeter from './ApiMeter';
 import { accessPaths } from './access-paths';
 import { useEffect, useRef, useState } from 'react';
 import { usageCSV, type usageReport } from './usage.mjs';
@@ -10,6 +11,7 @@ const sources = [
   ['alipay', '支付宝'],
   ['wechat', '微信支付'],
   ['creem', 'Creem'],
+  ['stripe', 'Stripe'],
 ] as const;
 const metrics = [
   ['committed', '已完成任务'],
@@ -208,7 +210,8 @@ function UsagePanel({ projectId }: { projectId: string }) {
         <section className="card usage-sources">
           <h2>额度来源</h2>
           {sources.map(([source, name]) => {
-            const value = totals[source];
+            if (source === 'stripe' && !('stripe' in totals)) return null;
+            const value = Number((totals as Record<string, number>)[source] ?? 0);
             const percent = totals.committed ? (100 * value) / totals.committed : 0;
             return (
               <div key={source} data-source={source}>
@@ -239,6 +242,7 @@ function UsagePanel({ projectId }: { projectId: string }) {
           已过期 <b>{totals.expired}</b>
         </span>
       </section>
+      <ApiMeter key={projectId} id={projectId} />
       <div className="sub usage-note">
         <p>
           {days[0].date} 至 {days[days.length - 1].date}，数据截至 {report.asOf.slice(11, 16)}{' '}

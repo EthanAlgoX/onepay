@@ -166,6 +166,7 @@ def read_event(raw_body, headers):
 | `client.settlements()` | 查询人民币和美元待对账汇总、近期对账批次 |
 | `client.subscription(customer_id)` | Sites 月订阅项目的当前状态、有效期和余量 |
 | `client.cancel_subscription(customer_id, order_id)` | 经用户确认后取消当前订阅，本期权益保留至到期 |
+| `client.api_meter()` | 只读查询 Sites 项目的 API 额度和模拟费用。当前月用量为 `meter["current"]["units"]`，预计费用为 `meter["current"]["estimate"]`（人民币分），未设置上限时 `meter["remaining"]` 为 `None` |
 | `client.usage()` | Sites 项目近 30 个 UTC 日期的每日计数和近 7 天、30 天汇总 |
 
 ```python
@@ -173,7 +174,7 @@ report = client.usage()  # 仅部署了用量接口的 Sites 服务
 print(report["totals"]["7"]["committed"], report["totals"]["30"]["customers"])
 ```
 
-自托管 Node.js 模拟项目支持 `alipay` 和 `creem` 次数包。新版 Sites 项目可选 `wechat` 和月订阅，支付宝和微信支付共用人民币价格。每期从模拟付款日起算一个 UTC 日历月，到期手动续订，未用次数不结转。退款保留历史用量。详见[公网测试站指南](https://github.com/EthanAlgoX/onepay/blob/main/deploy/sites/public-beta.md)。
+自托管 Node.js 模拟项目支持 `alipay` 和 `creem` 次数包。新版 Sites 项目可选 `wechat`、`stripe` 和月订阅，支付宝和微信支付共用人民币价格，Creem 和 Stripe 共用美元价格。请先读取 `client.project()["channels"]`，仅向买家展示项目启用的渠道。模拟 Stripe 无需银行卡或 Stripe 密钥。每期从模拟付款日起算一个 UTC 日历月，到期手动续订，未用次数不结转。退款保留历史用量。详见[公网测试站指南](https://github.com/EthanAlgoX/onepay/blob/main/deploy/sites/public-beta.md)。
 
 ## 配置与错误
 

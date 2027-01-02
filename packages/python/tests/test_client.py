@@ -77,8 +77,15 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(self.client.cancel_subscription("buyer", "ord_1")["remaining"], 19)
         self.assert_request("/customers/buyer/subscription/cancel", {"orderId": "ord_1"})
 
+    def test_api_meter_is_a_read_only_request(self):
+        self.reply({"data": {"mode": "test", "remaining": None, "current": {"estimate": 2}}})
+        meter = self.client.api_meter()
+        self.assertEqual(meter["current"]["estimate"], 2)
+        self.assertIsNone(meter["remaining"])
+        self.assert_request("/meter")
+
     def test_checkouts_and_reconciliation(self):
-        for channel in ("alipay", "wechat", "creem"):
+        for channel in ("alipay", "wechat", "creem", "stripe"):
             self.reply({"data": {**ORDER, "channel": channel}}, 201)
             order = self.client.create_checkout(
                 customer_id="buyer", channel=channel, idempotency_key="cart-1"

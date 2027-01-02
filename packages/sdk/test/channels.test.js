@@ -76,11 +76,11 @@ test('missing or conflicting channels cannot fall back to a different choice or 
 });
 
 test('each supported channel set respects currency, preference and opt-in', () => {
-  const all = ['alipay', 'wechat', 'creem'];
-  for (let mask = 1; mask < 8; mask++) {
+  const all = ['alipay', 'wechat', 'creem', 'stripe'];
+  for (let mask = 1; mask < 1 << all.length; mask++) {
     const channels = all.filter((_, index) => mask & (1 << index));
     for (const currency of ['CNY', 'USD']) {
-      const allowed = currency === 'CNY' ? ['alipay', 'wechat'] : ['creem'];
+      const allowed = currency === 'CNY' ? ['alipay', 'wechat'] : ['creem', 'stripe'];
       const candidates = channels.filter((option) => allowed.includes(option));
       for (const preferred of [undefined, ...all]) {
         for (const auto of [false, true]) {

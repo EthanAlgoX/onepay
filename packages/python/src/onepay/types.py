@@ -3,7 +3,7 @@
 from typing import Literal, Optional, TypedDict
 
 
-Channel = Literal["alipay", "wechat", "creem"]
+Channel = Literal["alipay", "wechat", "creem", "stripe"]
 
 
 class Offer(TypedDict):
@@ -52,6 +52,7 @@ class Subscription(TypedDict):
 
 
 class _BalanceExtras(TypedDict, total=False):
+    stripe: int
     wechat: int
     subscription: Subscription
 
@@ -100,7 +101,7 @@ class Reservation(TypedDict):
     customerId: str
     taskId: str
     status: Literal["reserved", "committed", "released", "expired"]
-    source: Literal["free", "alipay", "wechat", "creem"]
+    source: Literal["free", "alipay", "wechat", "creem", "stripe"]
     expiresAt: str
     createdAt: str
 
@@ -130,7 +131,34 @@ class SettlementReport(TypedDict):
     batches: list[SettlementBatch]
 
 
-class UsageCounters(TypedDict):
+class MeterMonth(TypedDict):
+    month: str
+    checkouts: int
+    reservations: int
+    units: int
+    overage: int
+    estimate: int
+
+
+class ApiMeter(TypedDict):
+    mode: Literal["test"]
+    revision: int
+    month: str
+    resetsAt: str
+    limit: Optional[int]
+    remaining: Optional[int]
+    included: int
+    unitPrice: int
+    currency: Literal["CNY"]
+    current: MeterMonth
+    history: list[MeterMonth]
+
+
+class _UsageExtras(TypedDict, total=False):
+    stripe: int
+
+
+class UsageCounters(_UsageExtras):
     committed: int
     customers: int
     free: int

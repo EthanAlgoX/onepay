@@ -1,6 +1,6 @@
 // Keep this module dependency-free. The dashboard also runs it in the browser.
-const supported = ['alipay', 'wechat', 'creem'];
-const currencyFor = (channel) => (channel === 'creem' ? 'USD' : 'CNY');
+const supported = ['alipay', 'wechat', 'creem', 'stripe'];
+const currencyFor = (channel) => (channel === 'creem' || channel === 'stripe' ? 'USD' : 'CNY');
 const validPrice = (value) => Number.isInteger(value) && value > 0 && value <= 99_999_999;
 
 /** Preview a test project's base price and channel. Never creates a checkout. */

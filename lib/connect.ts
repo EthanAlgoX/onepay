@@ -54,7 +54,8 @@ async function validateCloud(
     typeof project.id !== 'string' ||
     !projectId.test(project.id) ||
     !Array.isArray(project.channels) ||
-    project.channels.length !== (project.channels.includes('wechat') ? 3 : 2) ||
+    project.channels.length !==
+      2 + Number(project.channels.includes('wechat')) + Number(project.channels.includes('stripe')) ||
     !project.channels.includes('alipay') ||
     !project.channels.includes('creem')
   )
@@ -66,11 +67,12 @@ async function validateCloud(
     );
   if (
     project.billing !== (options.monthly ? 'monthly' : undefined) ||
-    project.channels.includes('wechat') !== options.wechat
+    project.channels.includes('wechat') !== options.wechat ||
+    project.channels.includes('stripe') !== options.stripe
   )
     throw new ConnectIssue(
       'plan_mismatch',
-      '计费周期或微信支付设置与项目不一致，请从目标项目重新复制接入指令。',
+      '计费周期或支付渠道设置与项目不一致，请从目标项目重新复制接入指令。',
     );
   if (!project.offer || Object.entries(offer).some(([k, v]) => project.offer[k as keyof Offer] !== v))
     throw new ConnectIssue(
@@ -86,6 +88,7 @@ async function validateCloud(
     originHash,
     ...(options.monthly ? { billing: 'monthly' } : {}),
     ...(options.wechat ? { wechat: true } : {}),
+    ...(options.stripe ? { stripe: true } : {}),
   };
 }
 
@@ -106,7 +109,7 @@ async function planConnection(opts: ConnectOptions, env: Partial<NodeJS.ProcessE
     userModule: opts.userModule,
   };
   const credential =
-    /(?:op_(?:test|admin|direct|service|ops|recovery)_|oplocal_)[a-f0-9]{64}|(?:creem_(?:test|live|claim)_|op_invite_)[\w-]{10,}/i;
+    /(?:op_(?:test|admin|direct|service|ops|recovery)_|oplocal_)[a-f0-9]{64}|(?:creem_(?:test|live|claim)_|(?:sk|rk)_(?:test|live)_|op_invite_)[\w-]{10,}/i;
   if ([output, ...Object.values(source)].some((value) => value && credential.test(value)))
     throw new ConnectIssue('credentials_found', '指令或路径疑似包含凭据，请移除后重试。');
   let root: string;
@@ -150,6 +153,7 @@ export async function checkConnectProject(
       offer: plan.offer,
       ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),
       ...(binding !== 'local' && binding.wechat ? { wechat: true } : {}),
+      ...(binding !== 'local' && binding.stripe ? { stripe: true } : {}),
       bridge: plan.bridge,
       identity: plan.userModule ? 'server' : 'browser',
       nextStep:
@@ -168,7 +172,7 @@ export async function checkConnectProject(
         error: {
           code: 'invalid_pricing',
           message: opts.cloud
-            ? '请写明终身免费次数、每包或每月次数、支付宝人民币价格及 Creem 美元价格。可选微信支付与支付宝同价。'
+            ? '请写明终身免费次数、每包或每月次数、支付宝人民币价格及 Creem 美元价格。可选微信支付与支付宝同价，Stripe 与 Creem 同价。'
             : '请写明终身免费次数、每包次数、支付宝人民币价格及 Creem 美元价格。',
         },
       };
@@ -205,6 +209,7 @@ export async function connectProject(
     offer: copy.offer,
     ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),
     ...(binding !== 'local' && binding.wechat ? { wechat: true } : {}),
+    ...(binding !== 'local' && binding.stripe ? { stripe: true } : {}),
     output,
     bridge: checked.bridge,
     identity: copy.userModule ? 'server' : 'browser',

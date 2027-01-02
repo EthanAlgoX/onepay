@@ -78,12 +78,12 @@ try {
   assert.match(await page.locator('#api').innerText(), /Idempotency-Key/);
   assert.match(await page.locator('#readiness').innerText(), /readiness --production/);
   for (const [section, filename] of [
-    ['sdk', 'onepay-dev-sdk-0.9.0.tgz'],
+    ['sdk', 'onepay-dev-sdk-0.10.0.tgz'],
     ['embed', 'onepay-dev-checkout-0.1.0.tgz'],
-    ['python', 'onepay_dev-0.9.0-py3-none-any.whl'],
+    ['python', 'onepay_dev-0.10.0-py3-none-any.whl'],
   ])
     assert.ok(
-      (await page.locator('#' + section).innerText()).includes('releases/download/v1.5.0/' + filename),
+      (await page.locator('#' + section).innerText()).includes('releases/download/v1.6.0/' + filename),
     );
   const body = await page.locator('.op-docs').innerText();
   assert.doesNotMatch(body, /op_(test|hook|admin|ops|live)_|whsec_[a-f0-9]{64}/i);
@@ -109,6 +109,9 @@ try {
     ['Vue', 'embed'],
     ['商户通知', 'webhook'],
     ['selectChannel', 'sdk'],
+    ['onepay_integrate', 'workflow'],
+    ['白标', 'embed'],
+    ['onepay_api_meter', 'api'],
     ['onepay_repair', 'workflow'],
     ['阶梯费率', 'operations'],
   ]) {

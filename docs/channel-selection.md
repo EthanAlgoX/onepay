@@ -30,13 +30,29 @@
 | 美元，只用支付宝 | `{"currency":"USD","preferred":"alipay"}` | `unavailable`，币种与渠道冲突，停止 |
 
 1. 先确认用户的币种。不要按语言、地区或 IP 推测。支持 `CNY` 和 `USD`，两种标价独立配置。
-2. 在项目已启用的渠道中，人民币可选 `alipay`、`wechat`，美元可选 `creem`。项目暂停时立即停止。
+2. 在项目已启用的渠道中，人民币可选 `alipay`、`wechat`，美元可选 `creem`、`stripe`。项目暂停时立即停止。
 3. 用户指明渠道时始终传 `preferred`。即使授权了 `auto: true`，也不会用其他渠道替代。
 4. 没有指定渠道时，唯一匹配项会直接成为建议。多个匹配项默认让用户选择。仅在用户明确授权自动选择时，按项目返回的顺序取第一项。
 
+## 同时启用两种美元渠道
+
+打开[模拟收银台预览](https://onepay.runs-at.dev/demo)，点击 **双美元渠道**，或在[商户工作台](https://onepay.runs-at.dev/merchant)新建项目时点击 **加 Stripe**。也可以输入下面的指令。
+
+> 每人终身免费 1 次，每包 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。
+
+这个报价会启用四个模拟渠道。Stripe 与 Creem 共用美元价格。Stripe 只在显式选择后加入新项目，已有项目保持原样。无需 Stripe 账号、API 密钥或银行卡。付款、退款和订阅都只写入 OnePay 测试账本。
+
+| 请求 | 结果 |
+| --- | --- |
+| `{"currency":"USD"}` | `choose`，返回 `["creem","stripe"]` |
+| `{"currency":"USD","preferred":"stripe"}` | `selected`，模拟 Stripe，499 美分 |
+| `{"currency":"CNY","preferred":"stripe"}` | `unavailable`，要求重新选择币种或渠道 |
+
+选择后可继续调用项目的 `POST /v1/checkouts`，以 `stripe` 作为 `channel`。请让买家先确认，再创建订单。工作台内的「单独验收」仅执行隔离演练，诊断和预览不会创建项目订单。
+
 ## 在 Node.js 里预览
 
-按 [SDK 本地安装步骤](../packages/sdk/README.md#使用本地包) 打包安装 0.9.0 或更新版本。以下代码在服务端运行，使用项目测试密钥。
+按 [SDK 本地安装步骤](../packages/sdk/README.md#使用本地包) 打包安装 0.10.0 或更新版本。以下代码在服务端运行，使用项目测试密钥。
 
 ```js
 import { OnePay } from '@onepay-dev/sdk';

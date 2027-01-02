@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels, enabledChannels, usesUsd } from './pricing.mjs';
 
 import { useState } from 'react';
 import { readOffer, type Offer } from './quote';
@@ -7,10 +8,12 @@ const examples = [
   ['20 次包', '每人免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'],
   ['50 次包', '每人免费 3 次，每包 50 次，国内支付宝 39 元，海外 Creem 6.99 美元。'],
   ['100 次包', '不免费，每包 100 次，国内支付宝 69 元，海外 Creem 9.99 美元。'],
+  ['双美元渠道', '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 和 Stripe 4.99 美元。'],
   ['月订阅', '每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。'],
 ];
-const methods = { cny: '国内 · 支付宝', wechat: '国内 · 微信支付', usd: '海外 · Creem' };
-type Method = keyof typeof methods;
+type Method = keyof typeof channelLabels;
+const methodLabel = (channel: Method) =>
+  (usesUsd(channel) ? '海外 · ' : '国内 · ') + channelLabels[channel];
 const docs = 'https://github.com/EthanAlgoX/onepay/tree/main/packages/';
 
 // Keep a single tab-local quote across the sign-in redirect. Never store the user's text.
@@ -18,10 +21,12 @@ function stageOffer(offer?: Offer) {
   try {
     sessionStorage.removeItem('onepay.offer');
     if (!offer) return;
-    const { free, pack, cny, usd, monthly, wechat } = offer;
+    const { free, pack, cny, usd, monthly, wechat, stripe } = offer;
     sessionStorage.setItem(
       'onepay.offer',
-      JSON.stringify({ [Date.now()]: { free, pack, cny, usd, monthly, wechat } }),
+      JSON.stringify({
+        [Date.now()]: { free, pack, cny, usd, monthly, wechat, ...(stripe ? { stripe } : {}) },
+      }),
     );
   } catch {
     // Storage may be disabled. Sign-in and manual setup still work.
@@ -60,7 +65,7 @@ function Checkout({ offer }: { offer: Offer }) {
   const [result, setResult] = useState('');
   const [subscribed, subscribe] = useState(false);
   const price = (key: Method) =>
-    key === 'usd' ? '$' + (offer.usd / 100).toFixed(2) : '¥' + (offer.cny / 100).toFixed(2);
+    usesUsd(key) ? '$' + (offer.usd / 100).toFixed(2) : '¥' + (offer.cny / 100).toFixed(2);
 
   function useCredit() {
     if (!credits) return;
@@ -80,7 +85,7 @@ function Checkout({ offer }: { offer: Offer }) {
     if (!method) return;
     setCredits(credits + offer.pack);
     if (offer.monthly) subscribe(true);
-    setResult(methods[method] + ' 模拟支付成功，已增加 ' + offer.pack + ' 次。');
+    setResult(methodLabel(method) + ' 模拟支付成功，已增加 ' + offer.pack + ' 次。');
     setMethod(null);
   }
 
@@ -129,7 +134,7 @@ function Checkout({ offer }: { offer: Offer }) {
         ) : method ? (
           <>
             <div className="op-line op-confirm">
-              <b>{methods[method]}</b>
+              <b>{methodLabel(method)}</b>
               <strong>{price(method)}</strong>
             </div>
             <div className="op-buttons">
@@ -140,12 +145,15 @@ function Checkout({ offer }: { offer: Offer }) {
             </div>
           </>
         ) : (
-          (offer.wechat ? (['cny', 'wechat', 'usd'] as const) : (['cny', 'usd'] as const)).map((key) => (
+          (enabledChannels(offer.wechat, offer.stripe) as Method[]).map((key) => (
             <button className="op-method" key={key} onClick={() => setMethod(key)}>
-              <span className={'op-currency op-' + key} aria-hidden="true">
-                {key !== 'usd' ? '¥' : '$'}
+              <span
+                className={'op-currency op-' + (usesUsd(key) ? 'usd' : key === 'alipay' ? 'cny' : key)}
+                aria-hidden="true"
+              >
+                {usesUsd(key) ? '$' : '¥'}
               </span>
-              {methods[key]}
+              {methodLabel(key)}
               <strong>{price(key)}</strong>
               <Icon name="chevron" />
             </button>
@@ -179,7 +187,7 @@ export default function PublicHome({ signIn, signUp }: { signIn: string; signUp:
             <br />
             <span>给 AI 应用定价</span>
           </h1>
-          <p>写下免费次数和两地售价，预览支付宝、微信支付和 Creem 的模拟收费流程。</p>
+          <p>写下免费次数和两地售价，预览支付宝、微信支付、Creem 和 Stripe 的模拟收费流程。</p>
           <div className="op-editor">
             <label htmlFor="op-sentence">
               <Icon name="prompt" /> 一句话定价

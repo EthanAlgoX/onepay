@@ -94,7 +94,7 @@ function locations(input, name) {
 }
 
 function readSummary(data, mode, check, output, cloud) {
-  const { offer, route, bridge, identity, billing, wechat } = data;
+  const { offer, route, bridge, identity, billing, wechat, stripe } = data;
   if (
     data.mode !== mode ||
     !route ||
@@ -103,7 +103,8 @@ function readSummary(data, mode, check, output, cloud) {
     identity !== 'browser' ||
     (billing !== undefined && billing !== 'monthly') ||
     (wechat !== undefined && wechat !== true) ||
-    (!cloud && (billing || wechat)) ||
+    (stripe !== undefined && stripe !== true) ||
+    (!cloud && (billing || wechat || stripe)) ||
     (check
       ? data.ready !== true
       : data.verified !== true || data.output !== output || data.projectId !== (cloud?.id ?? null))
@@ -122,7 +123,7 @@ function readSummary(data, mode, check, output, cloud) {
     usd > 99999999
   )
     throw Error();
-  return { mode, route, bridge, identity, billing, wechat, free, pack, cny, usd };
+  return { mode, route, bridge, identity, billing, wechat, stripe, free, pack, cny, usd };
 }
 
 async function run({ tools, roots, input, name, prompt, route, cloud }, check) {

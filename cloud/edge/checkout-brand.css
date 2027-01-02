@@ -128,3 +128,54 @@
     padding: 13px;
   }
 }
+
+.op-domain {
+  border-top: 1px solid var(--edge);
+  padding-block: 16px 0;
+  margin-top: 20px;
+}
+.op-domain summary {
+  color: var(--brand);
+}
+.op-domain[open] > * + * {
+  margin-top: 14px;
+}
+.op-domain p {
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+.op-domain form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.op-domain label {
+  min-width: 0;
+  width: min(26rem, 100%);
+}
+.op-domain .between p {
+  flex: 1 1 260px;
+}
+.op-domain input {
+  min-height: 46px;
+}
+.op-domain-dns {
+  display: grid;
+  gap: 12px;
+}
+.op-domain-dns label {
+  width: 100%;
+}
+.op-domain-dns input {
+  font-family: ui-monospace, monospace;
+  color: var(--brand);
+  font-size: 0.9rem;
+}
+.op-domain p[role='status'] {
+  color: #9a3849;
+}
+.op-domain a {
+  display: inline-block;
+}

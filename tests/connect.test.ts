@@ -195,18 +195,22 @@ test('cloud pricing is pinned through preflight, generation and application star
   const env = { ONEPAY_CLOUD_URL: 'https://example.test', ONEPAY_CLOUD_KEY: testKey() };
   Object.assign(process.env, env);
   const plans = [false, true].flatMap((monthly) =>
-    [false, true].map((wechat) => ({
-      monthly,
-      wechat,
-      prompt: prompt
-        .replace('每包', monthly ? '每月' : '每包')
-        .replace('支付宝', wechat ? '支付宝和微信支付' : '支付宝'),
-      remote: {
-        ...demo,
-        channels: wechat ? [...demo.channels, 'wechat'] : demo.channels,
-        ...(monthly && { billing: 'monthly' }),
-      },
-    })),
+    [false, true].flatMap((wechat) =>
+      [false, true].map((stripe) => ({
+        stripe,
+        monthly,
+        wechat,
+        prompt: prompt
+          .replace('每包', monthly ? '每月' : '每包')
+          .replace('支付宝', wechat ? '支付宝和微信支付' : '支付宝')
+          .replace('Creem', stripe ? 'Creem 和 Stripe' : 'Creem'),
+        remote: {
+          ...demo,
+          channels: [...demo.channels, ...(wechat ? ['wechat'] : []), ...(stripe ? ['stripe'] : [])],
+          ...(monthly && { billing: 'monthly' }),
+        },
+      })),
+    ),
   );
   let current = plans[0].remote;
   globalThis.fetch = async (url, init) => {
@@ -237,6 +241,7 @@ test('cloud pricing is pinned through preflight, generation and application star
       assert.deepEqual(result.offer, offer);
       assert.equal(result.billing, expected.monthly ? 'monthly' : undefined);
       assert.equal(result.wechat, expected.wechat || undefined);
+      assert.equal(result.stripe, expected.stripe || undefined);
     }
     const { connectCloud } = await generated(input.output);
     assert.deepEqual((await connectCloud('viewer')).project, expected.remote);

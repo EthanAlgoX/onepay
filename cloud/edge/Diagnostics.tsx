@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels } from './pricing.mjs';
 
 import { useEffect, useRef, useState } from 'react';
 
@@ -126,7 +127,7 @@ export default function Diagnostics({ id, busy }: { id: string; busy: boolean })
                     {item.id === 'webhooks' && item.status !== 'passed' && (
                       <a href="#webhooks">查看通知</a>
                     )}
-                    {['alipay', 'wechat', 'creem'].includes(item.id) && item.status === 'failed' && (
+                    {Object.hasOwn(channelLabels, item.id) && item.status === 'failed' && (
                       <a href={'/developer?project=' + id}>接入向导</a>
                     )}
                   </p>

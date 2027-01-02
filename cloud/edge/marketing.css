@@ -316,7 +316,7 @@
 }
 .mk-methods {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 20px 0 16px;
 }
@@ -362,7 +362,7 @@
   justify-items: center;
   gap: 3px;
   align-content: center;
-  min-height: 180px;
+  min-height: 232px;
 }
 .mk-confirm span,
 .mk-guide article span,
@@ -1037,8 +1037,8 @@
 .mk-lang span:last-child {
   display: none;
 }
-.mk[lang='en'] .mk-methods {
-  grid-template-columns: 1fr 1.35fr 1fr;
+.mk-methods button:nth-child(4) i {
+  background: #6049ed;
 }
 .mk[lang='en'] .mk-methods button {
   letter-spacing: -0.02em;

@@ -88,6 +88,9 @@ async function check(origin, request) {
     '/ops-api/dashboard',
     '/console/projects/prj_' + '0'.repeat(32) + '/brand',
     '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
+    '/console/projects/prj_' + '0'.repeat(32) + '/domain',
+    '/console/projects/prj_' + '0'.repeat(32) + '/meter',
+    '/v1/meter',
   ]) {
     const response = await get(path, 401, 'application/json');
     await response.body?.cancel();

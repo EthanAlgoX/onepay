@@ -1,6 +1,6 @@
 {
   "name": "@onepay-dev/sdk",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Node.js clients for OnePay simulated credit billing and merchant Creem checkout",
   "type": "module",
   "license": "MIT",

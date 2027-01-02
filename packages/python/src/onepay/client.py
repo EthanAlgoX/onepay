@@ -9,6 +9,7 @@ from typing import Any, Optional, cast
 from urllib.parse import urlencode, urlsplit
 
 from .types import (
+    ApiMeter,
     Balance,
     Channel,
     Order,
@@ -203,6 +204,10 @@ class OnePay:
     def balance(self, customer_id: str) -> Balance:
         return cast(Balance, self._request(f"/customers/{_id(customer_id)}/balance"))
 
+    def api_meter(self) -> ApiMeter:
+        """Sites only. Read this project's simulated developer API meter."""
+        return cast(ApiMeter, self._request("/meter"))
+
     def usage(self) -> UsageReport:
         return cast(UsageReport, self._request("/usage"))
 
@@ -228,7 +233,7 @@ class OnePay:
         self, *, customer_id: str, channel: Channel, idempotency_key: str
     ) -> Order:
         """Reuse the same idempotency key only for retries of the same purchase."""
-        if channel not in ("alipay", "wechat", "creem"):
+        if channel not in ("alipay", "wechat", "creem", "stripe"):
             raise ValueError("Invalid OnePay channel.")
         body = {"customerId": _id(customer_id), "channel": channel}
         return cast(Order, self._request("/checkouts", body, _id(idempotency_key)))

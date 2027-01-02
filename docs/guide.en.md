@@ -294,7 +294,7 @@ flowchart LR
 | --- | --- |
 | Call the service from any backend | [OpenAPI 3.1](../cloud/openapi.json) and [API guide in Chinese](cloud.md) |
 | Use JavaScript or TypeScript | [Node.js SDK](../packages/sdk/README.md) with built-in `fetch` and type declarations |
-| Ask an agent about balances and orders | [MCP server](../packages/mcp/README.md) with seven read-only tools by default, including [channel selection](channel-selection.md) |
+| Ask an agent about balances, orders and API usage | The [MCP server](../packages/mcp/README.md) exposes eight read-only tools by default, including [channel selection](channel-selection.md). The API usage tool `onepay_api_meter` requires Sites. The other seven also work with the self-hosted Node service. |
 | Self-host the simulator | [Deployment guide in Chinese](cloud.md), [Dockerfile](../Dockerfile) and [Compose](../compose.yaml) |
 
 Use **project keys** only on the server. Keep the admin key out of apps and agent configurations. To use a portal project with the SDK or MCP, map `ONEPAY_CLOUD_URL` to `ONEPAY_BASE_URL` and `ONEPAY_CLOUD_KEY` to `ONEPAY_API_KEY`.

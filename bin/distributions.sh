@@ -61,7 +61,7 @@ sys.path.insert(0, sys.argv[1])
 from onepay import OnePay, bill_task, verify_webhook
 import onepay
 assert Path(onepay.__file__).parent == Path(sys.argv[1]) / "onepay"
-assert version("onepay-dev") == "0.9.0"
+assert version("onepay-dev") == "0.10.0"
 PY
 
 # Fail on version drift or old files before updating the release directory.
@@ -73,9 +73,9 @@ import sys
 from pathlib import Path
 names = [
     "onepay-dev-checkout-0.1.0.tgz",
-    "onepay-dev-sdk-0.9.0.tgz",
-    "onepay_dev-0.9.0-py3-none-any.whl",
-    "onepay_dev-0.9.0.tar.gz",
+    "onepay-dev-sdk-0.10.0.tgz",
+    "onepay_dev-0.10.0-py3-none-any.whl",
+    "onepay_dev-0.10.0.tar.gz",
 ]
 if sorted(p.name for p in Path.cwd().iterdir()) != names:
     raise SystemExit("Unexpected artifacts. Check package names and versions.")

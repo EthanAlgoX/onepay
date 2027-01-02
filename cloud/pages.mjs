@@ -35,7 +35,8 @@ code,pre{font:14px/1.75 ui-monospace,SFMono-Regular,Consolas,monospace}
 @media(max-width:480px){.bar{min-height:65px}.brand{font-size:21px}.brand svg{width:30px}.tag{font-size:12px}.bar{gap:6px}}
 `;
 
-function page(title, styles, content) {
+function page(title, styles, content, brand) {
+  const label = brand?.whiteLabel === true ? escape(brand.name) : null;
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -43,12 +44,12 @@ function page(title, styles, content) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin">
-<title>${escape(title)} · OnePay</title>
+<title>${escape(title)} · ${label || 'OnePay'}</title>
 <style>${baseStyles}${styles}</style>
 </head>
 <body>
 <header><div class="shell bar">
-  <a href="/" class="brand" aria-label="OnePay 首页">${logo} OnePay</a>
+  ${label ? '<span class="brand"><bdi>' + label + '</bdi></span>' : '<a href="/" class="brand" aria-label="OnePay 首页">' + logo + ' OnePay</a>'}
   <span class="tag">模拟环境 · 不会扣款</span>
 </div></header>
 ${content}
@@ -168,6 +169,7 @@ export function checkoutLook(brand) {
   if (!brand || !Object.hasOwn(themes, brand.theme)) return '';
   const color = themes[brand.theme].color;
   return `
+  .bar .brand{overflow-wrap:anywhere;max-width:100%;color:${color}}
   .receipt {border-top:4px solid ${color}}
   .primary,.primary:hover,.shop i {background:${color};border-color:${color};box-shadow:none}
   .primary:hover {filter:brightness(.9)}
@@ -202,7 +204,13 @@ export function checkoutPage({
   const currency = order.currency === 'CNY' ? '¥' : '$';
   const amount = currency + (order.amount / 100).toFixed(2);
   const channel =
-    order.channel === 'wechat' ? '微信支付' : order.channel === 'alipay' ? '支付宝' : 'Creem';
+    order.channel === 'wechat'
+      ? '微信支付'
+      : order.channel === 'alipay'
+        ? '支付宝'
+        : order.channel === 'stripe'
+          ? 'Stripe'
+          : 'Creem';
   const time = (value) => new Date(value).toISOString().slice(0, 19).replace('T', ' ');
   const period =
     monthly && order.periodEnd
@@ -239,8 +247,9 @@ export function checkoutPage({
     <p class="note">${note}</p>
     ${controls}
   </article>
-  <p class="meta">OnePay 测试收银台 · 请勿分享订单链接</p>
+  <p class="meta">${brand?.whiteLabel ? '' : 'OnePay '}测试收银台 · 请勿分享订单链接</p>
 </main>`,
+    brand,
   );
 }
 

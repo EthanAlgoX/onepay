@@ -2,15 +2,15 @@
 
 [邮箱注册](https://onepay.runs-at.dev/signup) · [商户登录](https://onepay.runs-at.dev/login) · [账号安全](https://onepay.runs-at.dev/security) · [找回密码](https://onepay.runs-at.dev/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [产品官网](https://onepay.runs-at.dev/) · [体验一句话定价](https://onepay.runs-at.dev/demo) · [公开定价](https://onepay.runs-at.dev/pricing) · [AI 工具](https://onepay.runs-at.dev/integrations) · [邀请返佣](https://onepay.runs-at.dev/referrals) · [商户工作台](https://onepay.runs-at.dev/merchant) · [接入向导](https://onepay.runs-at.dev/developer) · [用量统计](https://onepay.runs-at.dev/usage) · [开发者套餐](https://onepay.runs-at.dev/plans) · [经营分析](https://onepay.runs-at.dev/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
-这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和服务费试算（默认 1%）。**支付宝、微信支付和 Creem 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
+这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和服务费试算（默认 1%）。**支付宝、微信支付、Creem 和 Stripe 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
 [![一句话设定双币价格并预览收费流程](../../docs/images/public-beta.png)](https://onepay.runs-at.dev/demo)
 
 ## 用一分钟试一次购买
 
 1. 在[官网](https://onepay.runs-at.dev/)点击 **体验模拟收银台**，进入[交互演示](https://onepay.runs-at.dev/demo)。点击 **使用 1 次**，再选支付宝或 Creem，点 **确认模拟支付**。预览在浏览器内运行，刷新即重置。
-2. 点 **免费创建项目**，在同一标签页用邮箱注册或选择 ChatGPT 登录。只将解析后的免费次数、付费额度、两种价格、周期和微信选项临时存入该标签页，登录后首次进入建项表单即可带入，10 分钟过期。若浏览器阻止存储，可重新填写。点击 **登录控制台** 会跳过报价带入。
-3. 输入项目名，核对免费次数、用量和两地价格。切换 **次数包**、**月订阅** 或 **加微信支付** 会保留当前次数和价格，并重写收费指令。点 **创建项目**，把一次性显示的密钥保存到应用后端。页面 60 秒后隐藏，遗失时可在 **项目设置与 API 密钥** 轮换，旧密钥随即失效。
+2. 点 **免费创建项目**，在同一标签页用邮箱注册或选择 ChatGPT 登录。只将解析后的免费次数、付费额度、两种价格、周期和可选渠道临时存入该标签页，登录后首次进入建项表单即可带入，10 分钟过期。若浏览器阻止存储，可重新填写。点击 **登录控制台** 会跳过报价带入。
+3. 输入项目名，核对免费次数、用量和两地价格。切换 **次数包**、**月订阅**、**加 Stripe** 或 **加微信支付** 会保留当前次数和价格，并重写收费指令。点 **创建项目**，把一次性显示的密钥保存到应用后端。页面 60 秒后隐藏，遗失时可在 **项目设置与 API 密钥** 轮换，旧密钥随即失效。
 4. 使用下面这条报价，在工作台连点两次 **精简文案**。第二次会遇到付费墙。模拟付款后原任务继续，剩 19 次。在订单里退款，剩余 19 次会被收回。需要测试跨批抵扣时，先出账，让平台运营员登记模拟收讫，再退款并对账。
 
 > 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
@@ -45,6 +45,8 @@
 
 在「组件框架」中选择 React 或 Vue 3，复制按钮会生成对应组件。先按[安装指引](../../docs/distribution.md)安装 `@onepay-dev/checkout`，然后粘贴到 React 组件文件或 Vue 单文件组件中。前端只需要公开链接。每个组件只会加载支持的 OnePay 域名或你指定的自部署来源。[组件用法](../../packages/checkout/README.md)
 
+**自有域名和白标**　勾选 **白标收银台**，可在保留模拟提示的前提下隐藏 OnePay 标识。域名验证通过后，将专属 Worker 部署到自己的子域名，支付链接即可使用该域名。[配置与撤销](../../docs/custom-domain.md)
+
 ## 一键验收模拟渠道
 
 创建项目时可以套用报价模板。工作台会显示当前页面的渠道验收进度和项目的首单状态。展开「预览 AI 选渠道」可切换币种、模拟指定渠道冲突或按项目设置的顺序选择。只有点验收按钮后才开始隔离演练。[SDK 和 MCP 选渠道](../../docs/channel-selection.md)
@@ -54,6 +56,10 @@
 [![双渠道演练通过，项目账本保持原样](../../docs/images/merchant-channels.png)](https://onepay.runs-at.dev/merchant)
 
 点 **去 CopyLab 模拟首单** 可创建会保存的模拟订单。要逐步查看请求和响应，点 **查看调试步骤**。次数包项目还可以点 **查看 Creem 店铺**，选择下方的[示例申请](#绑定测试店铺)。
+
+## 试用 Stripe 美元模拟支付
+
+创建项目时选择 **加 Stripe**，或填写「每人终身免费 1 次，每包 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。」点 **一键验收全部渠道** 应显示 **已通过 4 / 4**。Creem 和 Stripe 使用相同美元报价。选用 Stripe 不会创建外部订单，商户无需支付平台账号。源码版 Connect 和 SDK 0.10.0 支持新增渠道。
 
 ## 用微信支付试月订阅
 
@@ -158,6 +164,10 @@
 
 [![微信支付成交 19.90 元，默认费率下净额 19.70 元](../../docs/images/merchant-analytics.png)](https://onepay.runs-at.dev/analytics)
 
+## 开发者 API 模拟账单
+
+在[用量统计](https://onepay.runs-at.dev/usage)页面的 **开发者 API 账单** 设置上限。设置在每个项目内独立保存。通过项目密钥成功创建订单或预留计 1 单位。查询、失败、幂等重放及后续处理不另计量。[用量、模拟费用与 HTTP 429](../../docs/api-meter.md)
+
 ## 查看项目用量
 
 打开[用量统计](https://onepay.runs-at.dev/usage)，选择项目和近 7 天或 30 天。点击日期查看当日明细，**导出 CSV** 下载当前时间范围的每日汇总。每个时间范围包含今天，以任务首次预留的 UTC 日期分组。只有确认扣次的任务计入已完成，活跃客户按整个所选范围去重。退款保留此前的用量，未完成的预留单列。首页预览和接入向导演练都不写入项目用量。
@@ -217,6 +227,8 @@
 每个币种最多有一笔待审申请，按当前全部应收申请。人民币、美元共用项目批次编号，期间任一币种出现新收款或退款，所有待审申请都会失效。请刷新并核对最新账单后重新申请。重复确认同一笔订单不会作废申请。工作台显示最近 20 批对账单、24 条已处理申请和 5 张模拟收据。累计金额仍按全部批次和收据计算。
 
 ## 全站运营大盘
+
+切换到 **平台收入** 可查看每日服务费、套餐、退款和返佣的构成，对比上期或导出 CSV。[平台模拟收入的计算方法](../../docs/revenue.md)
 
 用运营口令进入[运营后台](https://onepay.runs-at.dev/ops)，点 **全站大盘**。仅运营员可查看汇总。大盘覆盖全部项目，独立于运营列表的分页和筛选。
 
@@ -343,13 +355,15 @@ node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 
 如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为中英文首页和定价页、工具页与文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
 
-在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 至 v1.4 升级无需新增表，链接、优惠码、品牌、阶梯费率和通知设置保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 至 v1.5 升级无需新增表，域名、API 用量和通知设置等保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
 node tests-v4/first-steps-browser.mjs http://127.0.0.1:5185
+node tests-v4/merchant-controls-browser.mjs http://127.0.0.1:5185
+node tests-v4/stripe-browser.mjs http://127.0.0.1:5185
 node tests-v4/english-browser.mjs http://127.0.0.1:5185
 node tests-v4/login-handoff-browser.mjs http://127.0.0.1:5185
 node tests-v4/developer-browser.mjs http://127.0.0.1:5185

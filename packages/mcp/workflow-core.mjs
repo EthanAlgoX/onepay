@@ -9,7 +9,7 @@ import { assess } from '../../bin/readiness-core.mjs';
 import { runChannel } from '../../cloud/edge/diagnostics.mjs';
 import { safeAgentPath, validRoute } from '../../lib/agent-route.mjs';
 import { checkOutput, jsonFile, readProject } from '../../lib/integration/files.ts';
-import { prepareProject, verifyProject } from '../../lib/integration/index.ts';
+import { prepareLocalIntegration, verifyProject } from '../../lib/integration/index.ts';
 import { parsePrompt } from '../../lib/prompt.ts';
 
 const messages = {
@@ -19,6 +19,7 @@ const messages = {
   source_blocked: '请先解决原项目的诊断问题，检查框架、静态 POST 入口和凭据。',
   incompatible_project: '请检查预选路由、身份模块及项目结构。仅支持本机模拟。',
   wrong_copy: '副本与当前路由、定价、身份或本机配置不符。请核对预设目录和定价。',
+  copy_diverged: '副本与当前原项目的预期生成结果不同。请保留原有文件，核对差异，并用新的输出路径重试。',
   unsafe_copy: '无法确认副本，或发现凭据及配置问题。请人工检查，不会改写旧目录。',
   missing_copy: '副本不存在。可用 onepay_apply 从原项目生成。',
   damaged_copy: '接入文件或清单有变动。可用 onepay_repair 在独立恢复目录重建。',
@@ -99,11 +100,16 @@ function preflight(settings, prompt) {
   const report = assess({ project, route });
   if (report.kind !== 'source' || !report.integrationReady)
     throw new Issue('source_blocked', failedChecks(report));
-  const options = { project, route, userModule, prompt, binding: 'local' };
   try {
-    const plan = prepareProject(options);
+    const snapshot = prepareLocalIntegration({ project, route, userModule, prompt });
+    const { plan } = snapshot;
     if (!validRoute(plan.route) || sensitive.test(plan.route)) throw Error();
-    return { options: { ...options, route: plan.route }, plan };
+    const review = [
+      ...(report.checks.some((check) => check.code === 'scope') ? ['scope'] : []),
+      ...(plan.bridge ? [] : ['bridge']),
+      plan.userModule ? 'server_identity' : 'browser_identity',
+    ];
+    return { snapshot, plan, review };
   } catch {
     throw new Issue('incompatible_project');
   }
@@ -166,7 +172,7 @@ function exercise(offer) {
 }
 function workflow(settings, action, prompt) {
   recheck(settings);
-  const { plan, options } = preflight(settings, prompt);
+  const { snapshot, plan, review } = preflight(settings, prompt);
   const { state, copy, verifiedFiles } = choose(settings, plan);
   const summary = {
     mode: 'local',
@@ -199,22 +205,30 @@ function workflow(settings, action, prompt) {
     };
   }
   if (state !== 'verified') {
-    if (action === 'verify' || (action === 'apply' && state === 'damaged'))
+    if (action === 'verify' || (state === 'damaged' && action !== 'repair'))
       throw new Issue(state === 'missing' ? 'missing_copy' : 'damaged_copy');
     if (!target) throw new Issue('recovery_required');
     recheck(settings);
-    // prepareProject uses an exclusive new root and exclusive file creation.
-    // Read only the original source. Never copy from or delete a damaged copy.
-    prepareProject({ ...options, output: target });
+    // Write exactly the inspected bytes. Never copy from or delete a damaged copy.
+    snapshot.write(target);
   }
   const result = state === 'verified' ? { state, verifiedFiles } : inspectCopy(target, plan);
   if (result.state !== 'verified') throw new Issue('verification_failed');
+  let acceptance;
+  if (action === 'integrate') {
+    // A valid old manifest alone does not prove that a copy includes the
+    // current business code. Compare every included file on first use and reuse.
+    const files = snapshot.compare(target);
+    if (!files) throw new Issue('copy_diverged');
+    acceptance = { sourceMatched: true, files, review };
+  }
   return {
     ...summary,
     copy,
     written: state !== 'verified',
     verified: true,
     verifiedFiles: result.verifiedFiles,
+    ...(acceptance && { acceptance }),
     simulations: exercise(plan.offer),
     nextStep: '请审阅副本、依赖和业务入口。已在内存中验证计费流程，未执行业务应用，禁止用于真实收费。',
   };
@@ -226,14 +240,16 @@ const tools = {
   verify: '只读复核副本、路由、定价和运行时。在隔离内存账本测试支付宝与 Creem，不运行应用。',
   repair:
     '仅在用户要求修复时使用。缺失副本可从原项目重建，损坏副本只向预设的新恢复目录重建并验证，保留旧副本。',
+  integrate:
+    '用户明确要求接入并验收时，只调用一次此工具。本机预检 Next.js、Express 或 Hono 项目，生成独立模拟收费副本，逐文件比对后演练支付宝和 Creem。已有副本仅复验，遇到差异即停止。不修复、不执行应用、不付款。',
 };
 export async function start() {
   const settings = config(process.env);
   const server = new McpServer(
-    { name: 'onepay-workflow', version: '1.4.0' },
+    { name: 'onepay-workflow', version: '1.6.0' },
     {
       instructions:
-        'Plan first. Use the same pricing sentence throughout. Only apply or repair at user request. Never run untrusted code or ask for credentials. Static checks and in-memory simulations only.',
+        'For an explicit request to integrate and verify, call onepay_integrate once. For a preview use only onepay_plan. Keep the pricing sentence unchanged. Apply or repair only when explicitly requested. Never run untrusted code or ask for credentials. Static checks and in-memory simulations only.',
     },
   );
   for (const [action, description] of Object.entries(tools)) {

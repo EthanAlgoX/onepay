@@ -1,4 +1,4 @@
-export type Channel = 'alipay' | 'wechat' | 'creem';
+export type Channel = 'alipay' | 'wechat' | 'creem' | 'stripe';
 export type Currency = 'CNY' | 'USD';
 
 export interface ChannelProject {

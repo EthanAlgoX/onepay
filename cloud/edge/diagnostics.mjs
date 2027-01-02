@@ -3,7 +3,7 @@
 import { apiCall, projectSnapshot, missing } from './api.mjs';
 import { createBook, EdgeError } from './book.mjs';
 
-const names = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
+import { channelLabels as names, usesUsd } from './pricing.mjs';
 const result = (id, status, label, detail) => ({ id, status, label, detail });
 const expect = (ok) => {
   if (!ok) throw Error('Diagnostic mismatch');
@@ -42,7 +42,7 @@ export function runChannel(project, origin, channel, automatic) {
     const { token, nonce } = book.page(order.checkoutUrl.split('/').at(-1));
     const pay = () => book.page(token, 'pay', nonce).order;
     const paid = pay();
-    const unit = channel === 'creem' ? 'USD' : 'CNY';
+    const unit = usesUsd(channel) ? 'USD' : 'CNY';
     const amount = unit === 'USD' ? project.offer.usd : project.offer.cny;
     const fee = Math.floor((amount * project.feeBps + 5000) / 10000);
     expect(
@@ -157,6 +157,7 @@ export async function diagnose(db, origin, owner, id) {
     const config = JSON.parse(row.offer);
     expect(config.billing === undefined || config.billing === 'monthly');
     expect(config.wechat === undefined || typeof config.wechat === 'boolean');
+    expect(config.stripe === undefined || typeof config.stripe === 'boolean');
     project = projectSnapshot(row, state);
     const book = createBook(project, state, origin);
     pending = book.unposted().length;

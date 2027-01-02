@@ -4,7 +4,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 
 | 客户端 | 用途 | 凭据 |
 | --- | --- | --- |
-| `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单。Sites 版还支持微信支付、月订阅和用量 | `op_test_` 项目测试密钥 |
+| `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单。Sites 版还支持微信支付、模拟 Stripe、月订阅和用量 | `op_test_` 项目测试密钥 |
 | [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单、同步和查询服务费 | `op_direct_` 商户密钥 |
 
 `OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
@@ -21,7 +21,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.9.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.10.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -42,6 +42,8 @@ console.log(project.mode, balance.available);
 ```
 
 ## 只读选择支付渠道
+
+从 0.10.0 开始，Sites 项目可以额外启用 `stripe`，与 `creem` 共用美元报价。两者都启用时，传 `{currency:'USD'}` 会返回 `choose`。买家指定 Stripe 后再传 `{currency:'USD',preferred:'stripe'}`。这是 OnePay 模拟渠道，不连接 Stripe，也无需填写银行卡信息。
 
 从 0.9.0 开始，`@onepay-dev/sdk/channels` 提供与 [MCP 工具](../mcp/README.md#工具) 相同的选择规则。把上方 `client.project()` 返回的测试项目传入纯函数即可预览。
 
@@ -73,6 +75,7 @@ if (project.billing === 'monthly') {
 
 | SDK | HTTP | 结果 |
 | --- | --- | --- |
+| `apiMeter()` | `GET /v1/meter` | 只读查询项目的开发者 API 额度和模拟费用。当前月的用量为 `current.units`，预计费用为 `current.estimate`（人民币分）。未设置上限时 `remaining` 为 `null` |
 | `usage()` | `GET /v1/usage` | 最近 30 个 UTC 日期的每日计数和 7 天、30 天汇总，含今天 |
 | `subscription(customerId)` | `GET /v1/customers/{customerId}/subscription` | `none`、`active`、`cancelled` 或 `expired`，以及期初、期末、订单和余量 |
 | `cancelSubscription(customerId, orderId)` | `POST /v1/customers/{customerId}/subscription/cancel`，请求体为 `{ "orderId": "…" }` | 取消后本期余量仍有效。请校验用户身份并确认订单属于当前订阅 |

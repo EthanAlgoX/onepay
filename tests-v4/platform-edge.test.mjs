@@ -2134,3 +2134,711 @@ test('subscription and settlement notifications only show requested topics for e
   assert.match(settlements[1].subject, /结算已通过/);
   assert.match(settlements[1].text, /USD 0\.05/);
 });
+
+// Use the SDK over the actual Worker handlers. Never send the synthetic key to the network.
+async function meterFixture(t) {
+  const f = await fixture(t);
+  const { apiKey, db, pid, sql, merchant } = f;
+  const dispatch = (url, init) => {
+    assert.equal(new URL(url).origin, origin);
+    return publicApi(new Request(url, init), db, undefined, parsePrompt, (text) => text);
+  };
+  const sdk = (key = apiKey) => new OnePay({ baseUrl: origin, apiKey: key, fetch: dispatch });
+  const client = sdk();
+  const state = () => sql.prepare('SELECT revision,state FROM projects WHERE id=?').get(pid);
+  const update = ({ month, revision }, limit) => ({ month, revision, limit, confirm: true });
+  const limit = async (amount) => {
+    const input = update(await client.apiMeter(), amount);
+    const r = await merchant('/meter', input);
+    assert.equal(r.status, 200);
+    return r.data;
+  };
+  const checkout = (idempotencyKey = 'intent-1', channel = 'creem') =>
+    client.createCheckout({ idempotencyKey, customerId: 'meter-buyer', channel });
+  return { ...f, dispatch, sdk, client, state, limit, update, checkout };
+}
+
+test('API meter isolates merchants, rejects browser credentials and constrains changes to the owner', async (t) => {
+  const { api, apiKey, client, cookie, create, dispatch, merchant, pid, sdk, update } =
+    await meterFixture(t);
+  const path = consolePath + '/' + pid + '/meter';
+  const initial = await client.apiMeter();
+  assert.equal(initial.mode, 'test');
+  assert.equal(initial.limit, null);
+  assert.equal(initial.remaining, null);
+  assert.equal(initial.current.units, 0);
+  assert.deepEqual((await merchant('/meter')).data, initial);
+  const locked = update(initial, 0);
+  assert.equal((await api(path)).status, 401);
+  assert.equal((await api(path, undefined, { cookie })).status, 401);
+  assert.equal(
+    (await api(path, locked, { who: owner, source: 'https://other.example.test' })).status,
+    403,
+  );
+  assert.equal((await merchant('/meter', undefined, 'foreign-owner')).status, 404);
+  assert.equal((await merchant('/meter', locked, 'foreign-owner')).status, 404);
+  assert.equal((await api('/v1/meter', undefined, { who: owner })).status, 401);
+  const authorization = 'Bearer ' + apiKey;
+  assert.equal((await api('/v1/meter', undefined, { headers: { authorization, origin } })).status, 403);
+  assert.equal(
+    (await api('/v1/meter?project=' + pid, undefined, { headers: { authorization } })).status,
+    400,
+  );
+  const write = await dispatch(origin + '/v1/meter', {
+    method: 'POST',
+    headers: { authorization, 'content-type': 'application/json' },
+    body: JSON.stringify(locked),
+  });
+  assert.equal(write.status, 404);
+  for (const value of [-1, 1_000_001, 1.5, '20', false]) {
+    assert.equal((await merchant('/meter', { ...locked, limit: value })).status, 400);
+  }
+  assert.equal((await merchant('/meter', { ...locked, confirm: false })).status, 400);
+  assert.equal((await merchant('/meter', { ...locked, price: 0 })).status, 400);
+  assert.deepEqual(await client.apiMeter(), initial);
+  const saves = await Promise.all([merchant('/meter', locked), merchant('/meter', locked)]);
+  assert.deepEqual(saves.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(saves.find((r) => r.status === 409).error.code, 'meter_changed');
+  assert.equal((await client.apiMeter()).remaining, 0);
+  for (const account of [owner, 'foreign-owner']) {
+    const other = sdk((await create(account, 'Other')).apiKey);
+    assert.equal((await other.apiMeter()).limit, null);
+    await other.reserve({ customerId: 'test', taskId: 'one' });
+    assert.equal((await other.apiMeter()).current.units, 1);
+  }
+  assert.equal((await client.apiMeter()).current.units, 0);
+  assert.equal((await merchant('/rotate', {})).status, 200);
+  await assert.rejects(client.apiMeter(), { status: 401 });
+});
+
+test('API meter counts a committed checkout and reservation once, including concurrent retries at the cap', async (t) => {
+  const { client, checkout, limit, state, merchant } = await meterFixture(t);
+  assert.equal(
+    (
+      await merchant('/notifications', {
+        action: 'save',
+        mode: 'preview',
+        topics: ['orders'],
+        revision: 0,
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await merchant('/webhooks', { action: 'enable', revision: 0 })).status, 200);
+  await limit(2);
+  const task = { customerId: 'a', taskId: 'job' };
+  const [orders, holds] = await Promise.all([
+    Promise.all(Array.from({ length: 3 }, () => checkout())),
+    Promise.all(Array.from({ length: 3 }, () => client.reserve(task))),
+  ]);
+  assert.equal(new Set(orders.map((r) => r.id)).size, 1);
+  assert.equal(new Set(holds.map((r) => r.id)).size, 1);
+  const report = await client.apiMeter();
+  assert.deepEqual(report.current, {
+    month: report.month,
+    units: 2,
+    checkouts: 1,
+    reservations: 1,
+    overage: 0,
+    estimate: 0,
+  });
+  assert.equal(report.remaining, 0);
+  const before = state();
+  await assert.rejects(checkout('intent-2'), { status: 429, code: 'api_quota_exceeded' });
+  await assert.rejects(client.reserve({ ...task, customerId: 'b' }), {
+    status: 429,
+    code: 'api_quota_exceeded',
+  });
+  await assert.rejects(checkout('intent-1', 'alipay'), { status: 409, code: 'idempotency_conflict' });
+  assert.deepEqual(state(), before);
+  assert.equal((await client.listOrders()).items.length, 1);
+  assert.equal((await client.balance('b')).available, 1);
+  assert.equal((await checkout()).id, orders[0].id);
+  assert.equal((await client.reserve(task)).id, holds[0].id);
+  assert.equal((await client.commit(holds[0].id)).status, 'committed');
+  assert.equal((await client.commit(holds[0].id)).status, 'committed');
+  await assert.rejects(client.reserve({ ...task, taskId: 'next' }), {
+    status: 402,
+    code: 'insufficient_credits',
+  });
+  assert.deepEqual(await client.apiMeter(), report);
+});
+
+test('API meter competing writes obey the final unit and allow existing commitments, releases and refunds', async (t) => {
+  const { client, checkout, limit, dispatch } = await meterFixture(t);
+  const order = await checkout();
+  const first = await client.reserve({ customerId: 'first', taskId: 'task' });
+  const second = await client.reserve({ customerId: 'second', taskId: 'task' });
+  await limit(4);
+  const contenders = await Promise.allSettled([
+    checkout('other'),
+    client.reserve({ customerId: 'third', taskId: 'task' }),
+  ]);
+  assert.equal(contenders.filter((r) => r.status === 'fulfilled').length, 1);
+  const refused = contenders.find((r) => r.status === 'rejected').reason;
+  assert.equal(refused.status, 429);
+  assert.equal(refused.code, 'api_quota_exceeded');
+  assert.equal((await client.apiMeter()).current.units, 4);
+  const stopped = await limit(0);
+  assert.equal(stopped.remaining, 0);
+  assert.equal((await client.commit(first.id)).status, 'committed');
+  assert.equal((await client.release(second.id)).status, 'released');
+  assert.equal((await client.balance('second')).available, 1);
+  const page = await dispatch(order.checkoutUrl);
+  const nonce = (await page.text()).match(/name="nonce" value="([^"]+)"/)?.[1];
+  assert.ok(nonce);
+  const confirmed = await dispatch(order.checkoutUrl, {
+    method: 'POST',
+    headers: { origin },
+    body: new URLSearchParams({ nonce, action: 'pay' }),
+  });
+  assert.equal(confirmed.status, 303);
+  assert.equal((await client.refund(order.id)).status, 'refunded');
+  assert.deepEqual(await client.apiMeter(), stopped);
+  assert.equal((await limit(null)).remaining, null);
+  await checkout('resumed');
+  assert.equal((await client.apiMeter()).current.units, 5);
+});
+
+test('API meter excludes console purchases, runs and isolated diagnostics even with a zero cap', async (t) => {
+  const { client, merchant, limit, pay } = await meterFixture(t);
+  const before = await limit(0);
+  const id = await pay('creem');
+  assert.equal((await merchant('/run', { text: '模拟', taskId: randomUUID() })).status, 200);
+  assert.equal((await merchant('/explore', { action: 'flow', channel: 'alipay' })).status, 200);
+  assert.equal((await merchant('/diagnostics', {})).status, 200);
+  assert.equal((await merchant('/refund', { id })).status, 200);
+  assert.deepEqual(await client.apiMeter(), before);
+});
+
+test('API meter uses UTC months, estimates overage in fen and never rebills a prior month retry', async (t) => {
+  let now = Date.UTC(2028, 0, 31, 23, 59, 59, 999);
+  t.mock.method(Date, 'now', () => now);
+  const { client, checkout, merchant, limit, update } = await meterFixture(t);
+  const report = await limit(102);
+  assert.equal(report.month, '2028-01');
+  assert.equal(report.resetsAt, '2028-02-01T00:00:00.000Z');
+  assert.equal(report.included, 100);
+  assert.equal(report.unitPrice, 1);
+  assert.equal(report.currency, 'CNY');
+  const original = await checkout();
+  for (let i = 1; i < 100; i++) await client.reserve({ customerId: 'test' + i, taskId: 'usage' });
+  assert.equal((await client.apiMeter()).current.estimate, 0);
+  await checkout('extra');
+  await checkout('extra-2');
+  const january = await client.apiMeter();
+  assert.deepEqual(january.current, {
+    month: '2028-01',
+    units: 102,
+    reservations: 99,
+    checkouts: 3,
+    overage: 2,
+    estimate: 2,
+  });
+  assert.equal(january.remaining, 0);
+  now++;
+  const february = await client.apiMeter();
+  assert.equal(february.month, '2028-02');
+  assert.equal(february.limit, 102);
+  assert.equal(february.remaining, 102);
+  assert.equal(february.current.estimate, 0);
+  assert.equal(february.current.units, 0);
+  assert.deepEqual(february.history, [january.current]);
+  assert.equal((await merchant('/meter', update(january, 10))).status, 409);
+  assert.equal((await checkout()).id, original.id);
+  assert.equal((await client.apiMeter()).current.units, 0);
+  await checkout('new-month');
+  assert.deepEqual((await client.apiMeter()).history, [january.current]);
+  assert.equal((await client.apiMeter()).remaining, 101);
+  assert.equal((await client.settlements()).pending.CNY.fee, 0);
+});
+
+// A generated shop Worker runs as an unmodified ES module in Node's isolated
+// test process. The transport only enters the in-memory API. DNS is a fixture.
+const shopHost = 'pay.example.com';
+const configureShop = (revision = 0, domain = shopHost) => ({
+  action: 'configure',
+  domain,
+  revision,
+  confirm: true,
+});
+const verifyShop = (revision = 1) => ({ action: 'verify', revision });
+const removeShop = (revision = 2) => ({ action: 'remove', revision, confirm: true });
+const txt = (entry) => ({
+  name: entry.record.toUpperCase() + '.',
+  type: 16,
+  data: '"' + entry.value + '"',
+});
+const dnsResult = (...Answer) => Response.json({ Status: 0, Answer });
+
+async function domainFixture(t) {
+  const f = await fixture(t);
+  const endpoint = consolePath + '/' + f.pid + '/domain';
+  let time = Date.now();
+  t.mock.method(Date, 'now', () => time);
+  const advance = (ms = 30000) => {
+    time += ms;
+  };
+  const forward = [];
+  const lookups = [];
+  let lookup = () => Response.json({ Status: 3 });
+  const dnsFetch = async (url, init) => {
+    lookups.push({ url, init });
+    return lookup();
+  };
+  const domain = (data, options = {}) =>
+    f.api(endpoint, data, { who: owner, config: { dnsFetch }, ...options });
+  const answer = (fn) => {
+    lookup = fn;
+  };
+  const bind = async (revision = 0) => {
+    const draft = await domain(configureShop(revision));
+    assert.equal(draft.status, 200);
+    answer(() => dnsResult(txt(draft.data.entry)));
+    const result = await domain(verifyShop(revision + 1));
+    assert.equal(result.status, 200);
+    assert.equal(result.data.entry.verified, true);
+    return result.data.entry;
+  };
+  const dispatch = (request) => publicApi(request, f.db, undefined, parsePrompt);
+  let upstream = dispatch;
+  const respond = (fn) => {
+    upstream = fn;
+  };
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const req = new Request(url, { ...init, duplex: 'half' });
+    forward.push(req);
+    if (new URL(url).origin !== origin) throw Error('Unexpected network request');
+    return upstream(req);
+  });
+  return { ...f, endpoint, domain, advance, answer, bind, lookups, forward, respond, dispatch };
+}
+
+async function runShop(entry) {
+  assert.ok(entry.worker);
+  const { default: worker } = await import(
+    'data:text/javascript;base64,' + Buffer.from(entry.worker).toString('base64')
+  );
+  return async (url, { form, cookie = '', headers = {}, method = form ? 'POST' : 'GET' } = {}) => {
+    const req = new Request(url, {
+      method,
+      headers: {
+        cookie,
+        ...(form
+          ? {
+              origin: 'https://' + entry.domain,
+              'content-type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            }
+          : {}),
+        ...headers,
+      },
+      body: form ? new URLSearchParams(form) : undefined,
+    });
+    const res = await worker.fetch(req);
+    assert.match(res.headers.get('cache-control'), /no-store/);
+    assert.equal(res.headers.get('x-onepay-store'), null);
+    return { status: res.status, html: await res.text(), headers: res.headers };
+  };
+}
+
+test('shop domain is restricted to the owning merchant, requires explicit changes and rejects non-dedicated hosts', async (t) => {
+  const { api, endpoint, cookie, apiKey, domain, lookups, forward, merchant } = await domainFixture(t);
+  assert.equal((await api(endpoint)).status, 401);
+  assert.equal((await api(endpoint, undefined, { cookie })).status, 401);
+  assert.equal(
+    (await api(endpoint, undefined, { headers: { authorization: 'Bearer ' + apiKey } })).status,
+    401,
+  );
+  assert.equal((await domain(undefined, { who: 'unrelated' })).status, 404);
+  assert.equal((await domain(configureShop(), { who: 'unrelated' })).status, 404);
+  assert.equal((await domain(configureShop(), { source: 'https://shop.example.com' })).status, 403);
+  assert.equal((await domain(verifyShop(0))).status, 400);
+  for (const bad of [
+    'example.com',
+    '127.0.0.1',
+    'https://pay.example.com',
+    'pay.example.com:443',
+    'pay.example.com/orders',
+    'pay.example.com?value=1',
+    'pay.example.com#tag',
+    'user@pay.example.com',
+    '-bad.example.com',
+    'shop..example.com',
+    'private.office.local',
+    'shop.example.test',
+    '_pay.example.com',
+    'shop.onepay.runs-at.dev',
+    'onepay-beta.firmsaffron7.chatgpt.site',
+    'a'.repeat(64) + '.example.com',
+    null,
+  ])
+    assert.equal((await domain(configureShop(0, bad))).status, 400);
+  for (const extra of [
+    { confirm: false },
+    { revision: 0.1 },
+    { binding: hex() },
+    { verified: true },
+    { until: Date.now() },
+  ]) {
+    assert.equal((await domain({ ...configureShop(), ...extra })).status, 400);
+  }
+  assert.deepEqual((await domain()).data, { revision: 0, entry: null });
+  const races = await Promise.all([
+    domain(configureShop(0, ' PAY.Example.COM ')),
+    domain(configureShop()),
+  ]);
+  assert.deepEqual(races.map((r) => r.status).sort(), [200, 409]);
+  const {
+    data: { revision, entry },
+  } = await domain();
+  assert.equal(revision, 1);
+  assert.equal(entry.domain, shopHost);
+  assert.equal(entry.record, '_onepay.' + shopHost);
+  assert.match(entry.value, /^onepay-verify=[a-f0-9]{48}$/);
+  assert.equal(entry.worker, null);
+  assert.equal(entry.verified, false);
+  assert.equal(entry.expiresAt, null);
+  assert.equal((await domain(configureShop(1, 'other.example.com'))).status, 400);
+  assert.equal((await domain(verifyShop(), { who: 'unrelated' })).status, 404);
+  assert.equal((await domain(removeShop(1), { who: 'unrelated' })).status, 404);
+  assert.equal((await domain({ ...removeShop(1), confirm: false })).status, 400);
+  assert.equal((await domain(removeShop(0))).status, 409);
+  assert.equal((await domain({ ...verifyShop(), domain: 'override.example.com' })).status, 400);
+  assert.equal((await merchant('/links', newLink)).data.links[0].customUrl, undefined);
+  assert.equal(lookups.length + forward.length, 0);
+});
+
+test('TXT verification checks the exact challenge, throttles failed attempts and hides resolver failures', async (t) => {
+  const { domain, lookups, forward, answer, advance } = await domainFixture(t);
+  const { entry } = (await domain(configureShop())).data;
+  const valid = txt(entry);
+  const invalid = [
+    () => Response.json({ Status: 3 }),
+    () => Response.json({ Status: 0, TC: true, Answer: [valid] }),
+    () =>
+      dnsResult(
+        { ...valid, type: 1 },
+        { ...valid, name: '_onepay.other.example.com' },
+        { ...valid, data: entry.value + '0' },
+      ),
+  ];
+  const failed = [
+    () => Response.json({ Status: 2, private: 'resolver-private' }),
+    () => new Response('resolver-private', { status: 502 }),
+    () => {
+      throw Error('resolver-private');
+    },
+  ];
+  for (const lookup of [...invalid, ...failed]) {
+    answer(lookup);
+    const start = lookups.length;
+    const response = await domain(verifyShop());
+    const unavailable = failed.includes(lookup);
+    assert.equal(response.status, unavailable ? 503 : 409);
+    assert.equal(response.error.code, unavailable ? 'dns_unavailable' : 'dns_pending');
+    assert.doesNotMatch(JSON.stringify(response.error), /resolver-private|onepay-verify/);
+    const current = (await domain()).data;
+    assert.equal(current.entry.worker, null);
+    assert.equal(current.entry.retryAt, Date.now() + 30000);
+    advance(29999);
+    assert.equal((await domain(verifyShop())).status, 429);
+    assert.equal(lookups.length, start + 1);
+    advance(1);
+  }
+  answer(() => dnsResult({ ...valid, name: entry.record, data: entry.value }));
+  const result = await domain(verifyShop());
+  assert.equal(result.status, 200);
+  assert.equal(result.data.revision, 2);
+  assert.equal(result.data.entry.expiresAt, Date.now() + 30 * 86400000);
+  assert.equal((await domain(verifyShop())).status, 409);
+  assert.equal((await domain(verifyShop(2))).status, 429);
+  assert.equal(lookups.length, invalid.length + failed.length + 1);
+  for (const { url, init } of lookups) {
+    assert.equal(url, 'https://dns.google/resolve?name=' + entry.record + '&type=TXT');
+    assert.deepEqual(Object.fromEntries(new Headers(init.headers)), { accept: 'application/dns-json' });
+    assert.deepEqual(
+      [init.method, init.redirect, init.credentials, init.cache],
+      ['GET', 'error', 'omit', 'no-store'],
+    );
+    assert.ok(init.signal instanceof AbortSignal);
+  }
+  assert.equal(forward.length, 0);
+});
+
+test('one DNS reservation wins and a late TXT response cannot verify a replacement binding', async (t) => {
+  const { domain, lookups, advance, answer } = await domainFixture(t);
+  const { entry } = (await domain(configureShop())).data;
+  const waiting = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  answer(() => {
+    started.resolve();
+    return waiting.promise;
+  });
+  const pending = domain(verifyShop());
+  await started.promise;
+  assert.equal((await domain(verifyShop())).status, 429);
+  assert.equal(lookups.length, 1);
+  assert.equal((await domain(removeShop(1))).status, 200);
+  const replacement = (await domain(configureShop(2))).data.entry;
+  assert.notEqual(replacement.value, entry.value);
+  assert.equal((await domain(verifyShop(3))).status, 429);
+  assert.equal(lookups.length, 1);
+  waiting.resolve(dnsResult(txt(entry)));
+  assert.equal((await pending).error.code, 'domain_changed');
+  assert.equal((await domain()).data.entry.verified, false);
+  advance();
+  answer(() => dnsResult(txt(entry)));
+  assert.equal((await domain(verifyShop(3))).error.code, 'dns_pending');
+  advance();
+  answer(() => dnsResult(txt(replacement)));
+  assert.equal((await domain(verifyShop(3))).status, 200);
+});
+
+function whitePage(html) {
+  assert.match(html, /松风 &amp; Ink/);
+  assert.match(html, /#087461/);
+  assert.match(html, /模拟环境 · 不会扣款/);
+  assert.doesNotMatch(html, /OnePay|href="\/"|<script|op_(?:ops|test|hook)_[a-f0-9]+/i);
+}
+
+test('white label covers standalone, API and embed checkout without hiding test disclosures or changing other stores', async (t) => {
+  const { merchant, db, api, create, apiKey, dispatch } = await domainFixture(t);
+  for (const value of ['yes', 1, null, {}])
+    assert.equal((await merchant('/brand', { ...brandSetting, whiteLabel: value })).status, 400);
+  const setting = { ...brandSetting, whiteLabel: true };
+  assert.equal((await merchant('/brand', setting, 'other')).status, 404);
+  assert.equal((await merchant('/brand', setting)).data.brand.whiteLabel, true);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  whitePage((await storefront(db, url)).first.html);
+  const embed = url.replace('/pay/', '/embed/');
+  whitePage((await widget(db, embed)).html);
+  const { html } = await widget(db, embed, { action: 'preview', channel: 'alipay' });
+  whitePage(html);
+  assert.match(html, /前往独立收银页确认/);
+  const client = new OnePay({
+    baseUrl: origin,
+    apiKey,
+    fetch: (url, init) => dispatch(new Request(url, init)),
+  });
+  const { checkoutUrl } = await client.createCheckout({
+    channel: 'creem',
+    customerId: 'shop-buyer',
+    idempotencyKey: 'white-label-check',
+  });
+  const order = () => dispatch(new Request(checkoutUrl));
+  whitePage(await (await order()).text());
+  const other = (await create('other')).project.id;
+  const otherLink = (await api(consolePath + '/' + other + '/links', newLink, { who: 'other' })).data
+    .links[0];
+  const otherHtml = (await storefront(db, otherLink.url)).first.html;
+  assert.match(otherHtml, /OnePay 首页/);
+  assert.doesNotMatch(otherHtml, /松风/);
+  assert.equal((await merchant('/brand', { action: 'reset', revision: 1 })).status, 200);
+  assert.match(await (await order()).text(), /OnePay 首页/);
+  assert.match((await widget(db, embed)).html, /OnePay 模拟环境/);
+});
+
+test('generated Worker isolates cookies and headers while forwarding quote, confirm and replay through the actual simulated checkout', async (t) => {
+  const {
+    merchant,
+    bind,
+    forward,
+    apiKey,
+    cookie: operator,
+    dispatch,
+    respond,
+  } = await domainFixture(t);
+  await merchant('/brand', { ...brandSetting, whiteLabel: true });
+  const entry = await bind();
+  const worker = await runShop(entry);
+  const { url, customUrl } = (await merchant('/links', newLink)).data.links[0];
+  assert.equal(customUrl, url.replace(origin, 'https://' + shopHost));
+  await merchant('/links', newCoupon);
+  const extras = {
+    authorization: 'Bearer ' + apiKey,
+    'x-onepay-store': 'spoofed',
+    'x-forwarded-host': 'elsewhere.test',
+    'x-forwarded-for': '127.0.0.1',
+    referer: 'https://private.test/shop',
+  };
+  const unrelated = operator + '; __Host-onepay-guest=' + hex() + '; session=private';
+  assert.ok(!entry.worker.includes(apiKey));
+  assert.ok(!entry.worker.includes(entry.value));
+  respond(async (req) => {
+    const res = await dispatch(req);
+    res.headers.set('x-private-header', 'private');
+    res.headers.append('set-cookie', 'session=private; Secure; HttpOnly; Path=/');
+    return res;
+  });
+  const first = await worker(customUrl, { cookie: unrelated, headers: extras });
+  assert.equal(first.status, 200);
+  whitePage(first.html);
+  assert.match(
+    first.headers.get('content-security-policy'),
+    /form-action 'self'.*frame-ancestors 'none'/,
+  );
+  assert.equal(first.headers.get('referrer-policy'), 'strict-origin');
+  assert.equal(first.headers.get('x-private-header'), null);
+  const received = first.headers.get('set-cookie');
+  assert.match(
+    received,
+    /^__Host-shop-guest=[a-f0-9]{64}; Secure; HttpOnly; SameSite=Lax; Path=\/; Max-Age=\d+$/,
+  );
+  const guest = received.split(';')[0];
+  const cookie = unrelated + '; ' + guest + '; other=also-private';
+  const binding = forward[0].headers.get('x-onepay-store');
+  assert.match(binding, /^[a-f0-9]{48}$/);
+  assert.ok(!first.html.includes(binding));
+  assert.deepEqual(Object.fromEntries(forward[0].headers), { 'x-onepay-store': binding });
+  const preview = await worker(customUrl, {
+    cookie,
+    headers: extras,
+    form: { action: 'preview', channel: 'creem', code: 'Launch25' },
+  });
+  assert.equal(preview.status, 200);
+  whitePage(preview.html);
+  assert.match(preview.html, /US\$3\.74/);
+  assert.equal((await merchant()).data.orders.length, 0);
+  assert.equal(preview.headers.get('set-cookie'), null);
+  const fields = Object.fromEntries(
+    [...preview.html.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+  );
+  assert.ok(fields.ticket);
+  const form = { ...fields, action: 'confirm' };
+  const other = await worker(customUrl, { form, cookie: '__Host-shop-guest=' + hex() });
+  assert.equal(other.status, 400);
+  assert.equal((await merchant()).data.orders.length, 0);
+  const pay = () => worker(customUrl, { form, cookie, headers: extras });
+  const results = await Promise.all([pay(), pay()]);
+  for (const result of results) {
+    assert.equal(result.status, 200);
+    whitePage(result.html);
+    assert.match(result.html, /模拟支付成功/);
+    assert.equal(result.headers.get('set-cookie'), null);
+    assert.equal(result.headers.get('x-private-header'), null);
+  }
+  assert.equal(results[0].html, results[1].html);
+  assert.equal(forward.length, 5);
+  for (const [i, req] of forward.entries()) {
+    assert.equal(req.url, url);
+    assert.equal(req.credentials, 'omit');
+    assert.equal(req.redirect, 'manual');
+    if (!i) continue;
+    assert.equal(req.method, 'POST');
+    const headers = Object.fromEntries(req.headers);
+    assert.match(headers.cookie, /^__Host-onepay-guest=[a-f0-9]{64}$/);
+    assert.deepEqual(headers, {
+      cookie: i === 2 ? headers.cookie : guest.replace('shop-guest', 'onepay-guest'),
+      'content-type': 'application/x-www-form-urlencoded',
+      origin,
+      'x-onepay-store': binding,
+    });
+  }
+  const { orders } = (await merchant()).data;
+  assert.equal(orders.length, 1);
+  assert.deepEqual([orders[0].status, orders[0].amount, orders[0].discount], ['paid', 374, 125]);
+  assert.equal((await merchant('/links')).data.links[0].used, 1);
+});
+
+test('generated Worker rejects the wrong origin, project, resource or form and drops unrelated upstream responses', async (t) => {
+  const { merchant, bind, api, create, forward, respond, dispatch, domain } = await domainFixture(t);
+  const worker = await runShop(await bind());
+  const { customUrl } = (await merchant('/links', newLink)).data.links[0];
+  const other = (await create('other')).project.id;
+  const otherEndpoint = consolePath + '/' + other;
+  const otherLink = (await api(otherEndpoint + '/links', newLink, { who: 'other' })).data.links[0];
+  assert.equal(otherLink.customUrl, undefined);
+  assert.deepEqual((await api(otherEndpoint + '/domain', undefined, { who: 'other' })).data, {
+    revision: 0,
+    entry: null,
+  });
+  assert.equal((await domain(undefined, { who: 'other' })).status, 404);
+  const otherUrl = otherLink.url.replace(origin, 'https://' + shopHost);
+  const cookie = '__Host-shop-guest=' + hex();
+  const form = { action: 'preview', channel: 'creem' };
+  for (const url of [
+    otherUrl,
+    customUrl + '?unrelated=1',
+    customUrl.replace('https:', 'http:'),
+    customUrl.replace(shopHost, 'wrong.example.com'),
+    customUrl.replace('/pay/', '/embed/'),
+    'https://' + shopHost + '/ops',
+    'https://' + shopHost + '/console/projects',
+  ])
+    assert.equal((await worker(url)).status, 404);
+  assert.equal((await worker(customUrl, { method: 'PUT' })).status, 404);
+  assert.equal(
+    (await worker(customUrl, { form, cookie, headers: { origin: 'https://elsewhere.test' } })).status,
+    403,
+  );
+  assert.equal((await worker(customUrl, { form, cookie: '__Host-onepay-guest=' + hex() })).status, 403);
+  assert.equal(
+    (await worker(customUrl, { form, cookie, headers: { 'content-type': 'application/json' } })).status,
+    415,
+  );
+  assert.equal(forward.length, 0);
+  respond((req) => dispatch(new Request(otherLink.url, { headers: req.headers })));
+  assert.equal((await worker(customUrl)).status, 404);
+  for (const [status, type, echo] of [
+    [302, 'text/html', true],
+    [200, 'application/json', true],
+    [200, 'text/html', false],
+  ]) {
+    respond(
+      (req) =>
+        new Response('private-upstream', {
+          status,
+          headers: {
+            'content-type': type,
+            'set-cookie': 'session=private',
+            'x-onepay-store': echo ? req.headers.get('x-onepay-store') : 'unrelated',
+            location: origin + '/ops',
+          },
+        }),
+    );
+    const res = await worker(customUrl);
+    assert.equal(res.status, 502);
+    assert.doesNotMatch(res.html, /private/);
+    assert.equal(res.headers.get('set-cookie'), null);
+    assert.equal(res.headers.get('location'), null);
+  }
+  assert.equal((await merchant()).data.orders.length, 0);
+});
+
+test('removing a domain invalidates old proxies immediately, even after re-binding the same hostname', async (t) => {
+  const { merchant, domain, advance, bind, db } = await domainFixture(t);
+  const previous = await bind();
+  const oldShop = await runShop(previous);
+  const { customUrl, url } = (await merchant('/links', newLink)).data.links[0];
+  const first = await oldShop(customUrl);
+  assert.equal(first.status, 200);
+  const cookie = first.headers.get('set-cookie').split(';')[0];
+  const preview = await oldShop(customUrl, { cookie, form: { action: 'preview', channel: 'alipay' } });
+  const ticket = preview.html.match(/name="ticket" value="([^"]+)"/)[1];
+  const confirm = { cookie, form: { action: 'confirm', channel: 'alipay', code: '', ticket } };
+  assert.equal((await domain(removeShop(1))).status, 409);
+  assert.deepEqual((await domain(removeShop())).data, { revision: 3, entry: null });
+  assert.equal((await oldShop(customUrl)).status, 404);
+  assert.equal((await merchant('/links')).data.links[0].customUrl, undefined);
+  assert.equal((await storefront(db, url)).first.status, 200);
+  advance();
+  const current = await bind(3);
+  assert.notEqual(current.value, previous.value);
+  const newShop = await runShop(current);
+  assert.equal((await oldShop(customUrl)).status, 404);
+  assert.equal((await oldShop(customUrl, confirm)).status, 404);
+  // Same hostname and browser cookie, but the quote belongs to the revoked binding.
+  assert.equal((await newShop(customUrl, confirm)).status, 400);
+  assert.equal((await merchant()).data.orders.length, 0);
+  assert.equal((await newShop(customUrl)).status, 200);
+  assert.equal((await merchant('/links')).data.links[0].customUrl, customUrl);
+  advance(current.expiresAt - Date.now());
+  const expired = (await domain()).data.entry;
+  assert.equal(expired.worker, null);
+  assert.equal(expired.verified, false);
+  const fresh = (await merchant('/links', { ...newLink, revision: 1 })).data.links[0];
+  assert.equal(fresh.customUrl, undefined);
+  assert.equal((await storefront(db, fresh.url)).first.status, 200);
+  assert.equal((await newShop(fresh.url.replace(origin, 'https://' + shopHost))).status, 404);
+  assert.equal((await merchant()).data.orders.length, 0);
+});

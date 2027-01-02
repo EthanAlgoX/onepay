@@ -55,6 +55,8 @@ for (const file of [
   'cloud/edge/pricing.mjs',
   'cloud/edge/quote.ts',
   'cloud/edge/usage.mjs',
+  'cloud/edge/meter.mjs',
+  'cloud/edge/CustomDomain.tsx',
   'cloud/edge/book.mjs',
   'cloud/edge/events.mjs',
   'cloud/edge/notice-events.mjs',
@@ -85,6 +87,9 @@ for (const file of [
         'cloud/edge/referrals.mjs',
         'cloud/edge/Developer.tsx',
         'cloud/edge/Usage.tsx',
+        'cloud/edge/ApiMeter.tsx',
+        'cloud/edge/domains.mjs',
+        'cloud/edge/shop-worker.mjs',
         'cloud/edge/Analytics.tsx',
         'cloud/edge/analytics.mjs',
         'cloud/edge/Plans.tsx',
@@ -142,6 +147,7 @@ const styles = [
         'security.css',
         'developer.css',
         'usage.css',
+        'api-meter.css',
         'plans.css',
         'analytics.css',
       ]
@@ -378,7 +384,7 @@ const adapter = publicBeta
   : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
 const call = publicBeta
   ? `const runtime=env as {ONEPAY_OPS_HASH?:string;ONEPAY_RESEND_KEY?:string;ONEPAY_MAIL_FROM?:string;ONEPAY_EVENT_MAIL?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
-  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{defer:waitUntil,mailKey:runtime.ONEPAY_RESEND_KEY,mailFrom:runtime.ONEPAY_MAIL_FROM,eventMail:runtime.ONEPAY_EVENT_MAIL,operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
+  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{defer:waitUntil,${canonical ? 'shopOrigin:' + JSON.stringify(canonical) + ',' : ''}mailKey:runtime.ONEPAY_RESEND_KEY,mailFrom:runtime.ONEPAY_MAIL_FROM,eventMail:runtime.ONEPAY_EVENT_MAIL,operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
   : 'return handle(req,env.DB,owner,parsePrompt,rewrite);';
 await emit(
   'app/[...onepay]/route.ts',

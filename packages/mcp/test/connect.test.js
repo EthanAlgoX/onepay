@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -151,6 +152,71 @@ test('MCP limits the cloud credential to a verified test project', async (t) => 
   for (const value of [apiKey, base, env.ONEPAY_CONNECT_OUT])
     assert.ok(!(source + JSON.stringify([refused, change, preview, wrong, reply])).includes(value));
   assert.equal(existsSync(join(env.ONEPAY_CONNECT_OUT, '.env.local')), false);
+});
+test('MCP Connect preserves a four-channel cloud offer and rejects a missing USD channel before writing', async (t) => {
+  const env = setup(t);
+  const apiKey = 'op_test_' + randomBytes(32).toString('hex');
+  const id = 'prj_' + randomBytes(16).toString('hex');
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push(req.method + ' ' + req.url);
+    if (
+      req.headers.authorization !== 'Bearer ' + apiKey ||
+      req.url !== '/v1/project' ||
+      req.method !== 'GET'
+    )
+      return res.writeHead(403).end();
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({
+        data: {
+          id,
+          mode: 'test',
+          name: 'Paper',
+          feeBps: 100,
+          enabled: true,
+          billing: 'monthly',
+          channels: ['alipay', 'wechat', 'creem', 'stripe'],
+          offer: { free: 1, pack: 20, cny: 1990, usd: 499 },
+        },
+      }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = await connect(t, {
+    ...env,
+    ONEPAY_CONNECT_CLOUD: '1',
+    ONEPAY_CLOUD_URL: base,
+    ONEPAY_CLOUD_KEY: apiKey,
+    ONEPAY_CONNECT_PROJECT_ID: id,
+  });
+  const prompt =
+    '每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。';
+  const wrong = await call({ prompt: prompt.replace(' 和 Stripe', '') }, 'onepay_check_connect');
+  assert.equal(wrong.structuredContent.error.code, 'plan_mismatch');
+  assert.equal(existsSync(env.ONEPAY_CONNECT_OUT), false);
+  for (const name of ['onepay_check_connect', 'onepay_connect']) {
+    const response = await call({ prompt }, name);
+    assert.ok(!response.isError);
+    const data = response.structuredContent;
+    assert.equal(data.billing, 'monthly');
+    assert.equal(data.wechat, true);
+    assert.equal(data.stripe, true);
+    assert.equal(data.offer.usd, 499);
+    for (const value of [apiKey, base, id, prompt, env.ONEPAY_CONNECT_OUT])
+      assert.ok(!JSON.stringify(response).includes(value));
+  }
+  const manifest = JSON.parse(
+    readFileSync(join(env.ONEPAY_CONNECT_OUT, 'onepay/manifest.json'), 'utf8'),
+  );
+  assert.equal(manifest.binding.stripe, true);
+  assert.equal(manifest.binding.wechat, true);
+  assert.deepEqual(requests, Array(3).fill('GET /v1/project'));
 });
 test('MCP refuses an occupied destination, links, and incomplete configuration on startup', (t) => {
   const env = setup(t);

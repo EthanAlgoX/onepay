@@ -8,7 +8,11 @@
 | [本机或云端接入](#一句话改造已有项目) | `connect.js` | 核对项目与报价，生成一次收费副本，支持绑定已有测试项目 |
 | [测试账本](#测试账本服务) | `index.js` | 查账，按需开放模拟结账和额度管理 |
 
-本机修复工具是 v1.4 源码版的独立入口。已发布的 CLI 工作区继续使用 Connect。
+要一次完成本机接入和验收，请按[配置教程](../../docs/agent-repair.md)启用 v1.6 源码版的 `workflow.js`。已发布的 CLI v1.2.0 工作区继续使用 Connect。
+
+> 调用 onepay_integrate，为现有项目生成独立副本并验收。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。请核对文件比对结果和模拟渠道，不要启动应用。
+
+助手只需传入一个 `prompt`。首次接入写入预设目录。重复调用会比对现有副本与当前原项目的生成结果。若两者存在差异，工具会停止并保留所有文件。只看预检时使用 `onepay_plan`。
 
 ## 一句话改造已有项目
 
@@ -46,7 +50,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 | 工具 | 结果 | 是否写入 |
 | --- | --- | --- |
-| `onepay_check_connect` | `ready: true` 表示当前可接入。核对 `mode`、`route`、`offer`、可选的 `billing` 和 `wechat`、`bridge` 和 `identity` | 可重复检查，不创建目录或文件。开启云端模式后只读取 `GET /v1/project` |
+| `onepay_check_connect` | `ready: true` 表示当前可接入。核对 `mode`、`route`、`offer`、`bridge`、`identity`，以及可选的 `billing`、`wechat` 和 `stripe` | 可重复检查，不创建目录或文件。开启云端模式后只读取 `GET /v1/project` |
 | `onepay_connect` | 重新检查接入条件，生成后核对 `verified: true` 和已验证的文件数 `verifiedFiles` | 只生成一个新副本，保留原项目。再次接入要换一个未使用的输出目录并重启该服务 |
 
 只想预览时，明确告诉助手只调用 `onepay_check_connect`。检查结果不保留输出目录或锁定配置。接入时会重新读取项目，不能依赖先前的结果跳过检查。两个工具都不会安装依赖、启动用户应用、下单或付款。运行副本前还需审阅项目及依赖。
@@ -60,18 +64,19 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 云端副本会锁定项目和服务地址。运行已审阅的副本时仍须在服务端单独注入相同环境变量。查看[命令行示例与限制](../../docs/connect.md)。工具不会把密钥写入副本。
 
-### 用 Sites 云端项目测试月订阅和微信支付
+### 用 Sites 云端项目测试月订阅、微信支付和 Stripe
 
-本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅或微信支付需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
+本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅、微信支付或 Stripe 需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。Stripe 使用 v1.6 源码版 `connect.js`。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
 
-> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。
 
-向导会根据当前项目保留「每包」或「每月」和可用渠道。月订阅与微信支付可单独开启。支付宝、微信支付共用人民币价格，Creem 使用美元。工具预检和生成时会分别核对项目设置。两次返回的 `offer.pack` 在上例中都是 20，单位由 `billing` 决定。
+向导会根据当前项目保留「每包」或「每月」和可用渠道。月订阅、微信支付和 Stripe 可单独开启。支付宝与微信支付共用人民币价格，Creem 与 Stripe 共用美元价格。工具预检和生成时会分别核对项目设置。两次返回的 `offer.pack` 在上例中都是 20，单位由 `billing` 决定。
 
 | Connect 返回字段 | 含义 |
 | --- | --- |
 | `billing: "monthly"` | 每次模拟付款开通一个月的使用额度。省略此字段表示一次性次数包 |
-| `wechat: true` | 除支付宝和 Creem 外还可使用模拟微信支付。省略此字段表示双渠道 |
+| `wechat: true` | 可使用模拟微信支付 |
+| `stripe: true` | 可使用模拟 Stripe 支付 |
 
 终身免费次数只发一次。月订阅到期后手动续订，未用次数不结转，不自动扣费。更多组合见[报价示例](../../docs/connect.md#选择计费方式和渠道)。
 
@@ -97,7 +102,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 ## 测试账本服务
 
-通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 7 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付平台发起付款。
+通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认开放 8 个查询工具，其中 API 用量查询仅适用于 Sites。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付平台发起付款。
 
 ## 接入客户端
 
@@ -144,6 +149,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 | 默认查询工具 | 参数 | 返回的数据 |
 | --- | --- | --- |
 | `onepay_project` | `{}` | 项目、可用渠道 `channels`、终身免费次数、报价、可选的月订阅标记和费率 |
+| `onepay_api_meter` | `{}` | 仅 Sites。按 UTC 月查询当前项目的开发者 API 调用量、剩余额度、重置时间、模拟超额费用和历史汇总 |
 | [`onepay_select_channel`](../../docs/channel-selection.md) | `currency`（`CNY` 或 `USD`）、可选 `preferred`、`auto` | 按项目已启用的渠道预览选择、价格和原因。不会下单 |
 | `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数。月订阅项目还返回 `subscription` |
 | `onepay_get_order` | `orderId` | 单笔模拟订单及余额。月订阅订单包含 `periodStart` 和 `periodEnd`，付款前两者均为空 |
@@ -153,7 +159,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 | 可选写入工具 | 参数 | 使用时机 |
 | --- | --- | --- |
-| `onepay_create_checkout` | `customerId`、`channel`、`idempotencyKey` | 经用户同意创建模拟订单。从项目的 `channels` 中选择 `alipay`、`creem` 或已开启的 `wechat`。重试同一订单时沿用原幂等键 |
+| `onepay_create_checkout` | `customerId`、`channel`、`idempotencyKey` | 经用户同意创建模拟订单。从项目的 `channels` 中选择 `alipay`、`creem` 或已开启的 `wechat`、`stripe`。重试同一订单时沿用原幂等键 |
 | `onepay_reserve` | `customerId`、`taskId` | 执行任务前预留 1 次。重试同一任务时沿用原任务号 |
 | `onepay_commit` | `reservationId` | 原任务成功后确认消耗 1 次 |
 | `onepay_release` | `reservationId` | 原任务失败或用户取消时归还预留次数 |
@@ -165,6 +171,10 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 工具调用成功时，`structuredContent` 包含结果，同时提供 JSON 文本。OnePay API 返回错误时，`isError` 为真，`structuredContent.error.code` 包含错误码。参数不合法时，MCP 客户端或服务端可能在发出 HTTP 请求之前直接拒绝调用。
 
 ## 可以交给助手的指令
+
+> 用 onepay_api_meter 查本月新增订单数、预留数和剩余额度，告诉我模拟超额费用是多少元，别修改设置。
+
+仅限 Sites。每笔新增 API 订单或新增任务预留各计 1 次，重复请求和查询不计入。前 100 次包含在内，超出后每次试算人民币 1 分，`current.estimate` 以分返回。`limit` 和 `remaining` 同为 `null` 表示没有设置上限。遇到 `429 api_quota_exceeded` 时，请商户在工作台查看上限。已预留的任务仍可确认或释放。自托管 Node 服务会对用量查询返回 404。
 
 > 查询当前 OnePay 项目的次数包价格和客户 demo-user 的剩余额度。只查询，不创建订单。
 

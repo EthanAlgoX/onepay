@@ -9,10 +9,33 @@ const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
 const customerId = id.describe('Opaque customer ID in this project. Never use an email or API key.');
 const orderId = z.string().regex(/^ord_[a-f0-9]{32}$/);
 const reservationId = z.string().regex(/^rsv_[a-f0-9]{32}$/);
-const channel = z.enum(['alipay', 'creem', 'wechat']);
+const channel = z.enum(['alipay', 'creem', 'wechat', 'stripe']);
 const currency = z.enum(['CNY', 'USD']);
 const count = z.number().int().nonnegative();
 const money = count.describe('Minor currency units (fen for CNY or cents for USD).');
+
+const month = z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
+const usage = z.object({
+  month,
+  checkouts: count,
+  reservations: count,
+  units: count,
+  overage: count,
+  estimate: money,
+});
+const meter = z.object({
+  mode: z.literal('test'),
+  revision: count,
+  month,
+  resetsAt: z.iso.datetime(),
+  limit: count.nullable(),
+  remaining: count.nullable(),
+  included: count,
+  unitPrice: money,
+  currency: z.literal('CNY'),
+  current: usage,
+  history: z.array(usage).max(12),
+});
 
 // Parse successes against a field allowlist before producing either MCP result.
 // In particular, a read-only caller must not receive bearer checkout links.
@@ -32,6 +55,7 @@ const balance = z.object({
   alipay: count,
   creem: count,
   wechat: count.optional(),
+  stripe: count.optional(),
   subscription: z
     .object({
       status: z.enum(['none', 'active', 'cancelled', 'expired']),
@@ -90,7 +114,7 @@ const reservation = z.object({
   customerId,
   taskId: id,
   status: z.enum(['reserved', 'committed', 'released', 'expired']),
-  source: z.enum(['free', 'alipay', 'creem', 'wechat']),
+  source: z.union([z.literal('free'), channel]),
   expiresAt: z.string(),
   createdAt: z.string(),
 });
@@ -109,9 +133,11 @@ function safeError(cause) {
     const message =
       cause.status === 402
         ? 'Insufficient credits. Wait for the user to complete checkout before retrying.'
-        : cause.status === 401 || cause.status === 403
-          ? 'Access denied. Check the project key in the server environment.'
-          : 'OnePay request failed. Check the current order or reservation before retrying.';
+        : cause.status === 429 && cause.code === 'api_quota_exceeded'
+          ? 'Monthly API limit reached. Check onepay_api_meter and ask the merchant to review the limit before creating new orders or reservations.'
+          : cause.status === 401 || cause.status === 403
+            ? 'Access denied. Check the project key in the server environment.'
+            : 'OnePay request failed. Check the current order or reservation before retrying.';
     return result({ error: { status: cause.status, code: cause.code, message } }, true);
   }
   return result(
@@ -129,7 +155,7 @@ async function main() {
   if (!/^op_test_[0-9a-f]{64}$/.test(apiKey ?? '')) throw new Error();
   const api = new OnePay({ apiKey, baseUrl, sitesToken });
   const server = new McpServer(
-    { name: 'onepay', version: '0.9.0' },
+    { name: 'onepay', version: '0.10.0' },
     {
       maxToolInputElements: 16,
       instructions:
@@ -173,6 +199,13 @@ async function main() {
     () => api.project(),
   );
   tool(
+    'api_meter',
+    'Sites only. Read this project’s monthly API usage, optional cap, remaining units and simulated overage in CNY fen. New API checkouts and reservations count once each. Never changes limits.',
+    {},
+    meter,
+    () => api.apiMeter(),
+  );
+  tool(
     'select_channel',
     'Preview an enabled test channel and base price in fen (CNY) or cents (USD). Ask for the currency if missing. Respect an explicit preference. On choose or unavailable ask the user. Never creates an order or authorizes checkout.',
     {
@@ -185,7 +218,7 @@ async function main() {
     z.strictObject({
       status: z.enum(['selected', 'choose', 'unavailable']),
       channel: channel.nullable(),
-      candidates: z.array(channel).max(3),
+      candidates: z.array(channel).max(4),
       currency,
       amount: money.positive().max(99_999_999).nullable(),
       reason: z.enum([

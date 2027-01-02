@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels as channels, enabledChannels } from './pricing.mjs';
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
 import Notifications from './Notifications';
@@ -19,7 +20,6 @@ type Project = TestProject & {
 };
 type Plan = { tier: 'free' | 'pro'; limit: number };
 const percent = (bps: number) => (bps / 100).toFixed(2) + '%';
-const channels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 type Order = {
   channel: keyof typeof channels;
   id: string;
@@ -91,6 +91,7 @@ type Detail = {
     alipay: number;
     creem: number;
     wechat?: number;
+    stripe?: number;
     subscription?: {
       status: 'none' | 'active' | 'cancelled' | 'expired';
       orderId: string | null;
@@ -162,14 +163,19 @@ function takeOffer() {
     if (
       !value ||
       typeof value !== 'object' ||
-      Object.keys(value).some((k) => !['free', 'pack', 'usd', 'cny', 'monthly', 'wechat'].includes(k))
+      Object.keys(value).some(
+        (k) => !['free', 'pack', 'usd', 'cny', 'monthly', 'wechat', 'stripe'].includes(k),
+      )
     )
       return '';
-    const flags = value as { monthly?: boolean; wechat?: boolean };
-    if ([flags.monthly, flags.wechat].some((x) => x !== undefined && typeof x !== 'boolean')) return '';
+    const flags = value as { monthly?: boolean; wechat?: boolean; stripe?: boolean };
+    if (
+      [flags.monthly, flags.wechat, flags.stripe].some((x) => x !== undefined && typeof x !== 'boolean')
+    )
+      return '';
     return offerText(value as Project['offer'], {
       billing: flags.monthly ? 'monthly' : undefined,
-      channels: flags.wechat ? ['wechat'] : [],
+      channels: enabledChannels(flags.wechat, flags.stripe),
     });
   } catch {
     return '';
@@ -494,12 +500,12 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   const [name, setName] = useState('CopyLab');
   const [prompt, setPrompt] = useState(offer);
   const quote = !newProject || hasCredential.test(prompt) ? '请勿填写支付密钥。' : readOffer(prompt);
-  function configure(monthly: boolean, wechat: boolean) {
+  function configure(monthly: boolean, wechat: boolean, stripe?: boolean) {
     if (typeof quote === 'string') return;
     setPrompt(
       offerText(quote, {
         billing: monthly ? 'monthly' : undefined,
-        channels: wechat ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
+        channels: enabledChannels(wechat, stripe ?? quote.stripe),
       }),
     );
   }
@@ -515,6 +521,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   const id = p?.id;
   const monthly = p?.billing === 'monthly';
   const wechat = p?.channels?.includes('wechat');
+  const stripe = p?.channels?.includes('stripe');
   const sub = detail?.balance.subscription;
   const inPeriod = sub?.status === 'active' || sub?.status === 'cancelled';
   const url = '/' + id;
@@ -956,6 +963,14 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                     >
                       {quote.wechat ? '移除微信支付' : '加微信支付'}
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={quote.stripe}
+                      onClick={() => configure(quote.monthly, quote.wechat, !quote.stripe)}
+                    >
+                      {quote.stripe ? '移除 Stripe' : '加 Stripe'}
+                    </button>
                   </div>
                   <div role="status" aria-label="项目报价">
                     <strong>
@@ -966,7 +981,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                       <b>{money('CNY', quote.cny)}</b>
                     </div>
                     <div className="between">
-                      <span>Creem</span>
+                      <span>Creem{quote.stripe && ' / Stripe'}</span>
                       <b>{money('USD', quote.usd)}</b>
                     </div>
                   </div>
@@ -988,7 +1003,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
 
                 <p>写明每人终身免费次数、每包或每月用量，以及人民币和美元价格。</p>
                 <p>
-                  支付宝和微信支付共用人民币价格，Creem
+                  支付宝和微信支付共用人民币价格，Creem 和 Stripe
                   使用美元。所有渠道均为模拟支付。月订阅自付款起有效一个月，用量不结转，到期后手动续订。
                 </p>
                 <p>
@@ -1004,8 +1019,8 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               <div className="between description">
                 <p>
                   免费 {p.offer.free} 次 · {monthly ? '每月' : '每包'} {p.offer.pack} 次 · 支付宝
-                  {wechat ? ' / 微信支付' : ''} {money('CNY', p.offer.cny)} · Creem{' '}
-                  {money('USD', p.offer.usd)}
+                  {wechat ? ' / 微信支付' : ''} {money('CNY', p.offer.cny)} · Creem
+                  {stripe ? ' / Stripe' : ''} {money('USD', p.offer.usd)}
                 </p>
                 <button className="link" disabled={busy} onClick={() => work(() => load(id))}>
                   刷新订单
@@ -1049,7 +1064,11 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   </div>
                   <p className="sub">
                     测试用户 demo-buyer · 试用 {detail.balance.free} 次 · 已购{' '}
-                    {detail.balance.alipay + detail.balance.creem + (detail.balance.wechat ?? 0)} 次
+                    {detail.balance.alipay +
+                      detail.balance.creem +
+                      (detail.balance.wechat ?? 0) +
+                      (detail.balance.stripe ?? 0)}{' '}
+                    次
                   </p>
                   {monthly && (
                     <div className="op-period">
@@ -1188,6 +1207,14 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                           >
                             Creem　{money('USD', p.offer.usd)}
                           </button>
+                          {stripe && (
+                            <button
+                              disabled={busy || !p.enabled}
+                              onClick={() => work(() => checkout('stripe'))}
+                            >
+                              Stripe　{money('USD', p.offer.usd)}
+                            </button>
+                          )}
                           <button
                             className="link"
                             disabled={busy}
@@ -1228,8 +1255,14 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                       <article key={unit} className="card">
                         <div className="between">
                           <h3>
-                            {unit === 'CNY' ? (wechat ? '支付宝 / 微信支付' : '支付宝') : 'Creem'} ·{' '}
-                            {unit}
+                            {unit === 'CNY'
+                              ? wechat
+                                ? '支付宝 / 微信支付'
+                                : '支付宝'
+                              : stripe
+                                ? 'Creem / Stripe'
+                                : 'Creem'}{' '}
+                            · {unit}
                           </h3>
                           <span className="sub">已支付 {total.count} 笔</span>
                         </div>

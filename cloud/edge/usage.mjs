@@ -1,9 +1,9 @@
 // A task is a reservation. The ledger records its start time, not the eventual
 // commit time. A retry reuses the same row. A refund doesn't undo work done.
 const dayMs = 86400000;
-const sources = new Set(['free', 'alipay', 'wechat', 'creem']);
+const sources = new Set(['free', 'alipay', 'wechat', 'creem', 'stripe']);
 
-function empty() {
+function empty(stripe = false) {
   return {
     committed: 0,
     customers: 0,
@@ -16,14 +16,18 @@ function empty() {
     reserved: 0,
     released: 0,
     expired: 0,
+    ...(stripe ? { stripe: 0 } : {}),
   };
 }
 
 export function usageReport(state, now = Date.now()) {
+  // Keep previous projects' wire and CSV schema stable.
+  const stripe =
+    state.orders?.some((o) => o.channel === 'stripe') || state.holds?.some((h) => h.source === 'stripe');
   const start = (Math.floor(now / dayMs) - 29) * dayMs;
   const days = Array.from({ length: 30 }, (_, i) => ({
     date: new Date(start + i * dayMs).toISOString().slice(0, 10),
-    ...empty(),
+    ...empty(stripe),
   }));
   const customers = days.map(() => new Set());
   const monthly = new Set();
@@ -49,7 +53,7 @@ export function usageReport(state, now = Date.now()) {
     else if (status === 'reserved') day.reserved++;
   }
   function total(window) {
-    const counts = empty();
+    const counts = empty(stripe);
     const distinct = new Set();
     for (let i = days.length - window; i < days.length; i++) {
       for (const key of Object.keys(counts)) counts[key] += days[i][key];
@@ -64,7 +68,7 @@ export function usageReport(state, now = Date.now()) {
 // Deliberately export only a bounded date and non-negative integers. Never
 // include free text from the project, customers, orders or task identifiers.
 export function usageCSV(days) {
-  const fields = Object.keys(empty());
+  const fields = Object.keys(empty(days.some((day) => Object.hasOwn(day, 'stripe'))));
   const lines = [['dateUTC', ...fields].join(',')];
   for (const day of days) {
     const values = fields.map((name) => day[name]);

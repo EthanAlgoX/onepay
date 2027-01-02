@@ -149,6 +149,7 @@ const methods = [
   { name: '支付宝', label: 'Alipay', icon: '支', price: '¥19.90' },
   { name: '微信支付', label: 'WeChat Pay', icon: '微', price: '¥19.90' },
   { name: 'Creem', label: 'Creem', icon: 'C', price: '$4.99' },
+  { name: 'Stripe', label: 'Stripe', icon: 'S', price: '$4.99' },
 ];
 
 // Local interactive illustration. No checkout token, requests or storage.
@@ -183,8 +184,8 @@ function Preview() {
         </div>
         <p>
           {en
-            ? 'Offer one free rewrite. Sell 20 more for ¥19.90 via Alipay or WeChat Pay, or $4.99 via Creem.'
-            : '每人免费 1 次，每包 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。'}
+            ? 'Offer one free rewrite. Sell 20 more for ¥19.90 via Alipay or WeChat Pay, or $4.99 via Creem or Stripe.'
+            : '每人免费 1 次，每包 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。'}
         </p>
       </div>
       <div className="mk-checkout">
@@ -319,8 +320,8 @@ function Landing() {
             <h3>{en ? 'Set your prices' : '写下定价规则'}</h3>
             <p>
               {en
-                ? 'Choose a trial and credits per pack or month. Set prices in CNY for Alipay and WeChat Pay, and in USD for Creem.'
-                : '选择免费次数、每包或每月的用量。国内用支付宝或微信支付，海外用 Creem，人民币和美元分别定价。'}
+                ? 'Choose a trial and credits per pack or month. Set prices in CNY for Alipay and WeChat Pay, and in USD for Creem and Stripe.'
+                : '选择免费次数、每包或每月的用量。国内用支付宝或微信支付，海外用 Creem 或 Stripe，人民币和美元分别定价。'}
             </p>
             <ProductLink href={en ? '/en/pricing#estimate' : '/demo'}>
               {en ? 'Estimate fees' : '试写一条报价'}
@@ -366,7 +367,7 @@ function Landing() {
 
 const benefits = [
   ['项目上限', FREE_LIMIT + ' 个', PRO_LIMIT + ' 个'],
-  ['支付宝、微信支付、Creem', '模拟', '模拟'],
+  ['支付宝、微信支付、Creem、Stripe', '模拟', '模拟'],
   ['次数包与月订阅', '支持', '支持'],
   ['SDK 和 MCP 接入', '支持', '支持'],
   ['经营分析与 CSV 导出', '支持', '支持'],
@@ -375,7 +376,7 @@ const benefits = [
 
 const englishBenefits = [
   ['Project limit', String(FREE_LIMIT), String(PRO_LIMIT)],
-  ['Alipay, WeChat Pay, Creem', 'Test', 'Test'],
+  ['Alipay, WeChat Pay, Creem, Stripe', 'Test', 'Test'],
   ['Credit packs and monthly plans', 'Yes', 'Yes'],
   ['SDK and MCP support', 'Yes', 'Yes'],
   ['Analytics and CSV export', 'Yes', 'Yes'],

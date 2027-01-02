@@ -1,9 +1,9 @@
 'use client';
+import { channelLabels as labels, usesUsd } from './pricing.mjs';
 import { useEffect, useRef, useState } from 'react';
 import { FirstSteps } from './FirstSteps';
 import type { Project } from './onboarding';
 
-const labels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 type Channel = keyof typeof labels;
 type Status = 'running' | 'passed' | 'expired' | 'unavailable' | 'mismatch' | 'failed';
 type Trace = { scope: string; steps: { status: number; result: Record<string, unknown> }[] };
@@ -34,7 +34,7 @@ async function verify(project: Project, channel: Channel, signal: AbortSignal): 
     const { data } = (await r.json()) as { data: Trace };
     if (data.scope !== 'isolated' || data.steps?.length !== 7) return 'failed';
     const [empty, order, paid, hold, commit, replay, balance] = data.steps;
-    const usd = channel === 'creem';
+    const usd = usesUsd(channel);
     if (
       paid.result.channel !== channel ||
       paid.result.currency !== (usd ? 'USD' : 'CNY') ||
@@ -138,7 +138,7 @@ export default function MerchantSetup({
       </p>
       <div className="op-setup-grid" aria-live="polite">
         {channels.map((channel) => {
-          const usd = channel === 'creem';
+          const usd = usesUsd(channel);
           const status = results[channel];
           return (
             <button

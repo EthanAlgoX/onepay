@@ -23,7 +23,7 @@ const sql = `
     WHERE json_extract(p.state, '$.projectId') = p.id
       AND json_type(o.value,'$.created') = 'integer'
       AND json_extract(o.value, '$.created') BETWEEN ? AND ?
-      AND json_extract(o.value, '$.channel') IN ('alipay','wechat','creem')
+      AND json_extract(o.value, '$.channel') IN ('alipay','wechat','creem','stripe')
   ), byBuyer AS (
     SELECT id, enabled, blocked, SUM(recent) AS orders,
            COUNT(CASE WHEN recent AND status IN ('paid','refunded')

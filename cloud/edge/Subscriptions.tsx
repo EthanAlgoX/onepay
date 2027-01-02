@@ -1,8 +1,8 @@
 'use client';
+import { channelLabels as channels } from './pricing.mjs';
 
 import { useEffect, useRef, useState } from 'react';
 
-const channels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
 const statuses = {
   active: '订阅中',
   cancelled: '期末取消已登记',

@@ -5,7 +5,7 @@ import { Header, ProductLink } from './Marketing';
 
 const cli = 'npx https://onepay.runs-at.dev/cli.tgz ';
 const source = 'https://github.com/EthanAlgoX/onepay';
-const release = source + '/releases/download/v1.5.0/';
+const release = source + '/releases/download/v1.6.0/';
 const quote = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 
 const icons = {
@@ -89,7 +89,7 @@ const topics = [
         <div className="docs-callout">
           <div>
             <strong>只想先看看收银台？</strong>
-            <p>在浏览器里改价格，试试支付宝、微信支付或 Creem。</p>
+            <p>在浏览器里改价格，试试支付宝、微信支付、Creem 或 Stripe。</p>
           </div>
           <ProductLink href="/demo">
             在线体验 <Icon name="arrow" />
@@ -172,7 +172,8 @@ const topics = [
   {
     id: 'workflow',
     title: 'Agent 验证与修复',
-    keywords: 'MCP 检查 自动修复 onepay_plan onepay_apply onepay_verify onepay_repair 恢复 自动接入',
+    keywords:
+      'MCP 检查 自动修复 onepay_integrate onepay_plan onepay_apply onepay_verify onepay_repair 恢复 自动接入',
     content: (
       <>
         <p>
@@ -180,6 +181,13 @@ const topics = [
           <a href={source + '/blob/main/docs/agent-repair.md'}>工作流安装说明</a>
           预设原项目、输出目录和可选的恢复目录。此功能使用仓库源码里的{' '}
           <code>packages/mcp/workflow.js</code>，需要单独配置。
+        </p>
+        <Code
+          label="一步生成和验收 · 发送给 AI 助手"
+          value={'请调用 onepay_integrate，给现有项目生成独立收费副本，验收后告诉我入口和结果。' + quote}
+        />
+        <p>
+          工具会对照原项目检查副本。相同报价可重复验证，存在差异时会停下。需要单独决定是否重建时，再使用下面的分步指令。
         </p>
         <Code
           label="给 AI 的接入和修复指令"
@@ -199,7 +207,8 @@ const topics = [
     id: 'api',
     group: '云端接入',
     title: 'REST API',
-    keywords: 'HTTP Bearer 鉴权 认证 创建订单 余额 任务号',
+    keywords:
+      'HTTP Bearer 鉴权 认证 创建订单 余额 任务号 Stripe API 计量 额度 上限 429 账单 onepay_api_meter',
     content: (
       <>
         <p>
@@ -217,8 +226,19 @@ const topics = [
           }
         />
         <p>
-          成功后检查 <code>data.channels</code>，只展示项目已开通的渠道。支付宝、微信支付、Creem 分别对应{' '}
-          <code>alipay</code>、<code>wechat</code>、<code>creem</code>。金额单位为分或美分。
+          成功后检查 <code>data.channels</code>，只展示项目已开通的渠道。人民币支持 <code>alipay</code>、
+          <code>wechat</code>，美元支持 <code>creem</code>、<code>stripe</code>
+          。金额单位为分或美分。在工作台创建项目时点击「加 Stripe」即可与 Creem 共用美元报价。
+        </p>
+        <h3>开发者 API 的模拟账单与额度</h3>
+        <p>
+          在<ProductLink href="/usage">用量统计</ProductLink>
+          设置每月上限。从本版开始，项目密钥每成功新建一笔订单或预留计 1 单位，按 UTC 自然月结算。前 100
+          单位免费，超出后按每单位 ¥0.01 模拟估算。不会实际扣费。重复请求、查询、失败和后续处理均不另计。
+        </p>
+        <p>
+          用 <code>GET /v1/meter</code> 或只读工具 <code>onepay_api_meter</code> 查询。收到 429 和{' '}
+          <code>api_quota_exceeded</code> 后暂停新建请求，等待下月重置或由商户调整上限。
         </p>
         <h3>一次任务如何扣次</h3>
         <ol>
@@ -267,7 +287,7 @@ const topics = [
         </p>
         <Code
           label="终端 · 在业务应用安装"
-          value={'npm install ' + release + 'onepay-dev-sdk-0.9.0.tgz'}
+          value={'npm install ' + release + 'onepay-dev-sdk-0.10.0.tgz'}
         />
         <p>
           沿用 <a href="#api">API 配置</a>的环境变量。将下面的代码保存为 <code>balance.mjs</code>
@@ -322,7 +342,7 @@ const topics = [
         <p>已有后端可以直接在虚拟环境中安装 Python 3.9+ 的 wheel。</p>
         <Code
           label="终端 · 只安装 Python SDK"
-          value={'python3 -m pip install ' + release + 'onepay_dev-0.9.0-py3-none-any.whl'}
+          value={'python3 -m pip install ' + release + 'onepay_dev-0.10.0-py3-none-any.whl'}
         />
         <p>
           要运行完整示例，请下载 <a href={source}>OnePay 源码</a>，在仓库根目录运行以下命令。示例推荐
@@ -443,7 +463,8 @@ const topics = [
   {
     id: 'embed',
     title: '品牌与嵌入式收银台',
-    keywords: 'iframe 嵌入代码 品牌 主题色 网站 独立站 HTML React Vue 组件 预览',
+    keywords:
+      'iframe 嵌入代码 品牌 主题色 网站 独立站 HTML React Vue 组件 预览 子域名 DNS TXT 白标 Worker',
     content: (
       <>
         <ol>
@@ -461,6 +482,12 @@ const topics = [
             确认」打开独立收银页，10 分钟内确认模拟支付。
           </li>
         </ol>
+        <p>
+          勾选「白标收银台」可隐藏 OnePay
+          标识，模拟提示始终保留。需要使用商户域名时，展开「自有域名收银台」，在你的 DNS 中添加 TXT
+          记录，验证后下载 Worker 部署到专用子域名。
+          <a href={source + '/blob/main/docs/custom-domain.md'}>域名配置步骤</a>
+        </p>
         <Code
           label="终端 · React 18.2+ 或 Vue 3.3+"
           value={'npm install ' + release + 'onepay-dev-checkout-0.1.0.tgz'}

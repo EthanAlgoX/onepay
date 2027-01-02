@@ -46,6 +46,8 @@ test('test project API methods bind paths, headers and request bodies and unwrap
   const taskId = 'run_1';
   assert.deepEqual(await client.project(), { ok: true });
   await client.balance(customerId);
+  assert.deepEqual(await client.apiMeter(), { ok: true });
+  await client.createCheckout({ customerId, channel: 'stripe', idempotencyKey: 'stripe-1' });
   await client.createCheckout({ customerId, channel, amount: 7, idempotencyKey: 'buy-1' });
   await client.getOrder('ord_1');
   await client.listOrders();
@@ -60,6 +62,8 @@ test('test project API methods bind paths, headers and request bodies and unwrap
   assert.deepEqual(calls, [
     ['/project', undefined, undefined],
     ['/customers/acct:12.34/balance', undefined, undefined],
+    ['/meter', undefined, undefined],
+    ['/checkouts', { customerId, channel: 'stripe' }, 'stripe-1'],
     ['/checkouts', { customerId, channel }, 'buy-1'],
     ['/orders/ord_1', undefined, undefined],
     ['/orders', undefined, undefined],

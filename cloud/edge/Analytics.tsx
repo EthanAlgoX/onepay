@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels as methods } from './pricing.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   analyticsBounds,
@@ -10,7 +11,7 @@ import {
 } from './analytics.mjs';
 
 type Currency = 'CNY' | 'USD';
-type Channel = 'alipay' | 'wechat' | 'creem';
+type Channel = keyof typeof methods;
 type Project = { id: string; name: string };
 type Amounts = { orders: number; refunds: number; gross: number; refunded: number; fee: number };
 type Row = Amounts & { projectId: string; day: string; channel: Channel };
@@ -36,8 +37,7 @@ type View = {
   rows: Row[];
 };
 const currencies = ['CNY', 'USD'] as const;
-const methods = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
-const channels: Record<Currency, Channel[]> = { CNY: ['alipay', 'wechat'], USD: ['creem'] };
+const channels: Record<Currency, Channel[]> = { CNY: ['alipay', 'wechat'], USD: ['creem', 'stripe'] };
 const money = (u: Currency, value: number) => (u === 'CNY' ? '¥' : '$') + (value / 100).toFixed(2);
 const short = (date: string) => date.slice(5).replace('-', '/');
 

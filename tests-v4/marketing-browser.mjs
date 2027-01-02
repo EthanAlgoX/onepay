@@ -50,9 +50,9 @@ try {
     assert.ok(await page.locator('a[href="' + target + '"]').count(), target);
   await snap('onepay-home', '.mk-sky');
   for (const width of [320, 390, 760, 1024, 1400]) await fit(width);
-  for (const channel of ['支付宝', '微信支付', 'Creem']) {
+  for (const channel of ['支付宝', '微信支付', 'Creem', 'Stripe']) {
     await page.locator('.mk-methods button').filter({ hasText: channel }).click();
-    await click(channel === 'Creem' ? '模拟支付 $4.99' : '模拟支付 ¥19.90');
+    await click(['Creem', 'Stripe'].includes(channel) ? '模拟支付 $4.99' : '模拟支付 ¥19.90');
     await page.getByText(/20 次使用包还剩 19 次/).waitFor();
     await click('重新体验');
   }
@@ -128,7 +128,7 @@ try {
   await anon.close();
   console.log('PASS interactive demo and project-specific login/registration links without signing in');
   console.log(
-    'PASS public product site, responsive nav, three mock methods, pricing, rounding, validation, demo link and zero writes',
+    'PASS public product site, responsive nav, four mock methods, pricing, rounding, validation, demo link and zero writes',
   );
 } finally {
   await browser.close();

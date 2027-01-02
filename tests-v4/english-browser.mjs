@@ -91,6 +91,7 @@ try {
     ['Alipay', '¥19.90'],
     ['WeChat Pay', '¥19.90'],
     ['Creem', '$4.99'],
+    ['Stripe', '$4.99'],
   ]) {
     await button(method).click();
     assert.equal(await button(method).getAttribute('aria-pressed'), 'true');
@@ -134,7 +135,7 @@ try {
   await checkPage('/en');
   await language.click();
   await checkPage('/');
-  console.log('Passed language links, mobile menus, three mock checkouts and CNY/USD estimates.');
+  console.log('Passed language links, mobile menus, four mock checkouts and CNY/USD estimates.');
 } finally {
   await browser.close();
 }

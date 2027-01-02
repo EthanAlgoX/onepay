@@ -25,7 +25,14 @@ function summaryText(info) {
   return [
     'POST ' + info.route,
     '每人终身免费 ' + info.free + ' 次　·　' + (info.billing ? '每月 ' : '每包 ') + info.pack + ' 次',
-    '支付宝' + (info.wechat ? '和微信支付' : '') + ' ¥' + cny + '　·　Creem US$' + usd,
+    '支付宝' +
+      (info.wechat ? '和微信支付' : '') +
+      ' ¥' +
+      cny +
+      '　·　Creem' +
+      (info.stripe ? ' 和 Stripe' : '') +
+      ' US$' +
+      usd,
     ...(info.billing ? ['到期手动续订，不会自动扣款。'] : []),
     info.bridge ? '自动接入购买弹窗。' : '需要按副本说明手动接入购买弹窗。',
     '浏览器 Cookie 识别用户，仅供模拟演示。',

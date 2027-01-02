@@ -31,6 +31,7 @@ const units = new Map([
   ['alipay', 'CNY'],
   ['wechat', 'CNY'],
   ['creem', 'USD'],
+  ['stripe', 'USD'],
 ]);
 const date = (day) => new Date(day * dayMs).toISOString().slice(0, 10);
 const idPattern = /^prj_[a-f0-9]{32}$/;
@@ -85,7 +86,7 @@ export async function merchantAnalytics(db, owner, now = Date.now()) {
     if (!projects.has(projectId)) {
       // Project names are merchant input and may contain a pasted checkout capability.
       const name =
-        /(?:checkout\/|prj_[a-f0-9]{32}\.|op_[a-z]+_|creem_(?:test|live|claim)_|oplocal_)/i.test(
+        /(?:checkout\/|prj_[a-f0-9]{32}\.|op_[a-z]+_|creem_(?:test|live|claim)_|(?:sk|rk)_(?:test|live)_|oplocal_)/i.test(
           projectName,
         )
           ? projectId
@@ -158,10 +159,10 @@ export function analyticsView(report, range, projectId = '') {
   const period = analyticsPeriod(report, range);
   const start = dayNumber(period.from);
   const totals = byUnit(empty);
-  const channels = { alipay: empty(), wechat: empty(), creem: empty() };
+  const channels = { alipay: empty(), wechat: empty(), creem: empty(), stripe: empty() };
   const conversion = byUnit(counts);
   const previous = { totals: byUnit(empty), conversion: byUnit(counts) };
-  const byChannel = { alipay: counts(), wechat: counts(), creem: counts() };
+  const byChannel = { alipay: counts(), wechat: counts(), creem: counts(), stripe: counts() };
   const days = Array.from({ length: period.length }, (_, i) => ({
     day: date(start + i),
     ...byUnit(empty),

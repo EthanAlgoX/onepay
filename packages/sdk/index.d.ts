@@ -10,7 +10,7 @@ export interface OnePayOptions {
   timeoutMs?: number;
 }
 
-export type Channel = 'alipay' | 'creem' | 'wechat';
+export type Channel = 'alipay' | 'creem' | 'wechat' | 'stripe';
 export interface Subscription {
   status: 'none' | 'active' | 'cancelled' | 'expired';
   periodStart: string | null;
@@ -26,12 +26,37 @@ export interface UsageCounters {
   paid: number;
   alipay: number;
   wechat: number;
+  stripe?: number;
   creem: number;
   monthly: number;
   reserved: number;
   released: number;
   expired: number;
 }
+export interface MeterMonth {
+  month: string;
+  checkouts: number;
+  reservations: number;
+  units: number;
+  overage: number;
+  /** Simulated estimate in CNY fen. */
+  estimate: number;
+}
+
+export interface ApiMeter {
+  mode: 'test';
+  revision: number;
+  month: string;
+  resetsAt: string;
+  limit: number | null;
+  remaining: number | null;
+  included: number;
+  unitPrice: number;
+  currency: 'CNY';
+  current: MeterMonth;
+  history: MeterMonth[];
+}
+
 export interface UsageReport {
   asOf: string;
   totals: Record<7 | 30, UsageCounters>;
@@ -57,6 +82,7 @@ export interface Balance {
   alipay: number;
   creem: number;
   wechat?: number;
+  stripe?: number;
   subscription?: Subscription;
   available: number;
   reserved: number;
@@ -158,6 +184,8 @@ export class OnePay {
   project(): Promise<Project>;
   balance(customerId: string): Promise<Balance>;
   usage(): Promise<UsageReport>;
+  /** Sites only. Read the project's simulated developer API meter. */
+  apiMeter(): Promise<ApiMeter>;
   subscription(customerId: string): Promise<Subscription>;
   cancelSubscription(customerId: string, orderId: string): Promise<Subscription>;
   createCheckout(input: CreateCheckoutInput): Promise<Order>;

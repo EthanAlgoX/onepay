@@ -58,6 +58,9 @@ function fixture(url) {
       '/ops-api/dashboard',
       '/console/projects/prj_' + '0'.repeat(32) + '/brand',
       '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
+      '/console/projects/prj_' + '0'.repeat(32) + '/domain',
+      '/console/projects/prj_' + '0'.repeat(32) + '/meter',
+      '/v1/meter',
     ].includes(pathname)
   )
     return Response.json({}, { status: 401, headers: { 'cache-control': 'private, no-store' } });
@@ -76,7 +79,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 36);
+  assert.equal(new Set(calls).size, 42);
 });
 
 test('validates both domains before issuing any requests', async () => {

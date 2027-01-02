@@ -1,4 +1,5 @@
 'use client';
+import { channelLabels, usesUsd } from './pricing.mjs';
 import Usage from './Usage';
 import { accessPaths } from './access-paths';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -155,7 +156,7 @@ function Inspect({
 
 function Panel({ project, flow, next }: { project: Project; flow: boolean; next: () => void }) {
   const [action, setAction] = useState<Action>('project'),
-    [channel, setChannel] = useState<'alipay' | 'wechat' | 'creem'>('alipay');
+    [channel, setChannel] = useState<keyof typeof channelLabels>('alipay');
   const [buyer, setBuyer] = useState('demo-buyer'),
     [limit, setLimit] = useState('5');
   const [trace, setTrace] = useState<Trace>(),
@@ -224,7 +225,7 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
     }
   }
   const step = trace?.steps[selected];
-  const amount = channel !== 'creem' ? '¥' + price(project.offer.cny) : '$' + price(project.offer.usd);
+  const amount = !usesUsd(channel) ? '¥' + price(project.offer.cny) : '$' + price(project.offer.usd);
   const endpoint =
     action === 'balance'
       ? '/v1/customers/' + (validBuyer(buyer) ? buyer : '{id}') + '/balance'
@@ -254,6 +255,9 @@ function Panel({ project, flow, next }: { project: Project; flow: boolean; next:
                 ? { wechat: '微信支付　¥' + price(project.offer.cny) }
                 : {}),
               creem: 'Creem　$' + price(project.offer.usd),
+              ...(project.channels?.includes('stripe')
+                ? { stripe: 'Stripe　$' + price(project.offer.usd) }
+                : {}),
             }}
             selected={channel}
             disabled={busy}
@@ -845,7 +849,8 @@ export default function Developer({ usage = false }: { usage?: boolean }) {
           <p className="dc-caption">
             每人免费 {p.offer.free} 次　·　{p.billing === 'monthly' ? '每月' : '每包'} {p.offer.pack}{' '}
             次　·　支付宝{p.channels?.includes('wechat') ? ' / 微信支付' : ''} ¥{price(p.offer.cny)}
-            　·　Creem ${price(p.offer.usd)}　·　<a href={'/usage?project=' + p.id}>用量统计</a>
+            　·　Creem{p.channels?.includes('stripe') ? ' / Stripe' : ''} ${price(p.offer.usd)}　·　
+            <a href={'/usage?project=' + p.id}>用量统计</a>
           </p>
           <nav ref={nav} className="dc-nav" aria-label="开发步骤">
             {(Object.keys(tabs) as Tab[]).map((item, i) => (

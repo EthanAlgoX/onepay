@@ -703,3 +703,103 @@
 .ops-steps > p {
   margin-block: 6px;
 }
+
+/* Compare periods using one shared scale, including zero days. */
+.ops-revenue {
+  align-items: start;
+}
+.ops-revenue .ops-income-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.ops-income-head b {
+  color: #36299a;
+  font-size: clamp(1.5rem, 3vw, 2.2rem);
+  letter-spacing: -0.035em;
+}
+.ops-revenue .ops-revenue-key {
+  justify-content: flex-start;
+  gap: 6px 24px;
+}
+.ops-revenue-key span::before {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: var(--brand);
+  content: '';
+}
+.ops-revenue-key span + span::before {
+  background: #afa7de;
+}
+.ops-income-bars button {
+  flex-basis: 0;
+  min-width: 0;
+  gap: min(3px, 0.3vw);
+}
+.ops-income-bars button span {
+  width: 39%;
+  max-width: 21px;
+  background: var(--brand);
+  border-radius: 3px 3px 0 0;
+}
+.ops-income-bars button span + span,
+.ops-income-bars button:is([aria-pressed='true'], :hover, :focus-visible) span + span {
+  background: #afa7de;
+}
+.ops-revenue-detail dl {
+  margin: 0;
+}
+.ops-revenue-detail dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 0;
+  font-size: 0.91rem;
+  color: var(--muted);
+}
+.ops-revenue-detail dl div:nth-child(3),
+.ops-revenue-detail dl div:last-child {
+  color: #2e2c45;
+  border-top: 1px solid var(--edge);
+  font-weight: 650;
+}
+.ops-revenue-detail dl div:nth-child(4) {
+  margin-top: 12px;
+}
+.ops-revenue-detail dd {
+  margin: 0;
+  font-weight: 600;
+}
+.ops-revenue-detail > .between {
+  padding: 14px;
+  background: #f1eeff;
+  color: #4635bb;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.ops-revenue-detail strong {
+  font-size: 1.2rem;
+}
+.ops-revenue-detail dd,
+.ops-revenue-detail strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .ops-dashboard .ops-scope .actions[aria-label='大盘视图'] {
+    flex-basis: 100%;
+  }
+  .ops-revenue .card {
+    padding: 16px;
+  }
+  .ops-revenue .sub {
+    font-size: 0.82rem;
+  }
+}
