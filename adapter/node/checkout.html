@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>购买次数包 · OnePay 模拟收银台</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f5f6fc;
+        color: #1b2038;
+        font:
+          14px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(448px, 94%);
+        margin: min(8vh, 72px) auto;
+        padding: clamp(18px, 5vw, 28px);
+        background: white;
+        border-radius: 22px;
+        box-shadow: 0 24px 80px #24235416;
+      }
+      .embedded {
+        background: white;
+      }
+      .embedded main {
+        margin: 0;
+        width: 100%;
+        border-radius: 0;
+        box-shadow: none;
+      }
+      header,
+      .summary,
+      .row,
+      .method,
+      .brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .brand {
+        font-size: 19px;
+        color: #5946ef;
+        gap: 7px;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 22px 0 3px;
+      }
+      h2 {
+        font-size: 15px;
+        margin: 24px 0 8px;
+      }
+      p,
+      small {
+        color: #606780;
+        margin: 0;
+      }
+      small {
+        display: block;
+        font-size: 12px;
+      }
+      button {
+        cursor: pointer;
+        color: #5946df;
+        font: inherit;
+        font-weight: 600;
+        border: 0;
+        padding: 10px 0;
+        background: transparent;
+      }
+      button:disabled {
+        opacity: 0.52;
+        cursor: wait;
+      }
+      button:focus-visible {
+        outline: 3px solid #967ffc;
+        outline-offset: 2px;
+      }
+      #close {
+        font-size: 24px;
+        line-height: 1;
+        padding: 4px;
+        color: #606780;
+      }
+      .summary {
+        margin: 18px 0 14px;
+        background: #f3f1ff;
+        padding: 14px;
+        border-radius: 12px;
+        color: #5038c7;
+        font-weight: 600;
+      }
+      .method,
+      .action {
+        width: 100%;
+        margin-top: 10px;
+        padding: 13px 15px;
+        border-radius: 13px;
+      }
+      .method {
+        text-align: left;
+        border: 1px solid #dedfeb;
+        color: inherit;
+      }
+      .method:hover {
+        background: #faf9ff;
+        border-color: #9481fd;
+      }
+      .method strong {
+        font-size: 17px;
+        margin-left: auto;
+      }
+      .method::after {
+        content: '→';
+        color: #5946df;
+        font-size: 17px;
+      }
+      .method small {
+        font-weight: 400;
+      }
+      .action {
+        background: #5946e9;
+        color: white;
+      }
+      .action:hover {
+        background: #4835cc;
+      }
+      #cancel {
+        width: 100%;
+        margin-top: 6px;
+      }
+      #total {
+        display: block;
+        font-size: 32px;
+        font-weight: 700;
+        margin: 22px 0 2px;
+      }
+      #details {
+        margin-bottom: 15px;
+      }
+      .row {
+        border-top: 1px solid #ededf5;
+        padding: 12px 0;
+        font-size: 13px;
+        flex-wrap: wrap;
+      }
+      .row button {
+        padding: 5px 0;
+        font-size: 13px;
+      }
+      #note,
+      #error {
+        color: #027255;
+        margin-top: 12px;
+      }
+      #error {
+        color: #ae2b3a;
+      }
+      [hidden],
+      :is(#error, #note):empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <b class="brand">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="28"
+            height="28"
+            viewBox="0 0 36 36"
+            aria-hidden="true"
+          >
+            <rect width="36" height="36" rx="10" fill="currentColor" />
+            <path d="M16 6h11l-7 10h8L12 31l4-11H8z" fill="white" />
+          </svg>
+          OnePay
+        </b>
+        <button id="close" aria-label="关闭" hidden>×</button>
+      </header>
+      <h1 id="title">购买次数包</h1>
+      <p>本地模拟，不会真实扣款</p>
+      <p id="error" role="alert"></p>
+      <p id="note" role="status">正在读取额度…</p>
+      <button id="reload" hidden>重新加载</button>
+      <section id="offer" hidden>
+        <div class="summary">
+          <span id="pack"></span>
+          <span id="balance"></span>
+        </div>
+        <button id="resume" class="action" hidden>用已有次数继续</button>
+        <p id="hint">按次使用，不自动续费。</p>
+        <button class="method" id="alipay">
+          <span>支付宝<small>人民币</small></span>
+          <strong id="cny"></strong>
+        </button>
+        <button class="method" id="creem">
+          <span>Creem<small>美元</small></span>
+          <strong id="usd"></strong>
+        </button>
+        <section id="history" hidden>
+          <h2>订单明细</h2>
+          <div id="orders"></div>
+        </section>
+      </section>
+      <section id="confirm" hidden>
+        <strong id="total"></strong>
+        <p id="details"></p>
+        <button class="action" id="pay">确认模拟支付</button>
+        <button id="cancel">取消订单</button>
+      </section>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const embedded = window.parent !== window;
+      const token = location.hash.slice(1);
+      const taskId = embedded && /^[0-9a-f-]{36}$/.test(token) ? token : undefined;
+      const price = (channel, amount) =>
+        (channel === 'alipay' ? '¥' : 'US$') + (amount / 100).toFixed(2);
+      const nameOf = (channel) => (channel === 'alipay' ? '支付宝' : 'Creem');
+      const labels = { pending: '待支付', paid: '已支付', refunded: '已退款', cancelled: '已取消' };
+      let pending,
+        busy = false;
+
+      function leave(result) {
+        if (embedded) window.parent.postMessage(result, location.origin);
+      }
+      if (embedded) {
+        document.body.classList.add('embedded');
+        $('close').hidden = false;
+        $('resume').onclick = () => leave('onepay:paid');
+        $('close').onclick = () => leave('onepay:cancel');
+        $('hint').textContent = '购买后会自动继续刚才的任务。';
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !busy) leave('onepay:cancel');
+        });
+      }
+
+      function select(order) {
+        pending = order;
+        $('title').textContent = order ? '确认订单' : '购买次数包';
+        $('offer').hidden = !!order;
+        $('confirm').hidden = !order;
+        if (!order) return;
+        $('total').textContent = price(order.channel, order.amount);
+        $('details').textContent = nameOf(order.channel) + ' · ' + order.pack + ' 次 · 一次性购买';
+        $('note').textContent = '';
+      }
+
+      function render({ offer, free, alipay, creem, orders }) {
+        $('balance').textContent = '剩余 ' + (free + alipay + creem) + ' 次';
+        $('pack').textContent = '每包 ' + offer.pack + ' 次';
+        $('cny').textContent = price('alipay', offer.cny);
+        $('usd').textContent = price('creem', offer.usd);
+        if (embedded) {
+          const available = free + alipay + creem > 0;
+          $('resume').hidden = !available;
+          $('alipay').hidden = $('creem').hidden = available;
+          $('hint').hidden = available;
+          return;
+        }
+        $('history').hidden = !orders.length;
+        $('orders').replaceChildren();
+        for (const order of orders) {
+          const row = document.createElement('div');
+          row.className = 'row';
+          const info = document.createElement('span');
+          info.textContent = nameOf(order.channel) + ' · ' + price(order.channel, order.amount);
+          const time = document.createElement('small');
+          time.textContent = new Date(order.created).toLocaleString('zh-CN');
+          info.append(time);
+          const status = document.createElement('span');
+          status.textContent =
+            labels[order.status] + (order.status === 'paid' ? ' · 余 ' + order.remaining + ' 次' : '');
+          row.append(info, status);
+          if (order.status === 'pending' || order.status === 'paid') {
+            const action = document.createElement('button');
+            action.textContent = order.status === 'pending' ? '继续支付' : '模拟退款';
+            action.onclick = () => {
+              if (order.status === 'pending') select(order);
+              else if (window.confirm('模拟退款将收回本单未用的 ' + order.remaining + ' 次。确认退款？'))
+                update({ action: 'refund', id: order.id });
+            };
+            row.append(action);
+          }
+          $('orders').append(row);
+        }
+      }
+
+      async function update(data) {
+        if (busy) return;
+        busy = true;
+        document.querySelectorAll('button').forEach((b) => (b.disabled = true));
+        $('error').textContent = $('note').textContent = '';
+        $('reload').hidden = true;
+        try {
+          const response = await fetch('/api/onepay', {
+            cache: 'no-store',
+            redirect: 'error',
+            ...(data && {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(data),
+            }),
+          });
+          if (!response.ok) throw Error();
+          const state = await response.json();
+          const match = data && state.orders.find((order) => order.id === data.id);
+          const expected = { checkout: 'pending', pay: 'paid', cancel: 'cancelled', refund: 'refunded' };
+          if (data && match?.status !== expected[data.action]) throw Error();
+          render(state);
+          select(data?.action === 'checkout' ? match : undefined);
+          if (data?.action === 'pay') {
+            $('note').textContent = '已到账 ' + match.pack + ' 次。';
+            leave('onepay:paid');
+          }
+          if (data?.action === 'cancel') leave('onepay:cancel');
+          if (data?.action === 'refund') $('note').textContent = '已模拟退款，未用次数已收回。';
+        } catch {
+          $('error').textContent = '无法确认最新状态，请重新加载后核对订单。';
+          $('reload').hidden = false;
+        } finally {
+          busy = false;
+          document.querySelectorAll('button').forEach((b) => (b.disabled = false));
+        }
+      }
+
+      for (const channel of ['alipay', 'creem']) {
+        $(channel).onclick = () =>
+          update({ action: 'checkout', id: crypto.randomUUID(), channel, taskId });
+      }
+      for (const action of ['pay', 'cancel']) {
+        $(action).onclick = () => update({ action, id: pending.id });
+      }
+      $('reload').onclick = () => update();
+      update();
+    </script>
+  </body>
+</html>

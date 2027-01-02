@@ -13,6 +13,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { assets } from '../../lib/integration/index.ts';
+import { nodeAssets } from '../../lib/integration/node-project.ts';
 import { notices } from './notices.mjs';
 
 const out = 'build/cli';
@@ -45,7 +46,7 @@ if (lstatSync(out, { throwIfNoEntry: false })) {
 copy('packages/cli/package.json', join(out, 'package.json'));
 copy('LICENSE', join(out, 'LICENSE'));
 for (const name of sample) copy('example/copylab/' + name, join(out, 'example/copylab', name));
-for (const name of [...assets, 'packages/mcp/local.js']) copy(name, join(runtime, name));
+for (const name of [...assets, ...nodeAssets, 'packages/mcp/local.js']) copy(name, join(runtime, name));
 // These versions are inserted in the generated app only. npx itself has no
 // dependencies, lifecycle hooks, native executables or secondary downloads.
 writeFileSync(

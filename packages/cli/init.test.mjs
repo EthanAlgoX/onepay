@@ -158,3 +158,73 @@ test('bad input leaves no output and a pre-existing link cannot redirect a works
   run(['--client', 'cursor'], { fail: true });
   assert.deepEqual(readdirSync(other), []);
 });
+
+for (const framework of ['express', 'hono']) {
+  test(
+    framework +
+      ' portable CLI supports discovery, read-only quotes, creation and verification from JSON',
+    (t) => {
+      const { root, cache } = fixture(t);
+      const project = join(root, framework);
+      const target = project + '-onepay';
+      cpSync(new URL('../../example/' + framework + '/', import.meta.url), project, {
+        recursive: true,
+        filter: (p) => !/node_modules|\.data/.test(p),
+      });
+      const call = (args, cwd = project, fail = false) => {
+        const result = spawnSync(process.execPath, [join(cache, 'bin/onepay.mjs'), ...args, '--json'], {
+          cwd,
+          input: prompt + '\n',
+          encoding: 'utf8',
+          timeout: 20000,
+          env: { ONEPAY_CONNECT_CLOUD: '1', ONEPAY_ALLOW_SANDBOX: '1' },
+        });
+        assert.equal(result.status, fail ? 1 : 0, result.stderr + result.stdout);
+        assert.equal(result.stderr, '');
+        assert.ok(!result.stdout.includes(root) && !result.stdout.includes(prompt));
+        return JSON.parse(result.stdout);
+      };
+      const info = call(['inspect']);
+      assert.equal(info.framework, framework);
+      assert.deepEqual(info.routes, ['/api/rewrite']);
+      const args = ['init', '--prompt', '-'];
+      const preflight = call([...args, '--check']);
+      assert.ok(preflight.ready);
+      assert.equal(preflight.framework, framework);
+      assert.deepEqual(preflight.offer, offer);
+      assert.ok(!existsSync(target));
+      const created = call(args);
+      const paid = join(target, 'paid');
+      assert.ok(created.verified);
+      assert.equal(created.bridge, framework === 'express');
+      assert.equal(created.mode, 'local');
+      assert.deepEqual(created.offer, preflight.offer);
+      assert.equal(call(['verify'], paid).verifiedFiles, created.verifiedFiles);
+      assert.match(read(join(paid, 'server.mjs')), /onePayGuard\(/);
+      assert.ok(!read(join(project, 'server.mjs')).includes('onePayGuard'));
+      assert.ok(!existsSync(join(paid, 'onepay/lib/sandbox')));
+      if (created.bridge)
+        assert.match(read(join(paid, 'public/index.html')), /bridge\.js" data-route="\/api\/rewrite"/);
+      writeFileSync(join(paid, 'onepay/runtime.mjs'), '// changed');
+      assert.ok(call(['verify'], paid, true).error);
+      assert.ok(call(args, project, true).error);
+    },
+  );
+}
+
+test('demo with a client pins a persistent example and preflight never guesses between routes', (t) => {
+  const { root, cache, app, target, run } = fixture(t);
+  mkdirSync(join(app, 'app/api/other'));
+  writeFileSync(join(app, 'app/api/other/route.ts'), 'export const POST = () => Response.json({});');
+  for (const args of [['--json'], ['--check', '--prompt', prompt], ['--prompt', '-', '--json']]) {
+    run(args, { fail: true, input: prompt + '\n' });
+    assert.ok(!existsSync(target));
+  }
+  run(['--demo', '--client', 'claude'], { cwd: root });
+  rmSync(cache, { recursive: true });
+  const folder = join(root, 'copylab-onepay');
+  const server = JSON.parse(read(join(folder, 'workspace/.mcp.json'))).mcpServers['onepay-connect'];
+  assert.equal(server.args[1], join(folder, 'sample'));
+  assert.ok(existsSync(join(server.args[1], 'app/api/rewrite/route.ts')));
+  assert.ok(!existsSync(join(folder, 'paid')));
+});

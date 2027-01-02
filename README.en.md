@@ -23,7 +23,7 @@
   </picture>
 </a>
 
-OnePay makes a **separate copy** of your Next.js app and adds a credit check to one endpoint. When a user runs out of credits, they can buy a pack and finish the task they started. Your original project stays intact.
+OnePay makes a **separate copy** of your Next.js, Express or Hono app and adds a credit check to one endpoint. When a user runs out of credits, they can buy a pack and finish the task they started. Your original project stays intact.
 
 > **Simulated payments**　The demo, quick start and public beta require no payment account or card. Use sample data. Never deliver real goods or paid services based on a simulated order.
 
@@ -48,15 +48,15 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 
 ### Connect an AI coding tool
 
-**1. Run this in your app’s root directory.** You need [Node.js](https://nodejs.org/en/download/) 22.13+, npm and a trusted TypeScript Next.js App Router project. [Check compatibility](#supported-projects).
+**1. Run this in your app’s root directory.** You need [Node.js](https://nodejs.org/en/download/) 22.13+, npm and a trusted [Next.js, Express 5 or Hono 4 project](#supported-projects).
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
+npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> Keep the full GitHub URL. The npm package named `onepay` belongs to a different project.
+> The short URL points to [GitHub v1.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0), where you can also download `cli.tgz`. You can omit `init`. Keep the full URL because the npm package named `onepay` belongs to a different project.
 
-Choose **Cursor, Claude Code, Codex CLI or Gemini CLI**. If several POST endpoints qualify, choose one by number. To skip the Chinese selection prompts, append your client and route, for example `--client codex --route /api/rewrite`.
+Choose **Cursor, Claude Code, Codex CLI or Gemini CLI** and select a POST endpoint if prompted. You can also pass both choices directly, e.g. `--client codex --route /api/rewrite`. To skip the assistant, choose **直接生成副本** (generate a copy), press Enter for the sample prices and go to step 3.
 
 **2. Open the workspace and send the pricing prompt.** For a project directory named `my-app`, start your client in the adjacent `my-app-onepay/workspace` directory. Review and allow the local `onepay-connect` MCP server. Keep credentials out of chat.
 
@@ -71,20 +71,24 @@ Use this Chinese prompt as written. It asks the assistant to check the project f
 海外 Creem 4.99 美元。
 ```
 
-**3. Inspect the copy.** After `verified: true`, open `my-app-onepay/paid`. OnePay never runs your app during setup. Review its `onepay/README.md`, code and install scripts before running it with your usual commands. Your code may still call external services.
+**3. Inspect the copy.** When the assistant returns `verified: true` or the terminal shows **已验证独立副本** (copy verified), open `my-app-onepay/paid`. OnePay never runs your app during setup. Review its `onepay/README.md`, code and install scripts before running it with your usual commands. Your code may still call external services.
 
 If you see `bridge: false`, follow the copy's instructions to add the checkout dialog manually or visit `/onepay` in the running copy to simulate a purchase.
 
 <details>
-<summary>Generate a copy without an assistant or try again</summary>
+<summary>Generate a copy directly, reuse the CLI or automate setup</summary>
 
 Run this in your app’s root directory to apply the same simulated pricing directly.
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
 ```
 
 OnePay preserves existing directories. Append `--name demo2` to create `my-app-onepay-demo2`. You can also [configure your client from source](docs/ai-tools.md).
+
+For frequent use, install once with `npm install -g https://onepay.runs-at.dev/cli.tgz`, then run `onepay init` in any supported app.
+
+The [automation guide](docs/cli.md) covers listing routes with `onepay inspect --json`, checking a pricing prompt from stdin without writing files with `onepay init --prompt - --check --json`, and running `onepay verify --json` inside the generated copy.
 
 </details>
 
@@ -93,7 +97,7 @@ OnePay preserves existing directories. Append `--name demo2` to create `my-app-o
 To try the bundled sample without a project or AI client, use Node.js 22.13+ and npm in an empty directory.
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --demo
+npx https://onepay.runs-at.dev/cli.tgz init --demo
 ```
 
 Review the code and install scripts in `copylab-onepay/paid` before starting the copy.
@@ -116,7 +120,7 @@ npm run build
 npm run showcase
 ```
 
-Open the [local wizard](http://127.0.0.1:3188/connect) to select your project or try a simulated purchase in [CopyLab](http://127.0.0.1:3192/). Keep the workbench on your machine. Reloading keeps your balance. Start a fresh private browser session to try the free credit again. Press Ctrl+C to stop.
+Open the [local wizard](http://127.0.0.1:3188/connect) to select your Next.js project or try a simulated purchase in [CopyLab](http://127.0.0.1:3192/). Keep the workbench on your machine. Reloading keeps your balance. Start a fresh private browser session to try the free credit again. Press Ctrl+C to stop.
 
 [52-second walkthrough](docs/onepay-demo.mp4) · [Command line](docs/guide.en.md#command-line) · [Orders and refunds](docs/guide.en.md#review-orders-and-refunds-in-the-local-workbench)
 
@@ -127,7 +131,7 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 1. Check your offer in the [pricing preview](https://onepay.runs-at.dev/demo). Click **免费创建项目** (create project), sign in with email or ChatGPT, name your project and save it.
 2. Save the project key when it appears. Keep it on the server and out of prompts, frontend code and Git.
 3. For a recorded test order, use the default offer in the [merchant console](https://onepay.runs-at.dev/merchant), run two rewrites and confirm the simulated purchase. You can now inspect or refund that order.
-4. For an isolated rehearsal, select a project in the [integration wizard](https://onepay.runs-at.dev/developer) and click **运行演练**. This leaves the project ledger unchanged. Choose **接入应用** to [connect your app](docs/guide.en.md#bind-a-public-beta-project).
+4. For an isolated rehearsal, select a project in the [integration wizard](https://onepay.runs-at.dev/developer) and click **运行演练**. This leaves the project ledger unchanged. Choose **接入应用** to [connect your Next.js app](docs/guide.en.md#bind-a-public-beta-project).
 
 | [Choose a client](https://onepay.runs-at.dev/integrations) | [Inspect a rehearsal](docs/images/developer-flow.png) |
 | :---: | :---: |
@@ -137,8 +141,15 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 
 ## Supported projects
 
-- **Automatic integration** supports one static POST endpoint at a time, such as `app/api/rewrite/route.ts`, in a TypeScript Next.js App Router project running on Node.js. Requests and responses must be non-streaming JSON or plain text, up to 1 MiB each.
-- **Manual integration** is needed for dynamic routes, streaming, uploads or existing payment logic. The default cookie identity is for demos. Use a [server-verified identity](docs/guide.md#使用已有登录系统) for signed-in users.
+The CLI protects one static POST endpoint at a time and uses a demo cookie to identify users by default. Dynamic routes, streaming, uploads and existing payment logic need manual integration.
+
+| Framework | Supported endpoint | Testing |
+| --- | --- | --- |
+| Next.js App Router | TypeScript on Node.js, e.g. `app/api/rewrite/route.ts`. Non-streaming JSON or plain text, up to 1 MiB each way | Local simulation, optional [cloud connection](docs/guide.en.md#bind-a-public-beta-project) or [server-verified identity](docs/guide.md#使用已有登录系统) |
+| Express 5 | Respond with `res.json()`, e.g. `app.post('/api/rewrite', (req, res) => res.json({ ok: true }))` | Local simulation only, cookie identity |
+| Hono 4 | Respond with `c.json()` or `c.text()`, e.g. `app.post('/api/rewrite', c => c.text('ok'))` | Local simulation only, cookie identity |
+
+- **Express and Hono** require Node.js ESM. Use a top-level route with an inline handler. The CLI checks `app`, `server`, `index` and `main` entry files in the project root or `src/`. Supported extensions are `.js`, `.mjs`, `.ts` and `.mts`. The CLI can add the checkout dialog to a simple same-origin `public/index.html`. For other pages, follow the instructions in the copy to include the script.
 - **Resuming the task** requires a same-origin `fetch` for the automatic dialog. A `402` response pauses the request. Keep the tab open so the page can retry with the same task ID after checkout. Only successful tasks consume credits. [Checkout details](docs/guide.en.md#what-happens-at-checkout)
 
 ## SDKs and deployment
@@ -146,7 +157,7 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 | Topic | Resources |
 | --- | --- |
 | Backend | [Node.js SDK](packages/sdk) · [Python SDK](packages/python) · [Fetch / Express](docs/guide.en.md#protect-a-fetch-or-express-route) · [OpenAPI](cloud/openapi.json) |
-| Developer tools | [MCP server](packages/mcp) · [VS Code](packages/vscode) · [Agent skill](.agents/skills/add-billing/SKILL.md) |
+| Developer tools | [CLI and automation](docs/cli.md) · [MCP server](packages/mcp) · [VS Code](packages/vscode) · [Agent skill](.agents/skills/add-billing/SKILL.md) |
 | Self-hosting | [Local API](docs/guide.en.md#run-the-api-demo) · [Portal](docs/guide.en.md#start-the-portal) · [Docker](docs/guide.en.md#self-host-the-simulator) · [Invite-only beta](deploy/beta) |
 | Operations | [Merchant onboarding](docs/guide.en.md#test-store-onboarding-and-commission-reporting) · [Statements](docs/settlements.md) · [Fees](docs/fees.md) |
 

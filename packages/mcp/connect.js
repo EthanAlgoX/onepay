@@ -19,6 +19,7 @@ const route = z
 const count = z.number().int().nonnegative().safe();
 const summarySchema = z.object({
   mode: z.enum(['local', 'cloud']),
+  framework: z.enum(['next', 'express', 'hono']),
   route,
   bridge: z.boolean(),
   billing: z.literal('monthly').optional(),
@@ -149,7 +150,7 @@ async function main() {
     { name: 'onepay-connect', version: '0.8.0' },
     {
       instructions:
-        'Use onepay_check_connect to preview without writing. Generate one independent Next.js project copy only when requested. Never ask for keys or execute any generated code. Prices are in fen and cents.',
+        'Use onepay_check_connect to preview without writing. Generate one independent Next.js, Express or Hono project copy only when requested. Never ask for keys or execute any generated code. Prices are in fen and cents.',
     },
   );
   let busy = false,
@@ -160,7 +161,7 @@ async function main() {
       {
         description: check
           ? '只读检查预设项目、输出路径、POST 路由、报价和可选的云端项目。可重复检查，不写文件，不执行用户应用，不付款。返回金额为分和美分。'
-          : '根据中文定价指令，给预先选定的 Next.js 项目副本添加模拟收费，云端项目可选微信支付和按月订阅。只写一次，不替换原项目，不执行安装或付款。返回金额为分和美分。',
+          : '根据中文定价指令，给预选的 Next.js、Express 或 Hono 项目副本添加模拟收费，云端项目可选微信支付和按月订阅。只写一次，不替换原项目，不执行安装或付款。返回金额为分和美分。',
         inputSchema: z.strictObject({ prompt: z.string().trim().min(1).max(1000) }),
         annotations: {
           readOnlyHint: check,
@@ -185,9 +186,7 @@ async function main() {
               (data.mode === 'cloud'
                 ? '请审阅生成的副本，并在服务端提供已核对的项目环境变量。'
                 : '请审阅生成的副本。运行后可在 /onepay 测试两种模拟支付。') +
-              (data.bridge
-                ? ''
-                : '未自动添加购买弹窗，请按副本内 onepay/README.md 接入 OnePayBridge。') +
+              (data.bridge ? '' : '未自动添加购买弹窗，请按副本内 onepay/README.md 接入同源购买弹窗。') +
               (data.identity === 'browser' ? '当前身份基于浏览器 Cookie，仅供演示。' : ''),
           });
         } catch {

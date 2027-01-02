@@ -1,11 +1,19 @@
 #!/usr/bin/env node
-import { cpSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { checkConnectProject, connectProject } from '../../lib/connect.ts';
-import { inspectProject } from '../../lib/integration/index.ts';
+import { inspectProject, verifyProject } from '../../lib/integration/index.ts';
 import { safeAgentPath, validRoute } from '../../lib/agent-route.mjs';
 import {
   check,
@@ -21,11 +29,16 @@ import { version } from './package.json';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runtime = join(root, 'runtime');
+const jsonMode = process.argv.slice(2).includes('--json');
+const outputJSON = (data) => console.log(JSON.stringify(data));
 const usage = `OnePay ${version} · 仅本地模拟 · 不会扣款
-onepay init                         在可信的 Next.js 项目根目录选择接入方式
+onepay init                         在 Next.js、Express 或 Hono 项目根目录选择接入方式
 onepay init --client codex          为 cursor / claude / codex / gemini 创建工作区
 onepay init --prompt '${prompt}'    直接生成副本
 onepay init --demo                  在当前目录生成 copylab-onepay/paid
+onepay inspect --json               列出可用的静态 POST 接口
+onepay init --prompt - --check --json   从标准输入读取报价，只预检。去掉 --check 生成副本
+onepay verify --json                在生成的副本目录核对清单
 可加 --route /api/rewrite 选定接口，--name demo2 为输出目录加后缀。
 已有项目的输出位于项目同级的 <项目名>-onepay 目录。不会运行原项目脚本。`;
 
@@ -41,6 +54,8 @@ function options() {
         name: { type: 'string' },
         prompt: { type: 'string' },
         demo: { type: 'boolean' },
+        check: { type: 'boolean' },
+        json: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -52,7 +67,16 @@ function options() {
   const keys = tokens.filter((t) => t.kind === 'option').map((t) => t.name);
   requireThat(keys.length === new Set(keys).size, usage);
   if (flags.help || flags.version) return flags;
-  requireThat(positionals.length === 1 && positionals[0] === 'init', usage);
+  const [command = 'init'] = positionals;
+  requireThat(positionals.length <= 1 && ['init', 'inspect', 'verify'].includes(command), usage);
+  flags.command = command;
+  if (command !== 'init') {
+    requireThat(
+      keys.every((k) => k === 'json'),
+      usage,
+    );
+    return flags;
+  }
   requireThat(flags.client === undefined || Object.hasOwn(clients, flags.client), usage);
   requireThat(
     flags.name === undefined || /^[a-z0-9][a-z0-9-]{0,31}$/.test(flags.name),
@@ -63,22 +87,34 @@ function options() {
     '请指定静态 POST 接口，例如 --route /api/rewrite。',
   );
   requireThat(flags.prompt === undefined || flags.prompt.trim().length > 0, usage);
-  requireThat(!flags.client || (!flags.demo && !flags.prompt), usage);
+  requireThat(!flags.client || !(flags.prompt || flags.check || flags.json), usage);
+  requireThat(
+    !(flags.check || flags.json) || flags.prompt || flags.demo,
+    '请明确提供 --prompt 或 --demo，智能体可用 --prompt - 从标准输入读取。',
+  );
+  if (flags.prompt === '-') {
+    const raw = readFileSync(0, 'utf8').trim();
+    requireThat(raw && raw.length <= 1000, '请通过标准输入提供一条定价指令。');
+    flags.prompt = raw;
+    flags.stdin = true;
+  }
   return flags;
 }
 
-async function plan(flags, project, output) {
+function inspect(project) {
   let info;
   try {
     info = inspectProject({ project });
   } catch {
     throw new SetupError('无法读取项目。请检查项目根目录、权限及源码中是否有敏感数据。');
   }
+  return info;
+}
+
+async function plan(flags, project, output) {
+  const info = inspect(project);
   requireThat(!info.issues.length, info.issues.join('\n'));
-  requireThat(
-    info.routes.length,
-    '找不到合适的 /api/.../route.ts。请选择包含静态 POST 接口的 TypeScript Next.js 项目。',
-  );
+  requireThat(info.routes.length, '未找到可接入的静态 /api/... POST 接口。请检查框架、路由和处理函数。');
   let input, lines;
   async function ask(message) {
     input ??= createInterface({ input: process.stdin, output: process.stdout });
@@ -99,6 +135,11 @@ async function plan(flags, project, output) {
       tool = ['cursor', 'claude', 'codex', 'gemini'][Number(answer) - 1];
       if (!tool) pricing = (await ask('输入一句定价指令，回车使用示例报价。\n' + prompt)) || prompt;
     }
+    if (flags.json || flags.check || flags.stdin)
+      requireThat(
+        flags.route || info.routes.length === 1,
+        '请先用 inspect --json 查看接口，再用 --route 指定其中一个。',
+      );
     const route = flags.route || (await selectRoute(info, ask)) || info.routes[0];
     requireThat(
       validRoute(route) && info.routes.includes(route),
@@ -106,7 +147,7 @@ async function plan(flags, project, output) {
     );
     requireThat(
       pricing.length <= 1000 &&
-        safeAgentPath(pricing.replaceAll('$', '')) &&
+        safeAgentPath(pricing.replace(/[\r\n$]/g, '')) &&
         !/-----BEGIN/.test(pricing),
       '请只输入定价，勿提供密钥。',
     );
@@ -116,7 +157,7 @@ async function plan(flags, project, output) {
   }
 }
 
-async function configure(tool, folder, { project, output, route }) {
+async function configure(tool, folder, { project, output, route }, demo) {
   // npx may evict its cache at any time. Only the private runtime travels with
   // the workspace. The original app remains the read-only MCP input.
   const local = join(folder, 'runtime');
@@ -130,6 +171,11 @@ async function configure(tool, folder, { project, output, route }) {
       return true;
     },
   });
+  if (demo) {
+    const sample = join(folder, 'sample');
+    cpSync(project, sample, { recursive: true, force: false, errorOnExist: true });
+    project = sample;
+  }
   const server = {
     command: process.execPath,
     args: [join(local, 'packages/mcp/local.js'), project, output, route],
@@ -151,6 +197,25 @@ async function main() {
   const [major, minor] = process.versions.node.split('.').map(Number);
   requireThat(major > 22 || (major === 22 && minor >= 13), '请使用 Node.js 22.13 或更高版本。');
   const cwd = realpathSync('.');
+  if (flags.command === 'inspect') {
+    const { framework, routes, issues, warnings } = inspect(cwd);
+    const eligible = routes.filter(validRoute).sort();
+    const ready = !issues.length && eligible.length > 0;
+    outputJSON({ framework, ready, routes: eligible, issues, warnings });
+    if (!ready) process.exitCode = 1;
+    return;
+  }
+  if (flags.command === 'verify') {
+    const data = verifyProject(cwd);
+    requireThat(validRoute(data.route), '无法核验接口。');
+    outputJSON({
+      verified: data.verified,
+      route: data.route,
+      bridge: data.bridge,
+      verifiedFiles: data.verifiedFiles,
+    });
+    return;
+  }
   const project = flags.demo ? join(root, 'example/copylab') : cwd;
   const folder =
     (flags.demo ? join(cwd, 'copylab-onepay') : cwd + '-onepay') + (flags.name ? '-' + flags.name : '');
@@ -162,7 +227,7 @@ async function main() {
     !lstatSync(folder, { throwIfNoEntry: false }),
     '输出目录已存在，未覆盖。请用 --name demo2 指定新名称。',
   );
-  console.log('OnePay ' + version + ' · 本地模拟 · 不登录支付平台，不执行应用脚本');
+  if (!flags.json) console.log('OnePay ' + version + ' · 本地模拟 · 不登录支付平台，不执行应用脚本');
   const output = join(folder, 'paid');
   const { tool, request } = await plan(flags, project, output);
   process.chdir(runtime);
@@ -173,12 +238,17 @@ async function main() {
     preview.ready && preview.mode === 'local' && preview.route === request.route,
     '项目预检未通过。',
   );
+  if (flags.check) return outputJSON(preview);
   mkdirSync(folder, { mode: 0o700 });
   try {
-    if (tool) return await configure(tool, folder, request);
+    if (tool) return await configure(tool, folder, request, flags.demo);
     const result = await connectProject(request, {});
+    if (flags.json) {
+      const { mode, framework, route, offer, verified, verifiedFiles, identity, bridge } = result;
+      return outputJSON({ mode, framework, route, offer, verified, verifiedFiles, identity, bridge });
+    }
     const { free, pack, cny, usd } = result.offer;
-    console.log('已验证独立副本 · POST ' + result.route + '\n' + output);
+    console.log('已验证独立副本 · ' + result.framework + ' · POST ' + result.route + '\n' + output);
     console.log(
       `免费 ${free} 次 · 每包 ${pack} 次 · 支付宝 ¥${(cny / 100).toFixed(2)} · Creem US$${(usd / 100).toFixed(2)}`,
     );
@@ -193,10 +263,14 @@ async function main() {
   }
 }
 main().catch((error) => {
-  console.error(
+  const message =
     error instanceof SetupError
       ? error.message
-      : '无法完成接入。请检查目录、写入权限与安装包。已有目录不会覆盖。',
-  );
+      : '无法完成接入。请检查目录、写入权限与安装包。已有目录不会覆盖。';
+  if (jsonMode)
+    outputJSON({
+      error: { code: 'onepay_failed', message: message === usage ? '请检查命令和参数。' : message },
+    });
+  else console.error(message);
   process.exitCode = 1;
 });

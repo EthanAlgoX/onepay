@@ -2,16 +2,16 @@
 
 [在线选择开发工具](https://onepay.runs-at.dev/integrations) · [查看支持的项目和限制](connect.md) · [云端 MCP 接入](../packages/mcp/README.md)
 
-先在自己的电脑上试用。用一条命令创建独立工作区，打开它，再给助手发一句定价指令。OnePay 会给 TypeScript Next.js App Router 项目的**新副本**加上免费试用、次数包和支付宝、Creem 模拟收银台。无需 OnePay 账号或支付密钥。原项目不改动。
+先在自己的电脑上试用。用一条命令创建独立工作区，打开它，再给助手发一句定价指令。OnePay 会给 Next.js、Express 或 Hono 项目的**新副本**加上免费试用、次数包和支付宝、Creem 模拟收银台。无需 OnePay 账号或支付密钥。原项目不改动。
 
 [![选择开发工具，复制接入命令与中文指令](images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
 ## 用发布包接入
 
-在自己可信的 TypeScript Next.js App Router 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v0.9.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
+在自己可信的 Next.js、Express 或 Hono 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
+npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
 1. 选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI，也可以选 **5**，在终端输入一句中文定价指令直接生成副本。
@@ -35,7 +35,9 @@ my-app-onepay/
 | `--name demo2` | 输出到 `my-app-onepay-demo2`，便于试另一份报价 |
 | `--demo` | 在空目录中直接生成 `./copylab-onepay/paid`，[运行 CopyLab](../README.md#本机运行-copylab) |
 
-发布包只提供本地模拟。运行时请勿输入密钥。OnePay 不会自动安装业务依赖、执行项目脚本或变更全局配置。原项目或 Node 移动后需要用新名称重新生成工作区。移除时先关闭助手，核对并移走需要保留的副本，再删除自己创建的输出目录。
+若要用助手处理示例，在空目录运行 `npx https://onepay.runs-at.dev/cli.tgz init --client codex --demo`。工作区为 `copylab-onepay/workspace`，示例源保留在 `copylab-onepay/sample`，生成后审阅 `copylab-onepay/paid`。
+
+[CLI 安装与自动化](cli.md)介绍了 JSON 预检、接口识别以及 Express 和 Hono 示例。发布包只提供本地模拟。运行时请勿输入密钥。OnePay 不会自动安装业务依赖、执行项目脚本或变更全局配置。原项目或 Node 移动后需要用新名称重新生成工作区。移除时先关闭助手，核对并移走需要保留的副本，再删除自己创建的输出目录。
 
 ## 1. 从源码准备工作区
 

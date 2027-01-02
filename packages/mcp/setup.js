@@ -17,7 +17,7 @@ function requireThat(condition, message) {
 async function selectRoute(info, question) {
   requireThat(
     !info.issues.length && info.routes.length,
-    '项目预检未通过。请检查 Next.js App Router 和静态 POST 接口。',
+    '项目预检未通过。请检查 项目框架和静态 POST 接口。',
   );
   const routes = info.routes.filter(validRoute).sort();
   requireThat(routes.length, '未找到可安全显示的接口。请核对路由长度及是否包含凭据。');
@@ -67,7 +67,7 @@ async function check(
     });
     requireThat(
       data?.ready && data.mode === 'local' && validRoute(data.route),
-      '项目预检未通过。请检查依赖、Next.js App Router 和静态 POST 接口。存在多个接口时，请加 --route /api/rewrite 指定实际接口。',
+      '项目预检未通过。请检查依赖、项目框架和静态 POST 接口。存在多个接口时，请加 --route /api/rewrite 指定实际接口。',
     );
     return data.route;
   } catch (error) {

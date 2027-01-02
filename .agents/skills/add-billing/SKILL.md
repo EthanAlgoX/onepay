@@ -1,6 +1,6 @@
 ---
 name: add-billing
-description: 在 OnePay 工作区用一句中文为 Next.js App Router TypeScript 项目的单个 POST 接口接入模拟收费。支持本地或云端支付宝和 Creem 次数包，Sites 云端项目还可加微信支付或月订阅。先只读检查，再按用户要求生成独立副本并验证。全程不登录支付平台、不发起真实或沙箱交易。
+description: 在 OnePay 工作区用一句中文为 Next.js、Express 或 Hono 项目的单个 POST 接口接入模拟收费。支持本地或云端支付宝和 Creem 次数包，Sites 云端项目还可加微信支付或月订阅。先只读检查，再按用户要求生成独立副本并验证。全程不登录支付平台、不发起真实或沙箱交易。
 ---
 
 # 用一句话给已有项目接入模拟收费
@@ -15,7 +15,8 @@ description: 在 OnePay 工作区用一句中文为 Next.js App Router TypeScrip
 - 月订阅和微信支付需要支持这些选项的 Sites 测试项目和云端模式。两项可单独使用。月订阅将「每包」换成「每月」。启用微信支付时写「国内支付宝和微信支付 19.90 元」，两者共用人民币价格。Creem 使用美元。应优先复用所选项目的完整报价。
 - 每人免费次数只发一次。月订阅自确认模拟付款起有效一个月，过期次数不结转，到期后手动续订。不要混用「每月」和「每包」，也不要把每月免费重置、自动续费、独立微信价格或其他不支持的规则擅自改写成现有方案。
 
-- 支持 `app` 或 `src/app` 下静态 `api/.../route.ts` 的 Node.js POST 函数或函数型常量，至多接收一个请求参数。请求和响应均为非流式 JSON 或纯文本，各不超过 1 MiB。动态路由、Edge、表单上传与流式任务不在自动接入范围内。
+- Express 5 和 Hono 4 的 Node ESM 服务仅接入本地模拟和演示 Cookie。先通过 inspect 检查单一应用的静态 POST 内联处理函数。需要云端绑定或已有身份模块时请说明支持范围，不自动改用浏览器身份。可参考[CLI 智能体步骤](../../../docs/cli.md)。
+- Next.js 支持 `app` 或 `src/app` 下静态 `api/.../route.ts` 的 Node.js POST 函数或函数型常量，至多接收一个请求参数。请求和响应均为非流式 JSON 或纯文本，各不超过 1 MiB。动态路由、Edge、表单上传与流式任务不在自动接入范围内。
 - 只有一个合适的入口时，`connect` 自动选择。多个候选或需要诊断时，用 `npm run onepay -- inspect --project 'example/copylab'` 查看 `routes`、`skippedRoutes`、`issues` 与 `warnings`。结合用户指定的操作选定一个入口，传入 `--route /api/rewrite`。无法确定时先核实。检查其他接口是否也能触发同一业务。
 - 如用户已有稳定的服务端身份模块，传入 `--user-module src/lib/server-user.ts` 等项目内相对路径。该模块须直接导出 `userFor(req: Request)`，根据已验证的会话返回稳定用户 ID 或 `null`。不要信任客户端自报 ID。未指定时说明采用浏览器演示身份，清除 Cookie 后会重置。
 - 如果用户只要方案，本地双渠道次数包可用 `plan --project` 预览改动。有预设输出目录时用 `connect --check`，已指定目标云端项目时用 `connect --cloud --check`。止于只读检查，不生成副本。
@@ -31,7 +32,7 @@ node --import tsx bin/onepay.ts connect - --project 'example/copylab' \
 OFFER
 ```
 
-检查 `ready: true`、`mode`、`route`、`offer`、`identity` 与 `bridge`。报价以分和美分表示。上例 `free`、`pack`、`cny`、`usd` 依次为 1、20、1990、499。月订阅时还要核对 `billing: "monthly"`，此时 `offer.pack` 是每月次数。项目启用微信支付时核对 `wechat: true`。未启用的选项应省略。
+检查 `ready: true`、`framework`、`mode`、`route`、`offer`、`identity` 与 `bridge`。报价以分和美分表示。上例 `free`、`pack`、`cny`、`usd` 依次为 1、20、1990、499。月订阅时还要核对 `billing: "monthly"`，此时 `offer.pack` 是每月次数。项目启用微信支付时核对 `wechat: true`。未启用的选项应省略。
 
 仅当检查通过且用户请求生成时，移除 `--check`，保持同一报价和其他参数再执行。生成时会重新检查，核对 `verified`、`warnings` 和 `nextSteps`。出现已有支付逻辑、目录冲突或不兼容的业务入口时报告具体原因，保留已有文件。
 

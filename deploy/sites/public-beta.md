@@ -33,7 +33,7 @@
 
 [定价页](https://onepay.runs-at.dev/pricing)可以比较套餐，并按单价、数量和费率试算模拟净额。单价以元或美元输入，最多两位小数，佣金先逐笔取整，再乘以订单数。试算不会保存到商户项目。新项目默认费率为 1%，实际设定请在工作台核对。
 
-[AI 工具接入页](https://onepay.runs-at.dev/integrations)可以选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI。首次使用时在新解压的 OnePay 目录安装依赖，后续可直接执行单条配置命令。配置生成后，开发者仍需在客户端信任本地工作区、允许 MCP 服务并发送收费指令。该入口只使用本机模拟账本。详细步骤见[本地 AI 工具接入](../../docs/ai-tools.md)。
+[AI 工具接入页](https://onepay.runs-at.dev/integrations)可以选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI。在已有项目根目录使用一条命令创建工作区。公开站点的 `/cli.tgz` 只重定向到指定 GitHub 发布包。新版本发布时应同步核对固定链接与 SHA-256。配置生成后，开发者仍需在客户端信任本地工作区、允许 MCP 服务并发送收费指令。该入口只使用本机模拟账本。详细步骤见[本地 AI 工具接入](../../docs/ai-tools.md)。
 
 ## 开发者套餐和项目额度
 

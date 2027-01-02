@@ -54,26 +54,41 @@ try {
     await page
       .locator('.ai-tools')
       .screenshot({ path: 'docs/images/ai-integrations.png', animations: 'disabled' });
-  assert.equal(
-    await copy('复制接入命令'),
-    'npm ci && npm --prefix packages/mcp ci --ignore-scripts && npm run ai -- cursor',
-  );
-  assert.match(await copy('复制指令'), /^请先调用 onepay_check_connect，预检通过后调用 onepay_connect/);
+  const cli = 'https://onepay.runs-at.dev/cli.tgz';
+  const setup = page.locator('.ai-install');
   const preview = page.locator('.ai-try');
-  const launch = (key) => 'cd build/paid-' + key + ' && npm install && npm run dev';
-  const instructions = await preview.innerText();
+  const extra = page.locator('.ai-extra');
+  const installed = page.getByLabel('已安装 CLI');
+  const folder = page.locator('.ai-folder code');
+  const launch = 'cd copylab-onepay/paid && npm install && npm run dev';
+  const command = (key) => 'npx ' + cli + ' init --client ' + key;
+  assert.equal(await page.getByRole('button', { name: '我的项目', pressed: true }).count(), 1);
+  assert.equal(await installed.isChecked(), false);
+  assert.equal(await setup.locator('code').innerText(), command('cursor'));
   for (const phrase of [
-    'OnePay 根目录',
-    'http://127.0.0.1:3192/',
-    '精简文案',
-    '换个示例',
-    '确认模拟支付',
-    '剩余 19 次',
-  ])
-    assert.ok(instructions.includes(phrase), phrase);
-  await page.getByLabel('首次安装依赖').uncheck();
-  await click('我的项目');
-  await page.locator('.ai-extra summary').click();
+    '可信项目的根目录',
+    'Next.js',
+    'TypeScript App Router',
+    'Express 5',
+    'Hono 4',
+    'Node.js ESM',
+    '静态 POST',
+  ]) {
+    assert.ok((await setup.innerText()).includes(phrase), phrase);
+  }
+  const prompt = await copy('复制指令');
+  assert.match(prompt, /^请先调用 onepay_check_connect，预检通过后调用 onepay_connect/);
+  assert.match(prompt, /终身免费 1 次，每包 20 次，国内支付宝 19\.90 元，海外 Creem 4\.99 美元/);
+  assert.match(await page.locator('.ai-prompt').innerText(), /预检通过后.*onepay-connect.*授权/);
+  await extra.locator('summary').click();
+  assert.equal(await copy('复制安装命令'), 'npm install -g ' + cli);
+  assert.equal(
+    await extra.getByRole('link', { name: 'GitHub v1.0.0 发布包' }).getAttribute('href'),
+    'https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0',
+  );
+  assert.match(await extra.innerText(), /不改动原项目.*全局配置/);
+  assert.match(await extra.innerText(), /将需要保留的副本移到其他目录/);
+  assert.doesNotMatch(await extra.innerText(), /--remove/);
   for (const [label, key, file, width] of [
     ['Cursor', 'cursor', '.cursor/mcp.json', 990],
     ['Claude Code', 'claude', '.mcp.json', 760],
@@ -82,17 +97,36 @@ try {
   ]) {
     await fits(width);
     await click(label);
-    await page.getByText(file, { exact: true }).waitFor();
-    assert.equal(await page.locator('.ai-folder code').innerText(), 'build/onepay-' + key);
-    assert.equal(await copy('复制接入命令'), 'npm run ai -- ' + key + ' --ask');
-    assert.equal(await copy('复制移除命令'), 'npm run ai -- ' + key + ' --remove');
+    await extra.getByText(file, { exact: true }).waitFor();
+    assert.equal(await folder.innerText(), '<项目名>-onepay/workspace');
+    assert.ok((await extra.innerText()).includes('<项目名>-onepay-demo2'));
+    assert.equal(await copy('复制接入命令'), command(key));
     assert.equal(await preview.locator('button').count(), 0);
-    assert.ok((await preview.innerText()).includes('build/paid-' + key));
+    assert.ok((await preview.innerText()).includes('<项目名>-onepay/paid'));
     assert.match(await preview.innerText(), /自己的脚本.*端口/);
+    assert.match(await preview.innerText(), /HTTP 402/);
     assert.doesNotMatch(await preview.innerText(), /npm install|3192/);
+    await installed.check();
+    assert.equal(await copy('复制接入命令'), 'onepay init --client ' + key);
     await fits(width);
     await click('示例项目');
-    assert.equal(await copy('复制启动命令'), launch(key));
+    assert.match(await setup.innerText(), /空目录/);
+    assert.equal(await folder.innerText(), 'copylab-onepay/workspace');
+    assert.ok((await extra.innerText()).includes('copylab-onepay-demo2'));
+    assert.equal(await copy('复制接入命令'), 'onepay init --client ' + key + ' --demo');
+    await installed.uncheck();
+    assert.equal(await copy('复制接入命令'), command(key) + ' --demo');
+    assert.equal(await copy('复制启动命令'), launch);
+    const instructions = await preview.innerText();
+    for (const phrase of [
+      '运行接入命令的目录',
+      'http://127.0.0.1:3192/',
+      '精简文案',
+      '换个示例',
+      '确认模拟支付',
+      '剩余 19 次',
+    ])
+      assert.ok(instructions.includes(phrase), phrase);
     await fits(width);
     await click('我的项目');
   }
@@ -101,21 +135,20 @@ try {
     window.blockCopy = true;
   });
   await click('复制接入命令');
-  await page.getByText('请手动复制', { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => getSelection().toString()), 'npm run ai -- gemini');
+  await setup.getByText('请手动复制', { exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => getSelection().toString()), command('gemini') + ' --demo');
   await click('复制启动命令');
   await preview.getByText('请手动复制', { exact: true }).waitFor();
-  assert.equal(await page.evaluate(() => getSelection().toString()), launch('gemini'));
+  assert.equal(await page.evaluate(() => getSelection().toString()), launch);
+  await click('我的项目');
   for (const id of ['codex', 'gemini', 'claude', 'cursor', 'unrecognized']) {
     await page.goto(base + '/integrations#' + id);
-    await page
-      .getByText('build/onepay-' + (id === 'unrecognized' ? 'cursor' : id), { exact: true })
-      .waitFor();
-    await preview.getByText(launch(id === 'unrecognized' ? 'cursor' : id), { exact: true }).waitFor();
+    await setup.getByText(command(id === 'unrecognized' ? 'cursor' : id), { exact: true }).waitFor();
+    assert.equal(await folder.innerText(), '<项目名>-onepay/workspace');
   }
   verifyPreview();
   console.log(
-    'PASS 4 client commands, CopyLab launch instructions, project and dependency choices, prompt, removal, clipboard fallback, mobile and desktop, no writes',
+    'PASS 4 clients, 16 init commands, CopyLab launch, preflight, pricing, installation, cleanup, clipboard fallback, mobile and desktop, no writes',
   );
 } finally {
   await browser.close();

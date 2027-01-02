@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Header, ProductLink } from './Marketing';
 
 const repo = 'https://github.com/EthanAlgoX/onepay';
+const cliUrl = 'https://onepay.runs-at.dev/cli.tgz';
 const clients = [
   {
     id: 'cursor',
     name: 'Cursor',
     file: '.cursor/mcp.json',
     start: '在 Cursor 中打开该文件夹',
-    trust: '请单独打开生成的工作区，而非 OnePay 根目录。请在本机 MCP 列表确认服务已启用。',
+    trust: '请单独打开生成的工作区，在本机 MCP 列表确认服务已启用。',
     url: 'https://cursor.com/docs/context/mcp',
     art: 'M12 2 22 8v10l-10 5L2 18V8l10-6ZM2 8l10 5 10-5M12 13v10M12 2v11',
   },
@@ -84,7 +85,9 @@ function Snippet({ label, value }: { label: string; value: string }) {
   }
   return (
     <div className="ai-snippet">
-      <code ref={code}>{value}</code>
+      <code ref={code}>
+        {value.split(/(\s+)/).map((part, i) => (i % 2 ? part : <span key={i}>{part}</span>))}
+      </code>
       <button onClick={copy} aria-live="polite">
         <Glyph path={notice === '已复制' ? 'M4 12l5 5L20 6' : 'M8 8h12v13H8zM4 16V3h12'} />
         {notice || label}
@@ -95,8 +98,8 @@ function Snippet({ label, value }: { label: string; value: string }) {
 
 export default function Integrations() {
   const [which, setWhich] = useState(0);
-  const [custom, setCustom] = useState(false);
-  const [fresh, setFresh] = useState(true);
+  const [demo, setDemo] = useState(false);
+  const [installed, setInstalled] = useState(false);
   useEffect(() => {
     const select = () => {
       const index = clients.findIndex((item) => location.hash === '#' + item.id);
@@ -107,13 +110,11 @@ export default function Integrations() {
     return () => window.removeEventListener('hashchange', select);
   }, []);
   const tool = clients[which];
-  const cli = 'npm run ai -- ' + tool.id;
   const command =
-    (fresh ? 'npm ci && npm --prefix packages/mcp ci --ignore-scripts && ' : '') +
-    cli +
-    (custom ? ' --ask' : '');
-  const workspace = 'build/onepay-' + tool.id;
-  const output = 'build/paid-' + tool.id;
+    (installed ? 'onepay' : 'npx ' + cliUrl) + ' init --client ' + tool.id + (demo ? ' --demo' : '');
+  const folder = demo ? 'copylab-onepay' : '<项目名>-onepay';
+  const workspace = folder + '/workspace';
+  const output = folder + '/paid';
   return (
     <div className="ai-tools">
       <div className="mk">
@@ -128,7 +129,7 @@ export default function Integrations() {
           <h1>
             选一个工具，<em>让 AI 接入收费</em>
           </h1>
-          <p>在 TypeScript Next.js 项目副本里试用支付宝和 Creem。保留原项目，全程模拟。</p>
+          <p>给 Next.js、Express 或 Hono 副本接入支付宝和 Creem 模拟收费。原项目保持不变。</p>
         </div>
         <div className="ai-select" role="group" aria-label="选择 AI 开发工具">
           {clients.map((item, i) => (
@@ -152,29 +153,32 @@ export default function Integrations() {
               <b>01</b>准备 {tool.name} 工作区
             </h2>
             <p>
-              <a href={repo + '/archive/refs/heads/main.zip'}>下载 OnePay 源码</a>
-              ，解压后在根目录打开终端。需要 Node.js 22.13+ 和 npm。
+              需要 Node.js 22.13+ 和 npm。
+              {demo ? '在空目录中运行以下命令。' : '在可信项目的根目录运行以下命令。'}
             </p>
             <div className="ai-inputs">
               <div role="group" aria-label="选择项目">
-                <button aria-pressed={!custom} onClick={() => setCustom(false)}>
-                  示例项目
-                </button>
-                <button aria-pressed={custom} onClick={() => setCustom(true)}>
+                <button aria-pressed={!demo} onClick={() => setDemo(false)}>
                   我的项目
+                </button>
+                <button aria-pressed={demo} onClick={() => setDemo(true)}>
+                  示例项目
                 </button>
               </div>
               <label>
-                <input type="checkbox" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
-                首次安装依赖
+                <input
+                  type="checkbox"
+                  checked={installed}
+                  onChange={(e) => setInstalled(e.target.checked)}
+                />
+                已安装 CLI
               </label>
             </div>
             <Snippet key={command} label="复制接入命令" value={command} />
             <p className="ai-memo">
-              {custom
-                ? '输入可信的 App Router 项目目录，无需引号。如有多个静态 POST 接口，按序号选择一个。'
-                : '使用自带的 CopyLab 示例，先验证 /api/rewrite 接口。'}
-              {fresh ? '首次安装会重建 OnePay 依赖目录，请在新解压的源码中运行。' : ''}
+              {demo
+                ? '使用内置 CopyLab 的 /api/rewrite 接口。工作区会创建在当前目录下。'
+                : '支持 Next.js（TypeScript App Router）、Express 5 和 Hono 4（Node.js ESM）。如有多个静态 POST 接口，按序号选择一个。输出目录与原项目同级。'}
             </p>
           </section>
           <section className="ai-box ai-prompt">
@@ -195,22 +199,23 @@ export default function Integrations() {
           <section className="ai-box ai-try">
             <h2>
               <b>03</b>
-              {custom ? '验证项目副本' : '用 CopyLab 模拟支付'}
+              {demo ? '用 CopyLab 模拟支付' : '验证项目副本'}
             </h2>
-            {custom ? (
+            {!demo ? (
               <>
                 <p>
-                  确认代码可信后，在没有支付密钥的终端中进入 <code>{output}</code>
-                  。按项目自己的脚本安装依赖、启动副本，使用它实际监听的端口。
+                  审阅代码后，在未配置支付、同步与云端凭据的终端中进入 <code>{output}</code>
+                  。按项目自己的脚本安装依赖，仅在本机启动副本，使用它实际监听的端口。
                 </p>
                 <p>
-                  用完免费次数后，再调用一次选中的接口。若没有自动弹出收银台，请按副本说明接入弹窗，或在副本的{' '}
-                  <code>/onepay</code> 页面模拟购买。
+                  免费次数用完后再次调用所选接口，应返回 HTTP
+                  402。若没有自动弹出收银台，请按副本说明接入弹窗，或在副本的 <code>/onepay</code>{' '}
+                  页面模拟购买。
                 </p>
               </>
             ) : (
               <>
-                <p>确认副本可信后，在没有支付密钥的终端中回到 OnePay 根目录，启动示例副本。</p>
+                <p>确认副本可信后，在没有支付密钥的终端中回到运行接入命令的目录，启动示例副本。</p>
                 <Snippet
                   key={output}
                   label="复制启动命令"
@@ -227,7 +232,7 @@ export default function Integrations() {
           </section>
         </div>
         <details className="ai-extra">
-          <summary>查看 {tool.name} 配置位置、重试与移除方法</summary>
+          <summary>查看 {tool.name} 配置、CLI 安装与清理方法</summary>
           <p>
             在工作区内核对 <code>{tool.file}</code>。里面只有本机启动命令和路径，请勿公开。
             <a href={tool.url} target="_blank" rel="noreferrer">
@@ -236,19 +241,20 @@ export default function Integrations() {
           </p>
           <p>{tool.trust}</p>
           <p>
-            命令适用于支持 <code>&amp;&amp;</code>{' '}
-            的终端。安装过依赖可取消勾选「首次安装依赖」。想跳过接口选择，可在接入命令末尾加{' '}
-            <code>--route /api/rewrite</code>，替换为实际路由。
+            临时使用时，取消勾选「已安装 CLI」即可复制 <code>npx</code> 命令。若经常使用，可先核对{' '}
+            <a href={repo + '/releases/tag/v1.0.0'}>GitHub v1.0.0 发布包</a>
+            ，再全局安装 CLI。安装后勾选「已安装 CLI」即可使用短命令。npm 上的同名包属于其他项目。
+          </p>
+          <Snippet label="复制安装命令" value={'npm install -g ' + cliUrl} />
+          <p>
+            已知接口时，可在命令末尾加 <code>--route /api/rewrite</code>
+            ，替换为实际路由。已有目录不会被覆盖， 加 <code>--name demo2</code> 可另建{' '}
+            <code>{folder}-demo2</code>。启动时请以终端显示的路径为准。
           </p>
           <p>
-            已有工作区或副本冲突时，在接入命令末尾加 <code>--name demo2</code>
-            ，以终端显示的新目录为准。移除时加上相同的名称选项。
+            OnePay 不改动原项目或 AI 工具的全局配置。清理时先关闭助手，将需要保留的副本移到其他目录，
+            再删除本次创建的输出目录。
           </p>
-          <p>
-            关闭助手后，在 OnePay
-            根目录运行以下命令。它只移除此工具生成且未改动的配置，保留原项目和收费副本。
-          </p>
-          <Snippet key={cli} label="复制移除命令" value={cli + ' --remove'} />
           <p>
             <a href={repo + '/blob/main/docs/ai-tools.md'}>查看完整说明与限制</a>
           </p>

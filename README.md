@@ -23,7 +23,7 @@
   </picture>
 </a>
 
-OnePay 会给你的 Next.js 项目生成一个**独立副本**，在选定的接口上检查额度。以文案精简为例，用户用完免费次数后可以直接购买次数包，付款确认后继续刚才的任务。原项目保持不变。
+OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本**，在选定的接口上检查额度。以文案精简为例，用户用完免费次数后可以直接购买次数包，付款确认后继续刚才的任务。原项目保持不变。
 
 > **模拟支付，不会扣款。** 交互教程、本地示例和公网测试站都无需支付账号。请使用示例数据，勿用模拟订单交付真实商品。
 
@@ -48,15 +48,15 @@ OnePay 会给你的 Next.js 项目生成一个**独立副本**，在选定的接
 
 ### 用 AI 助手接入已有项目
 
-**1. 在自己的项目根目录运行**　需要 [Node.js](https://nodejs.org/en/download/) 22.13+、npm 和一个可信的 TypeScript Next.js App Router 项目。[检查兼容性](#我的项目能用吗)
+**1. 在自己的项目根目录运行**　需要 [Node.js](https://nodejs.org/en/download/) 22.13+、npm 和一个可信的 [Next.js、Express 5 或 Hono 4 项目](#我的项目能用吗)。
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
+npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> 请保留完整的 GitHub 下载地址。npm 上的 `onepay` 属于其他项目。
+> 官方短地址指向 [GitHub v1.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0)，也可从该页下载 `cli.tgz`。`init` 可省略，请保留完整网址。npm 上的 `onepay` 属于其他项目。
 
-选择 **Cursor、Claude Code、Codex CLI 或 Gemini CLI**。若有多个可用的 POST 接口，按序号选一个。已知工具和接口时，可在命令末尾加 `--client codex --route /api/rewrite`。
+选择 **Cursor、Claude Code、Codex CLI 或 Gemini CLI**，再按提示选择一个 POST 接口。已知工具和接口时，可追加 `--client codex --route /api/rewrite`。不用助手时，选 **直接生成副本**，输入报价后跳到第 3 步。
 
 **2. 打开工作区，发给助手一句话**　假设项目目录叫 `my-app`，请用所选工具打开旁边的 `my-app-onepay/workspace`。核对并允许本地 MCP 服务 `onepay-connect`，再发送下方指令。无需粘贴源码或密钥。
 
@@ -69,20 +69,24 @@ npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
 海外 Creem 4.99 美元。
 ```
 
-**3. 检查副本**　看到 `verified: true` 后，打开 `my-app-onepay/paid`。OnePay 不自动运行你的业务代码。请先审阅副本的 `onepay/README.md`、代码和安装脚本，再按项目自己的方式启动。原业务仍可能调用外部服务。
+**3. 检查副本**　助手返回 `verified: true` 或终端提示「已验证独立副本」后，打开 `my-app-onepay/paid`。OnePay 不自动运行你的业务代码。请先审阅副本的 `onepay/README.md`、代码和安装脚本，再按项目自己的方式启动。原业务仍可能调用外部服务。
 
 若返回 `bridge: false`，请按副本说明手动接入购买弹窗，或在副本的 `/onepay` 页面模拟购买。
 
 <details>
-<summary>不用 AI 助手直接生成副本，或再试一次</summary>
+<summary>直接生成副本、重复使用或配置自动化</summary>
 
 在自己的项目根目录运行下方命令，直接生成相同报价的模拟收费副本。
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
 ```
 
 已有目录不会被覆盖。给命令加 `--name demo2` 可另建 `my-app-onepay-demo2`。也可以[从源码配置助手](docs/ai-tools.md)。
+
+经常使用时，可先运行 `npm install -g https://onepay.runs-at.dev/cli.tgz` 安装一次，以后在项目里执行 `onepay init`。
+
+[AI 自动化指南](docs/cli.md)介绍如何用 `onepay inspect --json` 列出接口，用 `onepay init --prompt - --check --json` 从标准输入读取报价并只做预检，以及在生成的副本里用 `onepay verify --json` 核对文件。
 
 </details>
 
@@ -91,7 +95,7 @@ npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init -
 没有现成的项目？准备好 Node.js 22.13+ 和 npm，在空目录运行以下命令即可生成示例，无需 AI 客户端。
 
 ```sh
-npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --demo
+npx https://onepay.runs-at.dev/cli.tgz init --demo
 ```
 
 审阅 `copylab-onepay/paid` 中的代码和安装脚本，再启动副本。
@@ -114,7 +118,7 @@ npm run build
 npm run showcase
 ```
 
-打开[接入页](http://127.0.0.1:3188/connect)选择自己的项目，或在 [CopyLab](http://127.0.0.1:3192/) 模拟支付。工作台仅供本机使用。刷新会保留本地余额，新开一个独立的无痕会话可重新试用。按 Ctrl+C 停止服务。
+打开[接入页](http://127.0.0.1:3188/connect)选择自己的 Next.js 项目，或在 [CopyLab](http://127.0.0.1:3192/) 模拟支付。工作台仅供本机使用。刷新会保留本地余额，新开一个独立的无痕会话可重新试用。按 Ctrl+C 停止服务。
 
 [52 秒演示](docs/onepay-demo.mp4) · [命令行生成副本](docs/connect.md#先用示例体验) · [查看订单与退款](docs/guide.md#管理订单和退款)
 
@@ -125,7 +129,7 @@ npm run showcase
 1. 打开[收银台预览](https://onepay.runs-at.dev/demo)，确认报价后点 **免费创建项目**。用邮箱或 ChatGPT 登录，命名并创建项目。
 2. 保存只显示一次的项目密钥。只在服务端使用，勿写入前端、Git 仓库或 AI 指令。
 3. 要保留订单，请在[商户工作台](https://onepay.runs-at.dev/merchant)用默认报价精简两次并确认模拟支付。打开订单列表即可查账或退款。
-4. 在[接入向导](https://onepay.runs-at.dev/developer)选择项目，点 **运行演练**。演练使用临时账本，不会写入项目订单。要绑定自己的应用，打开 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
+4. 在[接入向导](https://onepay.runs-at.dev/developer)选择项目，点 **运行演练**。演练使用临时账本，不会写入项目订单。要绑定自己的 Next.js 应用，打开 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
 
 | [选择 AI 工具](https://onepay.runs-at.dev/integrations) | [查看云端演练](docs/images/developer-flow.png) |
 | :---: | :---: |
@@ -135,8 +139,15 @@ npm run showcase
 
 ## 我的项目能用吗？
 
-- **自动接入**　支持 Next.js App Router、TypeScript 和 Node.js 运行时。每次选择一个静态 POST 路由，例如 `app/api/rewrite/route.ts`。支持非流式 JSON 或纯文本，请求和响应各不超过 1 MiB。
-- **需要单独适配**　动态路由、流式对话、文件上传和已有支付逻辑。已有账号系统请接入[服务端身份](docs/guide.md#使用已有登录系统)，默认 Cookie 身份仅供演示。
+CLI 每次为一个静态 POST 接口加上模拟收费。默认使用演示 Cookie 识别用户。动态路由、流式对话、文件上传和已有支付逻辑需要单独适配。
+
+| 框架 | 可接入的接口 | 测试方式 |
+| --- | --- | --- |
+| Next.js App Router | TypeScript、Node.js 运行时，如 `app/api/rewrite/route.ts`。非流式 JSON 或纯文本，请求和响应各不超过 1 MiB | 本机模拟，另可[绑定云端项目](docs/connect.md#用向导配置-ai-助手)或接入[服务端身份](docs/guide.md#使用已有登录系统) |
+| Express 5 | 用 `res.json()` 响应，如 `app.post('/api/rewrite', (req, res) => res.json({ ok: true }))` | 仅本机模拟，Cookie 身份 |
+| Hono 4 | 用 `c.json()` 或 `c.text()` 响应，如 `app.post('/api/rewrite', c => c.text('ok'))` | 仅本机模拟，Cookie 身份 |
+
+- **Express 和 Hono**　使用 Node.js ESM，在入口文件顶层注册路由并内联处理函数。入口可放在根目录或 `src/`，常用文件名为 `app`、`server`、`index` 或 `main`，扩展名为 `.js`、`.mjs`、`.ts` 或 `.mts`。简单的同源 `public/index.html` 可自动加入弹窗，其他页面按副本说明引入脚本。
 - **付款后继续任务**　自动弹窗依赖同源 `fetch`。额度不足时接口返回 `402`，页面暂存请求。付款后用同一任务号重试，成功才扣次。请保持页面打开。[查看请求时序](docs/guide.md#购买和重试)
 
 ## 开发与部署
@@ -144,7 +155,7 @@ npm run showcase
 | 场景 | 文档 |
 | --- | --- |
 | 自有后端 | [Node.js SDK](packages/sdk) · [Python SDK](packages/python) · [Fetch / Express](packages/sdk/README.md#express-和-fetch-路由接入) · [OpenAPI](cloud/openapi.json) |
-| 开发工具 | [MCP Server](packages/mcp) · [VS Code](packages/vscode) · [Agent 技能](.agents/skills/add-billing/SKILL.md) |
+| 开发工具 | [CLI 与自动化](docs/cli.md) · [MCP Server](packages/mcp) · [VS Code](packages/vscode) · [Agent 技能](.agents/skills/add-billing/SKILL.md) |
 | 自托管 | [本机 API](docs/cloud.md#先跑通一次) · [Docker](docs/cloud.md#自托管与数据持久化) · [开发者门户](docs/portal.md) · [邀请制部署](deploy/beta) · [私有工作台](deploy/sites) |
 | 商户运营 | [多商户指南](deploy/sites/public-beta.md) · [商户入驻演示](docs/merchant-setup.md#在本机模拟商户入驻和出账) · [对账](docs/settlements.md) · [服务费](docs/fees.md) |
 

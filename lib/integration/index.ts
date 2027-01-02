@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
+import { nodeRoutes } from './node-routes';
+import { addNodeFiles, verifyNodeFiles } from './node-project';
 import { parsePrompt, type Offer } from '../prompt';
 import { jsonFile, readProject, saveProject, type Files } from './files';
 import { addBridge, guardRoute, modulePath, validateUserModule } from './syntax';
@@ -77,6 +79,32 @@ function analyze(files: Files) {
   const found = (group: string[]) => group.filter((name) => deps.has(name));
   const issues: string[] = [],
     warnings: string[] = [];
+  if (
+    Object.keys(pkg.scripts || {}).some((n) =>
+      ['preinstall', 'install', 'postinstall', 'prepare'].includes(n),
+    )
+  )
+    warnings.push('原项目有安装脚本，安装依赖前请审阅。');
+  if (!deps.has('next') && (deps.has('express') || deps.has('hono'))) {
+    const framework = deps.has('express') ? ('express' as const) : ('hono' as const);
+    if (deps.has('express') && deps.has('hono')) issues.push('请选择只含一个服务框架的项目。');
+    if (found(paymentDeps).length || all.some((n) => /^onepay(?:[./]|$)/i.test(n)))
+      issues.push('发现已有支付依赖或 OnePay 文件，需先确认收费边界。');
+    const scan = nodeRoutes(files, framework);
+    issues.push(...scan.issues);
+    return {
+      framework,
+      app: 'node',
+      routes: scan.routes,
+      matches: scan.matches,
+      skippedRoutes: [],
+      auth: found(authDeps),
+      storage: found(dbDeps),
+      payments: { packages: found(paymentDeps), routes: [] },
+      issues,
+      warnings,
+    };
+  }
   const appRoots = ['app', 'src/app'].filter((dir) => all.some((name) => name.startsWith(dir + '/')));
   if (
     !deps.has('next') ||
@@ -139,13 +167,9 @@ function analyze(files: Files) {
   }
   if (all.some((n) => /^(?:src\/)?(?:middleware|proxy)\.[jt]s$/.test(n)))
     warnings.push('请核对中间件能否放行 /onepay 和 /api/onepay。');
-  if (
-    Object.keys(pkg.scripts || {}).some((n) =>
-      ['preinstall', 'install', 'postinstall', 'prepare'].includes(n),
-    )
-  )
-    warnings.push('原项目有安装脚本，安装依赖前请审阅。');
   return {
+    framework: 'next' as const,
+    matches: undefined,
     app,
     routes,
     skippedRoutes,
@@ -159,7 +183,8 @@ function analyze(files: Files) {
 
 export function inspectProject(opts: Options) {
   const { files, skipped } = readProject(opts.project);
-  return { ...analyze(files), includedFiles: files.size, skippedEntries: skipped };
+  const { matches: _matches, ...info } = analyze(files);
+  return { ...info, includedFiles: files.size, skippedEntries: skipped };
 }
 
 function chooseRoute(info: ReturnType<typeof analyze>, requested?: string) {
@@ -259,6 +284,8 @@ export function prepareProject(opts: Prepare) {
   const route = chooseRoute(info, opts.route);
   const offer = parsePrompt(opts.prompt);
   const user = opts.userModule;
+  if (info.framework !== 'next' && (user !== undefined || (opts.binding && opts.binding !== 'local')))
+    throw Error('Express 和 Hono 目前仅支持本地模拟及 Cookie 演示身份。');
   if (user !== undefined) {
     const code = files.get(user)?.toString();
     if (!code)
@@ -271,14 +298,6 @@ export function prepareProject(opts: Prepare) {
     changes.push({ path, kind: files.has(path) ? 'M' : '+' });
     files.set(path, Buffer.from(content));
   }
-  const app = info.app,
-    handler = app + route + '/route.ts',
-    page = app + '/onepay/page.tsx',
-    api = app + '/api/onepay/route.ts';
-  const layout = app + '/layout.tsx';
-  const bridge = files.has(layout) ? addBridge(layout, files.get(layout)!.toString(), route) : undefined;
-  if (bridge) put(layout, bridge, true);
-  else info.warnings.push('未找到可安全编辑的 body，请按 onepay/README.md 手动引入 OnePayBridge。');
   if (!user) info.warnings.push('未指定身份模块，使用浏览器演示身份。');
   const ownRoot = process.cwd();
   const own = JSON.parse(readFileSync(resolve(ownRoot, 'package.json'), 'utf8'));
@@ -295,28 +314,49 @@ export function prepareProject(opts: Prepare) {
       '\n# OnePay local data\n.data/\n.env*\n*.pem\n*.key\n*.sqlite*\n.next/\nnode_modules/\n',
     true,
   );
-  put(handler, guardRoute(handler, files.get(handler)!.toString()), true);
-  put('onepay/config.ts', configuration(offer, route, user, opts.binding ?? null));
-  for (const asset of assets) put(copyName(asset), readFileSync(resolve(ownRoot, asset), 'utf8'));
-  put(page, "export { default } from '" + modulePath(page, 'onepay/PayPage') + "';\n");
-  put(
-    api,
-    "export const runtime = 'nodejs';\nexport { billing as GET, billing as POST } from '" +
-      modulePath(api, 'onepay/runtime') +
-      "';\n",
-  );
-  put('onepay/README.md', guide(route, layout, !!bridge, user, opts.binding));
+  let app = info.app;
+  let bridge: boolean;
+  if (info.framework !== 'next') {
+    const match = info.matches.get(route)!;
+    app = match.file;
+    bridge = addNodeFiles(files, info.framework, match, route, offer, put);
+    if (!bridge)
+      info.warnings.push('可在同源网页引入 /onepay/bridge.js 启用购买弹窗，详见 onepay/README.md。');
+  } else {
+    const handler = app + route + '/route.ts',
+      page = app + '/onepay/page.tsx',
+      api = app + '/api/onepay/route.ts';
+    const layout = app + '/layout.tsx';
+    const updatedLayout = files.has(layout)
+      ? addBridge(layout, files.get(layout)!.toString(), route)
+      : undefined;
+    bridge = !!updatedLayout;
+    if (updatedLayout) put(layout, updatedLayout, true);
+    else info.warnings.push('未找到可安全编辑的 body，请按 onepay/README.md 手动引入 OnePayBridge。');
+    put(handler, guardRoute(handler, files.get(handler)!.toString()), true);
+    put('onepay/config.ts', configuration(offer, route, user, opts.binding ?? null));
+    for (const asset of assets) put(copyName(asset), readFileSync(resolve(ownRoot, asset), 'utf8'));
+    put(page, "export { default } from '" + modulePath(page, 'onepay/PayPage') + "';\n");
+    put(
+      api,
+      "export const runtime = 'nodejs';\nexport { billing as GET, billing as POST } from '" +
+        modulePath(api, 'onepay/runtime') +
+        "';\n",
+    );
+    put('onepay/README.md', guide(route, layout, !!bridge, user, opts.binding));
+  }
   const track = changes.map((c) => c.path);
   if (user) track.push(user);
   const checks = Object.fromEntries(track.map((name) => [name, digest(files.get(name)!)]));
   const details = {
-    version: opts.binding ? '0.8' : '0.4',
+    version: info.framework !== 'next' ? '1.0' : opts.binding ? '0.8' : '0.4',
+    framework: info.framework,
     app,
     route,
     offer,
     userModule: user || null,
     bridge: !!bridge,
-    binding: opts.binding ?? null,
+    binding: info.framework === 'next' ? (opts.binding ?? null) : 'local',
   };
   put(manifest, JSON.stringify({ ...details, checks }, null, 2) + '\n');
   if (opts.output) saveProject(root, opts.output, files);
@@ -332,6 +372,7 @@ export function prepareProject(opts: Prepare) {
 export function verifyProject(project: string) {
   const { files } = readProject(project);
   const data = jsonFile(files, manifest);
+  if (data.version === '1.0') return verifyNodeFiles(files, data);
   if (
     !['0.3', '0.4', '0.8'].includes(data.version) ||
     (data.version === '0.8' &&

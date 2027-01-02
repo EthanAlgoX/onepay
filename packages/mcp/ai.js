@@ -83,7 +83,7 @@ async function projectSettings({ ask, project, route }, build, workspace, out) {
   }
   try {
     const path = ask
-      ? await question('输入可信的 TypeScript Next.js 项目目录（直接粘贴路径，无需引号）')
+      ? await question('输入可信的 Next.js、Express 或 Hono 项目目录（直接粘贴路径，无需引号）')
       : project || sample;
     requireThat(path, '项目路径不能为空。');
     const input = resolve(path);

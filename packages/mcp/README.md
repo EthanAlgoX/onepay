@@ -4,7 +4,9 @@
 
 ## 一句话改造已有项目
 
-先安装 Node.js 22.13+ 和仓库依赖。在 OnePay 根目录执行以下命令。
+[用发布包创建工作区](../../docs/ai-tools.md) 可以跳过源码安装。支持 Next.js、Express 5 和 Hono 4。预检和生成都会返回 `framework`，值为 `next`、`express` 或 `hono`。后两种仅支持本机模拟和 Cookie 身份。
+
+手动配置时，先安装 Node.js 22.13+ 和仓库依赖。在 OnePay 根目录执行以下命令。
 
 ```sh
 npm ci
@@ -30,7 +32,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 重启助手，确认工具列表中有 `onepay_check_connect` 和 `onepay_connect`。向助手发一句话即可。
 
-> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
 两个工具都只接收一个 `prompt`，可以传入上述整句。目录、路由、身份模块和云端配置由你在客户端预设。不要把凭据交给助手。
 
@@ -54,7 +56,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅或微信支付需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
 
-> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
+> 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元。
 
 向导会根据当前项目保留「每包」或「每月」和可用渠道。月订阅与微信支付可单独开启。支付宝、微信支付共用人民币价格，Creem 使用美元。工具预检和生成时会分别核对项目设置。两次返回的 `offer.pack` 在上例中都是 20，单位由 `billing` 决定。
 

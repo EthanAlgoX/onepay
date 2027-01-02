@@ -309,6 +309,11 @@ const discovery = canonical
       )
       .join('')
   : '';
+// One immutable release target per deployment. Never forward query parameters,
+// headers or authentication from the Site to the download host.
+const cliRedirect = publicBeta
+  ? `  if(path==='/cli.tgz' && (req.method==='GET'||req.method==='HEAD'))return new Response(null,{status:302,headers:{Location:'https://github.com/EthanAlgoX/onepay/releases/download/v1.0.0/cli.tgz','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});\n`
+  : '';
 const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"
   : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
@@ -326,7 +331,7 @@ import {rewrite} from '../../onepay/rewrite';
 export const dynamic='force-dynamic';
 async function dispatch(req:Request) {
   const path=new URL(req.url).pathname;
-${discovery}  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
+${discovery}${cliRedirect}  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
   ${call}
 }
 export const GET=dispatch;

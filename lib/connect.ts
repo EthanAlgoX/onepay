@@ -128,6 +128,8 @@ async function planConnection(opts: ConnectOptions, env: Partial<NodeJS.ProcessE
   if (options) source.prompt = options.pricing;
   const plan = prepareProject(source);
   if (credential.test(plan.route)) throw new ConnectIssue('credentials_found', '路由名称疑似包含凭据。');
+  if (opts.cloud && plan.framework !== 'next')
+    throw new ConnectIssue('local_only', 'Express 和 Hono 目前仅支持本机模拟，未连接云端项目。');
   const binding: Binding = options ? await validateCloud(plan.offer, env, options) : 'local';
   return { source, plan, binding, output };
 }
@@ -143,6 +145,7 @@ export async function checkConnectProject(
     return {
       ready: true,
       mode: binding === 'local' ? 'local' : 'cloud',
+      framework: plan.framework,
       route: plan.route,
       offer: plan.offer,
       ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),
@@ -151,7 +154,7 @@ export async function checkConnectProject(
       identity: plan.userModule ? 'server' : 'browser',
       nextStep:
         '尚未写入文件。确认路由和定价后，可用相同指令生成副本。' +
-        (plan.bridge ? '' : '生成后请按副本说明手动接入 OnePayBridge。') +
+        (plan.bridge ? '' : '生成后请按副本说明接入同源购买弹窗。') +
         (plan.userModule ? '' : '当前身份基于浏览器 Cookie，仅供演示。'),
     };
   } catch (err) {
@@ -174,7 +177,7 @@ export async function checkConnectProject(
       error: {
         code: 'incompatible_project',
         message:
-          '请在本地用 inspect 检查 Next.js 工程、身份模块和静态 POST 路由。多个入口时请预选一个路由。',
+          '请用 inspect 检查 Next.js、Express 或 Hono 项目和静态 POST 接口。多个入口时请预选一个路由。',
       },
     };
   }
@@ -189,7 +192,7 @@ export async function connectProject(
   const checked = verifyProject(output);
   const nextSteps = [
     '先审阅副本的 package.json、业务代码和 onepay/README.md。在无密钥环境中安装依赖。',
-    ...(copy.bridge ? [] : ['按副本说明手动接入 OnePayBridge，或前往 /onepay 测试购买。']),
+    ...(copy.bridge ? [] : ['按副本说明接入同源购买弹窗，或前往 /onepay 测试购买。']),
     binding === 'local'
       ? '在副本目录清除云端、本机同步和沙箱配置，仅在本机启动开发服务器。'
       : '仅给已审阅的可信副本在服务端运行时注入相同的 ONEPAY_CLOUD_URL、ONEPAY_CLOUD_KEY 和所需站点令牌。仅在本机启动。',
@@ -197,6 +200,7 @@ export async function connectProject(
   ];
   return {
     mode: binding === 'local' ? 'local' : 'cloud',
+    framework: copy.framework,
     route: checked.route as string,
     offer: copy.offer,
     ...(binding !== 'local' && binding.billing ? { billing: binding.billing } : {}),

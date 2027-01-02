@@ -231,6 +231,16 @@
   background: linear-gradient(130deg, #1a1a37, #27264c);
   color: #f3f1ff;
 }
+.ai-install .ai-snippet code {
+  max-width: 100%;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.ai-install .ai-snippet code span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .ai-install .ai-snippet button {
   background: #6954ff;
   color: #fff;

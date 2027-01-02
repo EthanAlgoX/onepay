@@ -30,6 +30,7 @@ import s from './connect.module.css';
 
 const samplePrompt = '每人免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 type Inspection = {
+  framework: 'next' | 'express' | 'hono';
   app: string;
   routes: string[];
   skippedRoutes: { file: string; reason: string }[];
@@ -68,8 +69,7 @@ function chooseFiles(list: FileList): Folder {
     name = '';
   for (const file of Array.from(list)) {
     const [root, ...parts] = file.webkitRelativePath.split('/');
-    if (!root || !parts.length || (name && name !== root))
-      throw Error('请选择单个 Next.js 项目根目录。');
+    if (!root || !parts.length || (name && name !== root)) throw Error('请选择单个应用的根目录。');
     name = root;
     const valid = [root, ...parts].every((part) => {
       const n = part.normalize('NFKC');
@@ -98,7 +98,7 @@ function chooseFiles(list: FileList): Folder {
     if (files.length > 600 || size > 12 * 1024 * 1024)
       throw Error('筛选后超过 600 个文件或 12 MiB，请改用命令行接入。');
   }
-  if (!names.has('package.json')) throw Error('没有找到 package.json，请选择 Next.js 应用所在的目录。');
+  if (!names.has('package.json')) throw Error('没有找到 package.json，请选择应用所在的目录。');
   return { name, files, excluded: list.length - files.length, size };
 }
 
@@ -232,7 +232,10 @@ export default function Connect() {
       data.set('sample', own ? '0' : '1');
       data.set('route', action === 'inspect' ? '' : route);
       data.set('prompt', action === 'inspect' ? '' : prompt.trim());
-      data.set('userModule', action === 'inspect' ? '' : userModule.trim());
+      data.set(
+        'userModule',
+        action === 'inspect' || inspection?.framework !== 'next' ? '' : userModule.trim(),
+      );
       for (const item of approved.current) {
         data.append('file', item.file, item.file.name);
         data.append('path', item.path);
@@ -317,7 +320,7 @@ export default function Connect() {
         <div className={s.heading}>
           <div>
             <h1>给已有项目接入收费</h1>
-            <p>选择一个 Next.js 服务端功能，用一句话配置次数包。生成独立副本，保留原项目。</p>
+            <p>选择一个 Next.js、Express 或 Hono 接口，用一句话配置次数包。生成独立副本，保留原项目。</p>
           </div>
           <a
             className="btn secondary"
@@ -364,7 +367,7 @@ export default function Connect() {
                     </small>
                   </>
                 ) : (
-                  <small>选择含 package.json 的 Next.js App Router + TypeScript 目录。</small>
+                  <small>选择含 package.json 的 Next.js、Express 或 Hono 项目。</small>
                 )}
                 <button
                   className="btn secondary"
@@ -429,7 +432,13 @@ export default function Connect() {
                 <dl>
                   <div>
                     <dt>应用目录</dt>
-                    <dd>{inspection.app}</dd>
+                    <dd>
+                      {inspection.framework === 'next'
+                        ? inspection.app
+                        : inspection.framework === 'hono'
+                          ? 'Hono'
+                          : 'Express'}
+                    </dd>
                   </div>
                   <div>
                     <dt>文件</dt>
@@ -506,7 +515,9 @@ export default function Connect() {
             </label>
             {inspection && !inspection.routes.length && (
               <Notices
-                items={['请使用静态 /api/…/route.ts，并导出处理文本或 JSON 的 POST 函数。']}
+                items={[
+                  '请使用静态 /api/... POST 接口。Next.js 请导出 POST，Express 或 Hono 请用 app.post 注册内联处理函数。',
+                ]}
                 urgent
               />
             )}
@@ -544,22 +555,31 @@ export default function Connect() {
             ) : (
               <Notices items={[promptError]} urgent />
             )}
-            <label className={s.field}>
-              服务端身份模块（选填）
-              <input
-                placeholder="例如 src/lib/server-user.ts"
-                value={userModule}
-                disabled={!!busy}
-                onChange={(e) => {
-                  resetPlan();
-                  setModule(e.target.value);
-                }}
-              />
-            </label>
-            <small className={s.helper}>
-              填写相对项目根目录的路径。导出 userFor(req) 返回已认证用户 ID 或
-              null。留空将使用浏览器演示身份。
-            </small>
+            {inspection && inspection.framework !== 'next' ? (
+              <small className={s.helper}>
+                Express 和 Hono 使用本机浏览器演示身份，仅支持模拟次数包。
+              </small>
+            ) : (
+              <>
+                {' '}
+                <label className={s.field}>
+                  服务端身份模块（选填）
+                  <input
+                    placeholder="例如 src/lib/server-user.ts"
+                    value={userModule}
+                    disabled={!!busy}
+                    onChange={(e) => {
+                      resetPlan();
+                      setModule(e.target.value);
+                    }}
+                  />
+                </label>
+                <small className={s.helper}>
+                  填写相对项目根目录的路径。导出 userFor(req) 返回已认证用户 ID 或
+                  null。留空将使用浏览器演示身份。
+                </small>
+              </>
+            )}
             {error && inspection && !plan && <Notices items={[error]} urgent />}
             <button
               className="btn primary block"
