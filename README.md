@@ -6,6 +6,7 @@
   <a href="https://ethanalgox.github.io/onepay/"><strong>免登录体验</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="https://onepay.runs-at.dev/">官网</a> ·
+  <a href="https://onepay.runs-at.dev/docs">开发者文档</a> ·
   <a href="docs/connect.md">接入手册</a> ·
   <a href="README.en.md">English</a>
 </p>
@@ -141,6 +142,23 @@ npm run showcase
 | [![为 Cursor 生成本机工作区命令和收费指令](docs/images/ai-integrations.png)](docs/images/ai-integrations.png) | [![云端接入向导展示从余额不足到重试扣次的七步记录](docs/images/developer-flow.png)](docs/images/developer-flow.png) |
 
 [商户工作台](https://onepay.runs-at.dev/merchant) · [公开定价](https://onepay.runs-at.dev/pricing) · [开发者套餐](https://onepay.runs-at.dev/plans) · [用量统计](https://onepay.runs-at.dev/usage) · [经营分析](https://onepay.runs-at.dev/analytics) · [邀请返佣](https://onepay.runs-at.dev/referrals)
+
+### 分享支付链接，试一次优惠购买
+
+公网测试站 v1.3 支持把同一收银页发给多位体验者。买家无需注册或登录支付平台。
+
+1. 在[商户工作台](https://onepay.runs-at.dev/merchant#links)选中项目，展开 **支付链接与优惠码**，点 **创建支付链接**，再点 **复制链接**。
+2. 切换到 **优惠码**，创建 `WELCOME20`，减免 **20%**，名额设为 **1**。
+3. 用手机打开链接，选支付宝，输入优惠码并预览。默认价 **¥19.90 − ¥3.98 = ¥15.92**。确认模拟支付后，回工作台点 **刷新订单** 核对金额，点 **刷新列表** 查看剩余名额。
+
+<table>
+<tr><th>商户设置优惠与名额</th><th>买家确认实付金额</th></tr>
+<tr><td width="79%"><a href="docs/images/merchant-links.png"><img alt="链接使用两次，优惠码仅使用一次" src="docs/images/merchant-links.png"></a></td><td><a href="docs/images/link-preview.png"><img alt="手机预览支付宝模拟实付 15.92 元" src="docs/images/link-preview.png"></a></td></tr>
+</table>
+
+- **买家身份**　链接按浏览器 Cookie 区分匿名测试买家，无法给应用登录账号充值。需要指定用户时，请用[服务端 API 建单](https://onepay.runs-at.dev/docs#api)。
+- **优惠与退款**　仅成功订单占用名额，退款不返还。服务费按折后金额计算。[有效期、上限与停用](deploy/sites/public-beta.md#分享支付链接与设置优惠码)
+- **订阅和运营**　月订阅项目支持[按订单查找、期末取消和导出 CSV](https://onepay.runs-at.dev/docs#subscriptions)。运营员可在[全站大盘](deploy/sites/public-beta.md#全站运营大盘)按币种查看近 7 天或 30 天的付款和退款。
 
 ### 诊断、通知与报表
 

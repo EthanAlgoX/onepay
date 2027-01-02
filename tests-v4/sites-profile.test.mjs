@@ -41,7 +41,7 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.match(read('onepay/lib/agent-route.mjs'), /validRoute/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
-  for (const slug of ['demo', 'pricing', 'integrations', 'referrals'])
+  for (const slug of ['demo', 'pricing', 'integrations', 'docs', 'referrals'])
     assert.throws(() => read('app/' + slug + '/page.tsx'), { code: 'ENOENT' });
   assert.doesNotMatch(read('db/schema.ts'), /merchant_referrals/);
   assert.match(read('app/page.tsx'), /requireChatGPTUser\('\/'\)/);
@@ -58,12 +58,18 @@ test('a public Site requires login at the merchant route and provisions only on 
     assert.ok(account.includes('chatGPTSignInPath(destination.returnTo)'));
     assert.ok(account.includes('destination={destination}'));
   }
-  for (const page of ['app/page.tsx', 'app/pricing/page.tsx', 'app/integrations/page.tsx']) {
+  for (const page of [
+    'app/page.tsx',
+    'app/pricing/page.tsx',
+    'app/integrations/page.tsx',
+    'app/docs/page.tsx',
+  ]) {
     assert.doesNotMatch(read(page), /merchantEmail|requireChatGPTUser|redirect\(/);
   }
   assert.match(read('app/page.tsx'), /<Marketing\/>/);
   assert.match(read('app/pricing/page.tsx'), /<Marketing pricing\/>/);
   assert.match(read('app/integrations/page.tsx'), /<Integrations\/>/);
+  assert.match(read('app/docs/page.tsx'), /<Docs\/>/);
   assert.match(read('app/demo/page.tsx'), /merchantEmail/);
   assert.match(read('app/referrals/page.tsx'), /login\?next=referrals/);
   assert.match(read('db/schema.ts'), /referral_settlements/);
@@ -113,7 +119,12 @@ test('canonical links and sitemap use only the configured public origin and mark
   const route = sync('--public-beta');
   assert.match(route, /Sitemap: https:\/\/onepay\.example\/sitemap\.xml/);
   const urls = [...route.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]);
-  assert.deepEqual(urls, [origin + '/', origin + '/pricing', origin + '/integrations']);
+  assert.deepEqual(urls, [
+    origin + '/',
+    origin + '/pricing',
+    origin + '/integrations',
+    origin + '/docs',
+  ]);
   for (const url of urls) {
     const path = new URL(url).pathname;
     const page = read('app' + (path === '/' ? '' : path) + '/page.tsx');

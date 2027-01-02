@@ -14,7 +14,7 @@ if (process.argv.length !== (serviceGrants ? 5 : publicBeta ? 4 : 3))
 // Pick one trusted origin at build time. Never derive published URLs from request headers.
 const canonical =
   publicBeta && process.env.ONEPAY_PUBLIC_ORIGIN ? originOf(process.env.ONEPAY_PUBLIC_ORIGIN) : null;
-const publicPages = ['/', '/pricing', '/integrations'];
+const publicPages = ['/', '/pricing', '/integrations', '/docs'];
 function indexing(slug) {
   const data = { robots: { index: true, follow: true } };
   if (canonical) {
@@ -51,6 +51,8 @@ for (const file of [
   'cloud/edge/Diagnostics.tsx',
   'cloud/edge/Webhooks.tsx',
   'cloud/edge/Workspace.tsx',
+  'cloud/edge/PaymentLinks.tsx',
+  'cloud/edge/Subscriptions.tsx',
   'cloud/edge/MerchantSetup.tsx',
   'cloud/edge/onboarding.ts',
   'cloud/edge/StoreCard.tsx',
@@ -59,6 +61,10 @@ for (const file of [
         'cloud/edge/PublicHome.tsx',
         'cloud/edge/Marketing.tsx',
         'cloud/edge/Integrations.tsx',
+        'cloud/edge/Docs.tsx',
+        'cloud/edge/links.mjs',
+        'cloud/edge/dashboard.mjs',
+        'cloud/edge/subscriptions.mjs',
         'cloud/edge/Referrals.tsx',
         'cloud/edge/referrals.mjs',
         'cloud/edge/Developer.tsx',
@@ -108,6 +114,9 @@ const styles = [
         'webhooks.css',
         'marketing.css',
         'integrations.css',
+        'docs.css',
+        'links.css',
+        'subscriptions.css',
         'referrals.css',
         'access.css',
         'operations.css',
@@ -232,6 +241,13 @@ export default async function Demo(){
     `import Marketing from '../../onepay/cloud/edge/Marketing';
 export const metadata={title:'公开定价 · OnePay',description:'比较 Free 和 Pro，试算支付宝、微信支付和 Creem 的模拟服务费和净额。',...${indexing('/pricing')}};
 export default function Pricing(){return <Marketing pricing/>;}
+`,
+  );
+  await emit(
+    'app/docs/page.tsx',
+    `import Docs from '../../onepay/cloud/edge/Docs';
+export const metadata={title:'开发者文档 · OnePay',description:'从模拟支付到事件通知，查找 OnePay 的命令、API、SDK 和 MCP 接入示例。',...${indexing('/docs')}};
+export default function Documentation(){return <Docs/>;}
 `,
   );
   await emit(

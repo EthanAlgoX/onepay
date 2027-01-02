@@ -61,7 +61,7 @@ function Logo() {
   );
 }
 
-export function Header({ current }: { current: 'home' | 'pricing' | 'integrations' }) {
+export function Header({ current }: { current: 'home' | 'pricing' | 'integrations' | 'docs' }) {
   const [open, setOpen] = useState(false);
   return (
     <header
@@ -90,6 +90,9 @@ export function Header({ current }: { current: 'home' | 'pricing' | 'integration
             aria-current={current === 'integrations' ? 'page' : undefined}
           >
             AI 工具
+          </ProductLink>
+          <ProductLink href="/docs" aria-current={current === 'docs' ? 'page' : undefined}>
+            开发文档
           </ProductLink>
           <ProductLink href="/referrals">邀请返佣</ProductLink>
           <a href={github} rel="noreferrer" target="_blank">

@@ -222,6 +222,14 @@ export function createBook(project, state, origin, now = Date.now()) {
       channel: row.channel,
       currency: currency(row),
       amount: row.amount,
+      ...(row.linkId
+        ? {
+            linkId: row.linkId,
+            listAmount: row.listAmount,
+            discount: row.listAmount - row.amount,
+            ...(row.couponId ? { couponId: row.couponId } : {}),
+          }
+        : {}),
       pack: row.pack,
       remaining: row.remaining,
       status: row.status,
@@ -251,7 +259,9 @@ export function createBook(project, state, origin, now = Date.now()) {
       now,
     );
   }
-  function checkout(data, key) {
+  // Link pricing is calculated by the server in the payment transaction.
+  // Never accept a discount or amount in the SDK checkout request.
+  function checkout(data, key, pricing) {
     fields(data, ['customerId', 'channel']);
     identifier(key, 'Idempotency-Key');
     const { customerId, channel } = data;
@@ -266,12 +276,28 @@ export function createBook(project, state, origin, now = Date.now()) {
     active();
     if (!project.channels.includes(channel)) fail(403, 'channel_disabled', 'Channel disabled');
     if (monthly) requireNewPeriod(customerId);
+    const listAmount = currency(data) === 'CNY' ? offer.cny : offer.usd;
+    if (pricing) {
+      identifier(pricing.linkId, 'link ID');
+      if (pricing.couponId) identifier(pricing.couponId, 'coupon ID');
+      check(
+        valid(pricing.discount, 0, listAmount - 1) &&
+          Boolean(pricing.discount) === Boolean(pricing.couponId),
+      );
+    }
     const row = {
       id: 'ord_' + hex(),
       customerId,
       channel,
       idem: key,
-      amount: currency(data) === 'CNY' ? offer.cny : offer.usd,
+      amount: listAmount - (pricing?.discount ?? 0),
+      ...(pricing
+        ? {
+            linkId: pricing.linkId,
+            listAmount,
+            ...(pricing.couponId ? { couponId: pricing.couponId } : {}),
+          }
+        : {}),
       ...(monthly ? { billing: 'monthly' } : {}),
       pack: offer.pack,
       bps: feeBps,

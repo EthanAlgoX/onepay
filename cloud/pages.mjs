@@ -136,6 +136,8 @@ form{display:grid;gap:10px;margin-top:20px}
 .help{max-width:340px;margin:12px auto 20px}
 `;
 
+export { escape as escapeHtml, page as billingPage, checkoutStyles };
+
 const statuses = {
   pending: ['确认模拟订单', '确认后只会增加测试额度。无需登录支付平台，也不会扣款。'],
   paid: ['模拟支付成功', '次数包已到账。请返回原应用查看余额，或继续刚才的任务。'],

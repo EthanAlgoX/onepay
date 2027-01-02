@@ -23,6 +23,7 @@ const titles = {
   '/demo': '交互演示 · OnePay',
   '/pricing': '公开定价 · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
+  '/docs': '开发者文档 · OnePay',
 };
 const healthy = { ok: true, mode: 'test', planMode: 'mock', storage: 'd1' };
 function fixture(url) {
@@ -54,7 +55,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 18);
+  assert.equal(new Set(calls).size, 20);
 });
 
 test('validates both domains before issuing any requests', async () => {

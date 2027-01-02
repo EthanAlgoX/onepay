@@ -1235,3 +1235,267 @@ test('concurrent payments, approvals and refunds emit once in ledger order, diag
   assert.equal((await summary()).fees.receipts.length, 1);
   assert.equal((await summary()).fees.buckets.USD.credit, 5);
 });
+
+const newLink = { action: 'link', revision: 0, days: 7, limit: 3 };
+const newCoupon = { action: 'coupon', revision: 1, days: 1, limit: 1, code: 'Launch25', percentOff: 25 };
+async function storefront(db, url) {
+  let cookie = '';
+  async function send(form, source = origin) {
+    const req = new Request(url, {
+      method: form ? 'POST' : 'GET',
+      headers: {
+        cookie,
+        ...(form ? { origin: source, 'content-type': 'application/x-www-form-urlencoded' } : {}),
+      },
+      body: form ? new URLSearchParams(form) : undefined,
+    });
+    const response = await publicApi(req, db, undefined, parsePrompt);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    assert.match(response.headers.get('x-robots-tag'), /noindex/);
+    assert.equal(response.headers.get('referrer-policy'), 'strict-origin');
+    const html = await response.text();
+    assert.doesNotMatch(html, /op_(?:test|ops|hook)_|customerId|guest_|checkout\/|lnk_|cpn_|<script/i);
+    return { status: response.status, html, cookie: response.headers.get('set-cookie') };
+  }
+  const first = await send();
+  assert.equal(first.status, 200);
+  assert.match(
+    first.cookie,
+    /^__Host-onepay-guest=[a-f0-9]{64}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/,
+  );
+  cookie = first.cookie.split(';')[0];
+  const preview = async (channel = 'creem', code = '') => {
+    const response = await send({ action: 'preview', channel, code });
+    assert.equal(response.status, 200);
+    const fields = Object.fromEntries(
+      [...response.html.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((m) => [
+        m[1],
+        m[2],
+      ]),
+    );
+    assert.ok(fields.ticket);
+    return { html: response.html, confirm: { ...fields, action: 'confirm' } };
+  };
+  return { send, first, preview };
+}
+
+test('link management checks merchant, stale revision, codes, caps and SDK boundaries', async (t) => {
+  const { merchant, api, pid, apiKey, db } = await fixture(t);
+  const endpoint = consolePath + '/' + pid + '/links';
+  assert.equal((await api(endpoint)).status, 401);
+  assert.equal((await merchant('/links', newLink, 'other')).status, 404);
+  assert.equal((await api(endpoint, newLink, { who: owner, source: 'https://other.test' })).status, 403);
+  for (const bad of [
+    { days: 365 },
+    { days: 1.5 },
+    { limit: 0 },
+    { limit: 101 },
+    { token: hex() },
+    { url: origin },
+    { code: 'bad' },
+  ])
+    assert.equal((await merchant('/links', { ...newLink, ...bad })).status, 400);
+  const race = await Promise.all([merchant('/links', newLink), merchant('/links', newLink)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  const result = (await merchant('/links')).data;
+  assert.equal(result.links.length, 1);
+  assert.match(
+    result.links[0].url,
+    /^https:\/\/onepay\.example\.test\/pay\/prj_[a-f0-9]{32}\.[a-f0-9]{48}$/,
+  );
+  assert.doesNotMatch(JSON.stringify(result), /secret|token|op_test/);
+  for (const bad of [
+    { code: '2bad' },
+    { code: apiKey },
+    { code: '<script>' },
+    { percentOff: 1.5 },
+    { percentOff: 91 },
+    { percentOff: 0 },
+  ])
+    assert.equal((await merchant('/links', { ...newCoupon, ...bad })).status, 400);
+  assert.equal((await merchant('/links', newCoupon)).data.coupons[0].code, 'LAUNCH25');
+  assert.equal((await merchant('/links', { ...newCoupon, revision: 2, code: 'launch25' })).status, 409);
+  // A backend request carries no browser Origin. Check the body validator itself.
+  const forged = await publicApi(
+    new Request(origin + '/v1/checkouts', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + apiKey,
+        'idempotency-key': 'fake',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ channel: 'alipay', customerId: 'abc', discount: 300 }),
+    }),
+    db,
+    undefined,
+    parsePrompt,
+  );
+  assert.equal(forged.status, 400);
+  assert.equal((await forged.json()).error.code, 'invalid_request');
+  for (let revision = 2; revision <= 24; revision++)
+    assert.equal((await merchant('/links', { ...newLink, revision })).status, 200);
+  assert.equal((await merchant('/links', { ...newLink, revision: 25 })).status, 409);
+});
+
+test('quotes do not write, leak valid codes or accept a changed price, channel, browser or origin', async (t) => {
+  const { merchant, db, sql } = await fixture(t);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  await merchant('/links', newCoupon);
+  const read = () => sql.prepare('SELECT state,revision FROM projects').get();
+  const before = read();
+  const { send, preview, first } = await storefront(db, url);
+  const stranger = await storefront(db, url);
+  assert.doesNotMatch(first.html, /LAUNCH25|微信支付/);
+  const { confirm, html } = await preview('creem', ' launch25 ');
+  assert.match(html, /US\$3\.74/);
+  assert.match(html, /−US\$1\.25/);
+  assert.equal((await send(confirm, 'https://other.test')).status, 403);
+  assert.equal((await stranger.send(confirm)).status, 400);
+  for (const change of [
+    { amount: '1' },
+    { customerId: 'buyer' },
+    { channel: 'alipay' },
+    { ticket: hex() },
+    { code: '' },
+  ])
+    assert.equal((await send({ ...confirm, ...change })).status, 400);
+  assert.equal(
+    (
+      await send([
+        ['action', 'preview'],
+        ['channel', 'creem'],
+        ['channel', 'alipay'],
+      ])
+    ).status,
+    400,
+  );
+  assert.equal((await send({ action: 'preview', channel: 'alipay', code: 'UNKNOWN' })).status, 409);
+  assert.equal((await send({ action: 'preview', channel: 'wechat' })).status, 400);
+  assert.deepEqual(read(), before);
+  sql.exec("UPDATE projects SET offer=json_set(offer,'$.usd',399)");
+  assert.equal((await send(confirm)).status, 400);
+  assert.deepEqual(read(), before);
+});
+
+test('a replayed confirmation issues one discounted order and one pair of events, refund keeps quotas used', async (t) => {
+  const { db, merchant, api, cookie } = await fixture(t);
+  await merchant('/webhooks', { revision: 0, action: 'enable' });
+  const { url } = (await merchant('/links', { ...newLink, limit: 1 })).data.links[0];
+  await merchant('/links', newCoupon);
+  const { send, preview } = await storefront(db, url);
+  const { confirm } = await preview('alipay', 'launch25');
+  const results = await Promise.all([send(confirm), send(confirm), send(confirm)]);
+  assert.ok(results.every((r) => r.status === 200 && r.html === results[0].html));
+  assert.match(results[0].html, /¥14\.92/);
+  const orders = (await merchant()).data.orders;
+  assert.equal(orders.length, 1);
+  const [order] = orders;
+  assert.deepEqual(
+    [order.listAmount, order.discount, order.amount, order.fee, order.net, order.remaining],
+    [1990, 498, 1492, 15, 1477, 20],
+  );
+  const hooks = (await merchant('/webhooks')).data.events.map((e) => e.event);
+  assert.deepEqual(
+    hooks.map((e) => [e.type, e.data.amount]),
+    [
+      ['order.paid', 1492],
+      ['order.created', 1492],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(hooks), /LAUNCH25|guest_|lnk_|cpn_|\/pay\//);
+  const dashboard = async () =>
+    (await api('/ops-api/dashboard', undefined, { cookie })).data.rows.find(
+      (r) => r.channel === 'alipay' && r.placed,
+    );
+  assert.equal((await dashboard()).fee, 15);
+  assert.equal((await send()).status, 409);
+  assert.equal((await merchant('/refund', { id: order.id })).status, 200);
+  assert.match((await send(confirm)).html, /已模拟退款/);
+  const activity = await dashboard();
+  assert.deepEqual([activity.gross, activity.refunded, activity.fee], [1492, 1492, 0]);
+  const { coupons, links } = (await merchant('/links')).data;
+  assert.deepEqual(
+    [coupons[0].used, links[0].used, coupons[0].status, links[0].status],
+    [1, 1, 'full', 'full'],
+  );
+});
+
+test('two buyers on separate links compete for the last coupon and can retry at list price', async (t) => {
+  const { db, merchant } = await fixture(t);
+  const link = async (revision) =>
+    (await merchant('/links', { ...newLink, revision })).data.links[0].url;
+  const a = await storefront(db, await link(0));
+  await merchant('/links', newCoupon);
+  const b = await storefront(db, await link(2));
+  const c = (await a.preview('creem', 'Launch25')).confirm;
+  const d = (await b.preview('alipay', 'Launch25')).confirm;
+  const results = await Promise.all([a.send(c), b.send(d)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const loser = results[0].status === 409 ? a : b;
+  const full = await loser.preview('creem');
+  assert.match(full.html, /US\$4\.99/);
+  assert.equal((await loser.send(full.confirm)).status, 200);
+  const { coupons, links } = (await merchant('/links')).data;
+  assert.deepEqual([coupons[0].used, ...links.map((l) => l.used)], [1, 1, 1]);
+  assert.equal((await merchant()).data.orders.filter((o) => o.couponId).length, 1);
+});
+
+test('pausing the project, expiry and revocation stop outstanding previews without consuming slots', async (t) => {
+  const { db, merchant, sql } = await fixture(t);
+  const link = (await merchant('/links', newLink)).data.links[0];
+  const coupon = (await merchant('/links', newCoupon)).data.coupons[0];
+  const { send, preview } = await storefront(db, link.url);
+  const { confirm } = await preview('creem', 'Launch25');
+  await merchant('/status', { enabled: false });
+  assert.equal((await send(confirm)).status, 409);
+  await merchant('/status', { enabled: true });
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 600001);
+  assert.equal((await send(confirm)).status, 409);
+  t.mock.restoreAll();
+  const fresh = (await preview('creem', 'Launch25')).confirm;
+  assert.equal(
+    (await merchant('/links', { action: 'disable', revision: 2, id: coupon.id })).status,
+    200,
+  );
+  assert.equal((await send(fresh)).status, 409);
+  const regular = (await preview()).confirm;
+  sql.exec("UPDATE projects SET state=json_set(state,'$.paymentLinks[0].expiresAt',0)");
+  assert.equal((await send(regular)).status, 409);
+  assert.equal((await merchant('/links')).data.links[0].status, 'expired');
+  assert.equal((await merchant('/links', { action: 'disable', revision: 3, id: link.id })).status, 200);
+  assert.equal((await send(regular)).status, 409);
+  assert.equal((await merchant()).data.orders.length, 0);
+});
+
+test('mobile monthly link identifies the same browser across channels and feeds the subscription manager', async (t) => {
+  const { api, db } = await fixture(t);
+  const {
+    data: { project },
+  } = await api(
+    consolePath,
+    {
+      name: '<script>alert(1)</script>',
+      prompt: '终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元',
+    },
+    { who: owner },
+  );
+  const route = (slug, body) => api(consolePath + '/' + project.id + '/' + slug, body, { who: owner });
+  const { url } = (await route('links', newLink)).data.links[0];
+  const { first, send, preview } = await storefront(db, url);
+  assert.match(first.html, /&lt;script&gt;/);
+  const original = (await preview('wechat')).confirm;
+  assert.equal((await send(original)).status, 200);
+  const other = (await preview('creem')).confirm;
+  assert.equal((await send(other)).status, 409);
+  const { items } = (await route('subscriptions')).data;
+  assert.equal(items.length, 1);
+  assert.equal(items[0].channel, 'wechat');
+  assert.equal(
+    (await route('subscriptions', { action: 'cancel', orderId: items[0].orderId })).status,
+    200,
+  );
+  assert.equal((await send(other)).status, 409);
+  assert.equal((await route('links')).data.links[0].used, 1);
+});

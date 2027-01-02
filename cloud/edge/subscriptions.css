@@ -1,0 +1,93 @@
+.op-subscriptions {
+  margin-bottom: 14px;
+  padding-block: 18px;
+  scroll-margin-top: 16px;
+}
+.op-subscriptions > .sub,
+.op-subscriptions .note:not(:empty) {
+  margin-top: 10px;
+}
+.op-sub-tools,
+.op-subscriptions article {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+}
+.op-sub-tools {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin-top: 18px;
+}
+.op-sub-tools input {
+  margin: 0;
+}
+.op-sub-caption {
+  margin: 12px 0;
+  gap: 4px 16px;
+}
+.op-subscriptions article {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 96px;
+  border-top: 1px solid var(--edge);
+  padding-block: 14px;
+}
+.op-subscriptions article .actions {
+  gap: 8px;
+}
+.op-subscriptions article code {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.84rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.op-subscriptions article[data-status='cancelled'] small {
+  color: #4935c8;
+  background: #efedff;
+}
+.op-subscriptions article:is([data-status='expired'], [data-status='refunded']) small {
+  color: var(--muted);
+  background: #f2f3f8;
+}
+.op-sub-soon {
+  color: #855400;
+  background: #fff4da;
+  border-radius: 9px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+.op-sub-pages {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+@media (max-width: 830px) {
+  .op-subscriptions article {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .op-subscriptions article > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 670px) {
+  .op-sub-tools {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .op-sub-tools input {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .op-sub-tools select {
+    max-width: 100%;
+  }
+  .op-subscriptions h2 {
+    font-size: 1.08rem;
+  }
+}
+@media (max-width: 450px) {
+  .op-sub-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op-subscriptions article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

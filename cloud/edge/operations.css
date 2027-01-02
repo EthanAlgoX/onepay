@@ -429,3 +429,146 @@
     background-position: right 5px center;
   }
 }
+
+/* Global operator metrics are separate from the paged project list. */
+.ops-dashboard .ops-scope {
+  justify-content: flex-start;
+}
+.ops-dashboard .ops-scope p {
+  margin-left: auto;
+}
+.ops-dashboard-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1.6fr) minmax(315px, 1fr);
+}
+.ops-daily {
+  display: flex;
+  align-items: stretch;
+  height: 154px;
+  margin: 10px 0 5px;
+  border-bottom: 1px solid var(--edge);
+  background: linear-gradient(to bottom, var(--edge) 1px, transparent 1px) top / 100% 25%;
+}
+.ops-daily button {
+  flex: 1;
+  padding: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 5px 5px 0 0;
+}
+.ops-daily button[aria-pressed='true'] {
+  background: #5a46ea0e;
+  box-shadow: inset 0 -3px 0 var(--brand);
+}
+.ops-daily span {
+  display: block;
+  width: 74%;
+  max-width: 36px;
+  background: #aea4f8;
+  border-radius: 5px 5px 0 0;
+}
+.ops-daily button:is([aria-pressed='true'], :hover, :focus-visible) span {
+  background: var(--brand);
+}
+.ops-day-summary {
+  border-top: 1px solid var(--edge);
+  gap: 9px;
+  padding-top: 14px;
+}
+.ops-day-summary p {
+  flex-basis: 100%;
+}
+.ops-day-summary b,
+.ops-channel b {
+  color: #4231b2;
+  font-size: 0.94rem;
+}
+.ops-share {
+  margin: 10px 0;
+  height: 7px;
+  border-radius: 9px;
+  background: #f0edff;
+}
+.ops-share span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+}
+.ops-channel + .ops-channel {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.ops-dashboard-tasks {
+  margin-top: 16px;
+}
+.ops-dashboard-tasks dl {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.ops-dashboard-tasks dl div {
+  padding: 12px;
+  background: #f7f7fb;
+  border-radius: 12px;
+}
+.ops-dashboard-tasks dd {
+  margin: 5px 0 0;
+  font-size: 1.15rem;
+  font-weight: 650;
+  color: #262342;
+  overflow-wrap: anywhere;
+}
+.ops-dashboard-tasks dl div:nth-child(n + 4) {
+  background: #f1efff;
+}
+.ops-dashboard-tasks dl div:nth-child(n + 4) dd {
+  color: #4734bf;
+}
+@media (max-width: 800px) {
+  .ops-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ops-dashboard-tasks dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ops-dashboard .ops-scope p {
+    margin-left: 0;
+  }
+}
+@media (max-width: 620px) {
+  .ops .head .ops-main-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .ops-dashboard .ops-scope .actions {
+    min-width: 0;
+  }
+  .ops-dashboard .ops-scope p {
+    flex-basis: 100%;
+    font-size: 0.81rem;
+  }
+  .ops-dashboard .ops-overview .card:first-child {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ops-dashboard .ops-overview .card:first-child .sum {
+    text-align: right;
+  }
+}
+@media (max-width: 445px) {
+  .ops-dashboard-tasks dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ops-dashboard .ops-scope button {
+    font-size: 0.8rem;
+    padding-inline: 0;
+  }
+}

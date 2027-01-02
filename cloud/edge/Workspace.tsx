@@ -4,6 +4,8 @@ import StoreCard from './StoreCard';
 import MerchantSetup from './MerchantSetup';
 import Diagnostics from './Diagnostics';
 import Webhooks from './Webhooks';
+import Subscriptions from './Subscriptions';
+import PaymentLinks from './PaymentLinks';
 import { agentPrompt, hasCredential, offerText, type Project as TestProject } from './onboarding';
 import { readOffer } from './quote';
 
@@ -16,6 +18,8 @@ type Order = {
   id: string;
   status: 'paid' | 'pending' | 'refunded' | 'cancelled';
   customerId: string;
+  linkId?: string;
+  discount?: number;
   createdAt: string;
   amount: number;
   currency: 'CNY' | 'USD';
@@ -1012,6 +1016,17 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               {shared && !monthly && (
                 <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />
               )}
+              {shared && (
+                <PaymentLinks key={'links-' + p.id} id={p.id} busy={busy} enabled={p.enabled} />
+              )}
+              {shared && monthly && (
+                <Subscriptions
+                  key={'subs-' + p.id}
+                  id={p.id}
+                  busy={busy}
+                  onRefresh={() => void work(() => load(id))}
+                />
+              )}
               {shared && <Diagnostics key={'diag-' + p.id} id={p.id} busy={busy} />}
               {shared && <Webhooks key={'hooks-' + p.id} id={p.id} busy={busy} />}
               {shared && <PublicSdkGuide />}
@@ -1241,7 +1256,8 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                       </b>{' '}
                       <small>{labels[o.status]}</small>
                       <p className="sub">
-                        {o.customerId} ·{' '}
+                        {o.linkId ? '支付链接 · ' + o.linkId.slice(-6) : o.customerId} ·{' '}
+                        {!!o.discount && <>已优惠 {money(o.currency, o.discount)} · </>}
                         {new Date(o.createdAt).toISOString().slice(0, 16).replace('T', ' ')} UTC
                       </p>
                       <details>

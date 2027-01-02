@@ -47,7 +47,7 @@ try {
         links.some(({ resolved }) => resolved === base + route),
         route,
       );
-    const servicePaths = ['/login', '/signup', '/demo', '/referrals', '/developer'];
+    const servicePaths = ['/login', '/signup', '/demo', '/referrals', '/developer', '/docs'];
     if (path !== '/integrations/') servicePaths.push('/plans', '/merchant', '/ops');
     for (const route of servicePaths)
       assert.ok(

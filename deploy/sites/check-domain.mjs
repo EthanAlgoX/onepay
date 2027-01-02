@@ -4,6 +4,7 @@ const pages = {
   '/': 'OnePay · 一句话给 AI 应用接入收费',
   '/pricing': '公开定价 · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
+  '/docs': '开发者文档 · OnePay',
   '/demo': '交互演示 · OnePay',
 };
 

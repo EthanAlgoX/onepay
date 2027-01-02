@@ -20,6 +20,9 @@ import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
+import { dashboard } from './dashboard.mjs';
+import { subscriptions } from './subscriptions.mjs';
+import { merchantLinks, payLink } from './links.mjs';
 import { explore } from './explorer.mjs';
 import { diagnose } from './diagnostics.mjs';
 import { merchantHooks, relayRoute } from './webhooks.mjs';
@@ -189,6 +192,7 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  if (request.method === 'GET' && url.pathname === '/ops-api/dashboard') return dashboard(db);
   if (request.method === 'GET' && url.pathname === '/ops-api/referrals')
     return operatorReferrals(db, url, principal, actor);
   const referralAction = url.pathname.match(
@@ -240,6 +244,7 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
+    if (path.startsWith('/pay/')) return await payLink(request, db, url, headers);
     if (path.startsWith('/v1/webhooks/')) return json(await relayRoute(request, db, url));
     if (path.startsWith('/account/')) return await emailRoute(request, db, { ...config, hostedId });
     if (!path.startsWith('/console/') && !path.startsWith('/ops-api/'))
@@ -270,9 +275,14 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       if (post) fail(405, 'method_not_allowed', '经营分析仅支持查询。');
       return json(await merchantAnalytics(db, owner));
     }
-    const tools = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks)$/);
+    const tools = path.match(
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions)$/,
+    );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'links') return json(await merchantLinks(db, url.origin, owner, tools[1], data));
+      if (tools[2] === 'subscriptions')
+        return json(await subscriptions(db, url.origin, owner, tools[1], data));
       if (tools[2] === 'webhooks')
         return json(await merchantHooks(db, url.origin, owner, tools[1], data));
       if (!post) fail(405, 'method_not_allowed', '请使用 POST 请求。');

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { dashboardCSV, dashboardView, type dashboard } from './dashboard.mjs';
 import { ReferralPanel } from './Referrals';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
 
@@ -133,15 +134,284 @@ const auditNames: Record<string, string> = {
   rate: '调整费率',
 };
 const state = (p: Project) => (p.blocked ? '平台暂停' : p.enabled ? '运行中' : '商户暂停');
-function exportFees(projects: Project[]) {
-  const url = URL.createObjectURL(
-    new Blob([portfolioCSV(projects)], { type: 'text/csv;charset=utf-8' }),
-  );
+function downloadCSV(csv: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'onepay-fees-' + new Date().toISOString().slice(0, 10) + '.csv';
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+type DashboardData = Awaited<ReturnType<typeof dashboard>>;
+const chartMetrics = {
+  gross: '付款金额',
+  placed: '订单数',
+  paid: '付款笔数',
+  refunded: '退款金额',
+  fee: '服务费',
+};
+type Metric = keyof typeof chartMetrics;
+const channelNames: Record<string, string> = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
+
+function Dashboard({
+  report,
+  busy,
+  refresh,
+  back,
+}: {
+  report: DashboardData;
+  busy: boolean;
+  refresh: () => void;
+  back: () => void;
+}) {
+  const [range, setRange] = useState(7);
+  const [unit, setUnit] = useState<Unit>('CNY');
+  const [metric, setMetric] = useState<Metric>('gross');
+  const [day, setDay] = useState('');
+  const [exportError, setExportError] = useState(false);
+  const { overview } = report;
+  const { days, totals, breakdown } = dashboardView(report, range, unit);
+  const from = days[0].day;
+  const to = days[days.length - 1].day;
+  const active = days.find((d) => d.day === day) ?? days[days.length - 1];
+  const peak = Math.max(...days.map((d) => d[metric]));
+  const format = (value: number) =>
+    metric === 'placed' || metric === 'paid' ? value + ' 笔' : money(unit, value);
+  const conversion = totals.placed ? ((totals.paid / totals.placed) * 100).toFixed(1) + '%' : '—';
+  return (
+    <div className="ops-dashboard" aria-busy={busy}>
+      <div className="between">
+        <button className="link" disabled={busy} onClick={back}>
+          返回运营概览
+        </button>
+        <span className="kicker">
+          <span className="dot" />
+          模拟环境 · 不会真实扣款
+        </span>
+      </div>
+      <div className="between head">
+        <h1>全站大盘</h1>
+        <div className="actions">
+          <button disabled={busy} onClick={refresh}>
+            {busy ? '更新中…' : '刷新大盘'}
+          </button>
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => {
+              try {
+                downloadCSV(
+                  dashboardCSV(report, range, unit),
+                  `onepay-dashboard-${unit}-${from}-${to}.csv`,
+                );
+                setExportError(false);
+              } catch {
+                setExportError(true);
+              }
+            }}
+          >
+            导出大盘 CSV
+          </button>
+        </div>
+      </div>
+      {exportError && (
+        <p className="alert" role="alert">
+          导出失败，请刷新大盘后重试。
+        </p>
+      )}
+      <div className="ops-scope between">
+        <div className="actions" role="group" aria-label="大盘周期">
+          {[7, 30].map((n) => (
+            <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+              近 {n} 天
+            </button>
+          ))}
+        </div>
+        <div className="actions" role="group" aria-label="大盘币种">
+          {units.map((u) => (
+            <button key={u} aria-pressed={unit === u} onClick={() => setUnit(u)}>
+              {u}
+            </button>
+          ))}
+        </div>
+        <p className="sub">
+          {from} 至 {to} · 截至 {report.asOf.slice(11, 16)} UTC
+        </p>
+      </div>
+      <div className="ops-overview" aria-live="polite">
+        <div className="card">
+          <span>{unit} 付款金额</span>
+          <b className="sum">{money(unit, totals.gross)}</b>
+          <dl>
+            <div>
+              <dt>下单</dt>
+              <dd>{totals.placed} 笔</dd>
+            </div>
+            <div>
+              <dt>已付款</dt>
+              <dd>{totals.paid} 笔</dd>
+            </div>
+            <div>
+              <dt>待付款</dt>
+              <dd>{totals.pending} 笔</dd>
+            </div>
+            <div>
+              <dt>已取消</dt>
+              <dd>{totals.cancelled} 笔</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="card" data-currency={unit}>
+          <span>退款金额</span>
+          <b className="sum">{money(unit, totals.refunded)}</b>
+          <dl>
+            <div>
+              <dt>已退款</dt>
+              <dd>{totals.refunds} 笔</dd>
+            </div>
+            <div>
+              <dt>付款转化率</dt>
+              <dd>{conversion}</dd>
+            </div>
+          </dl>
+        </div>
+        <div className="card" data-currency={unit}>
+          <span>模拟服务费</span>
+          <b className="sum">{money(unit, totals.fee)}</b>
+          <dl>
+            <div>
+              <dt>商户净额</dt>
+              <dd>{money(unit, totals.gross - totals.refunded - totals.fee)}</dd>
+            </div>
+            <div>
+              <dt>付款未退</dt>
+              <dd>{totals.paid - totals.refunds} 笔</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <p className="sub ops-help">
+        按订单创建日（UTC）统计所有项目。付款含后续退款，服务费按下单时费率逐笔计算并扣除退款对应费用。
+        CSV 按日、按渠道导出当前币种，金额单位为分。
+      </p>
+      <div className="ops-dashboard-grid">
+        <section className="card stack">
+          <div className="between">
+            <h2>每日趋势</h2>
+            <select
+              aria-label="趋势指标"
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as Metric)}
+            >
+              {Object.entries(chartMetrics).map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="between sub">
+              <span>{peak ? '最高 ' + format(peak) : '所选时段暂无' + chartMetrics[metric]}</span>
+              <span>{unit}</span>
+            </div>
+            <div className="ops-daily" role="group" aria-label={'每日' + chartMetrics[metric]}>
+              {days.map((d) => (
+                <button
+                  key={d.day}
+                  aria-label={d.day + ' ' + format(d[metric])}
+                  aria-pressed={d.day === active.day}
+                  title={d.day + ' · ' + format(d[metric])}
+                  onClick={() => setDay(d.day)}
+                >
+                  <span
+                    style={{ height: d[metric] ? Math.max(2, (d[metric] / peak) * 100) + '%' : 0 }}
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="between sub">
+              <span>{from.slice(5)}</span>
+              <span>{to.slice(5)}</span>
+            </div>
+          </div>
+          <div className="between ops-day-summary" aria-live="polite">
+            <select aria-label="查看日期" value={active.day} onChange={(e) => setDay(e.target.value)}>
+              {days.map((d) => (
+                <option key={d.day}>{d.day}</option>
+              ))}
+            </select>
+            <b>
+              {chartMetrics[metric]} {format(active[metric])}
+            </b>
+            <p className="sub">
+              下单 {active.placed} 笔 · 付款 {money(unit, active.gross)} · 退款{' '}
+              {money(unit, active.refunded)} · 服务费 {money(unit, active.fee)}
+            </p>
+          </div>
+        </section>
+        <section className="card stack">
+          <h2>渠道分布</h2>
+          <p className="sub">按 {unit} 付款金额占比</p>
+          {breakdown.map((channel) => {
+            const share = totals.gross ? (channel.gross / totals.gross) * 100 : 0;
+            return (
+              <div key={channel.channel} className="ops-channel">
+                <div className="between">
+                  <h3>{channelNames[channel.channel]}</h3>
+                  <b>
+                    {money(unit, channel.gross)} · {totals.gross ? share.toFixed(1) + '%' : '—'}
+                  </b>
+                </div>
+                <div className="ops-share">
+                  <span style={{ width: share + '%' }} />
+                </div>
+                <p className="sub">
+                  下单 {channel.placed} 笔 · 付款 {channel.paid} 笔 · 退款 {channel.refunds} 笔
+                </p>
+                <p className="sub">
+                  退款 {money(unit, channel.refunded)} · 服务费 {money(unit, channel.fee)}
+                </p>
+              </div>
+            );
+          })}
+        </section>
+      </div>
+      <section className="card stack ops-dashboard-tasks">
+        <div className="between">
+          <h2>商户与运营待办</h2>
+          <span className="sub">全站当前状态 · 不受周期、币种和已加载项目数量影响</span>
+        </div>
+        <dl>
+          <div>
+            <dt>有项目的商户</dt>
+            <dd>{overview.merchants} 位</dd>
+          </div>
+          <div>
+            <dt>全部项目</dt>
+            <dd>{overview.projects} 个</dd>
+          </div>
+          <div>
+            <dt>暂停项目</dt>
+            <dd>{overview.paused} 个</dd>
+          </div>
+          <div>
+            <dt>店铺待审</dt>
+            <dd>{overview.storeReviews} 个</dd>
+          </div>
+          <div>
+            <dt>结算待审</dt>
+            <dd>{overview.settlementReviews} 笔</dd>
+          </div>
+          <div>
+            <dt>待对账项目</dt>
+            <dd>{overview.unposted} 个</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
+  );
 }
 
 function FeeLine({ p }: { p: Project }) {
@@ -577,6 +847,7 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
 
 export default function Operations() {
   const [page, setPage] = useState<Page | null>();
+  const [report, setReport] = useState<DashboardData | null>(null);
   const [referrals, setReferrals] = useState(false);
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
@@ -607,6 +878,7 @@ export default function Operations() {
     .sort((a, b) => compareProjects(a, b, sort));
   const active = visible.find((p) => p.id === selected) ?? visible[0];
   const reset = useCallback(() => {
+    setReport(null);
     setReferrals(false);
     setPage(null);
     select('');
@@ -636,6 +908,9 @@ export default function Operations() {
       running.current = false;
       setBusy(false);
     }
+  }
+  async function loadDashboard() {
+    setReport(await request<DashboardData>('dashboard'));
   }
   async function load(cursor?: string) {
     const readPage = (start?: string) =>
@@ -720,7 +995,7 @@ export default function Operations() {
         {warning && (
           <div role="alert" className="alert between">
             {warning}
-            <button disabled={busy} onClick={() => work(() => load(), true)}>
+            <button disabled={busy} onClick={() => work(report ? loadDashboard : () => load(), true)}>
               重新加载
             </button>
           </div>
@@ -769,6 +1044,16 @@ export default function Operations() {
               {busy ? '正在登录…' : '登录运营后台'}
             </button>
           </form>
+        ) : report ? (
+          <Dashboard
+            report={report}
+            busy={busy}
+            refresh={() => work(loadDashboard)}
+            back={() => {
+              setReport(null);
+              setWarning('');
+            }}
+          />
         ) : referrals ? (
           <>
             <button type="button" className="link" onClick={() => setReferrals(false)}>
@@ -784,7 +1069,10 @@ export default function Operations() {
             </div>
             <div className="between head">
               <h1>运营概览</h1>
-              <div className="actions">
+              <div className="actions ops-main-actions">
+                <button className="primary" disabled={busy} onClick={() => work(loadDashboard)}>
+                  全站大盘
+                </button>
                 <button
                   disabled={busy}
                   onClick={() => {
@@ -802,7 +1090,10 @@ export default function Operations() {
                   disabled={busy || !visible.length}
                   onClick={() => {
                     try {
-                      exportFees(visible);
+                      downloadCSV(
+                        portfolioCSV(visible),
+                        'onepay-fees-' + new Date().toISOString().slice(0, 10) + '.csv',
+                      );
                     } catch {
                       setWarning('导出失败，请刷新列表后重试。');
                     }

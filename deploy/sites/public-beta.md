@@ -15,6 +15,23 @@
 
 > 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
+## 分享支付链接与设置优惠码
+
+在[商户工作台](https://onepay.runs-at.dev/merchant#links)选择一个次数包或月订阅项目，打开 **支付链接与优惠码**。你可以先创建链接，稍后为同一项目的所有链接添加优惠码。
+
+| 设置 | 规则 |
+| --- | --- |
+| 支付链接 | 采用项目的渠道、币种和定价。任何拿到链接的人都可以匿名确认模拟订单，请只分享给测试者。停用后无法恢复 |
+| 优惠码 | 4 至 20 位英文字母和数字，字母开头，忽略大小写。每个项目内名称不可重复，单次使用一个码，减免 1% 至 90% 的整数比例 |
+| 数量与时限 | 每个测试项目累计最多 24 条链接、24 个优惠码。每项可选 1、7 或 30 天，有 1 至 100 个名额。项目仍受演示账本容量限制 |
+| 预览与确认 | 预览有效 10 分钟，名额在确认时检查。重复提交同一份确认只记一笔。链接和优惠码分别计数，退款不恢复名额 |
+
+用默认报价试一次。点 **创建支付链接** 并 **复制链接**，再创建减免 20% 的 `WELCOME20`。在另一个浏览器打开链接，选择渠道并输入优惠码。支付宝 ¥19.90 应显示 ¥15.92，Creem $4.99 应显示 $3.99。减免金额按分四舍五入，实付至少保留一分。无法减免时请移除优惠码。确认后可用订单号核对商户记录，服务费、事件和退款都采用折后金额。
+
+[![商户创建并查看链接和限量优惠码](../../docs/images/merchant-links.png)](https://onepay.runs-at.dev/docs#links)
+
+分享页 `/pay/…` 用有效期 90 天的同站浏览器 Cookie 区分匿名买家，每个项目使用不同的买家编号。换浏览器、换域名或清除 Cookie 会产生新身份。链接不会给应用账号或工作台的 CopyLab 示例买家充值。要为指定用户生成一笔独立订单，请在后端用 [API](https://onepay.runs-at.dev/docs#api) 创建 `/checkout/…`，仅交给对应买家。普通 API 订单不接受前端传入的折扣和金额。
+
 ## 一键验收模拟渠道
 
 在[商户工作台](https://onepay.runs-at.dev/merchant)打开项目，点 **一键验收全部渠道**，或点单个渠道重试。每个渠道使用独立临时账本，模拟用完试用额度、创建订单、付款、预留和扣除一次用量，再重复提交并核对余额。验收结果只在当前页面显示。它不会写入项目订单，也不验证外部支付账号或店铺。
@@ -37,7 +54,17 @@
 - **取消和退款**　点 **期末取消订阅** 后本期仍能使用。按订单退款则立即收回未用额度。存在未结清的任务预留时，请先完成或释放再退款。
 - **接入**　在[接入向导](https://onepay.runs-at.dev/developer)复制项目指令，让 Agent 核对渠道和计费周期。价格相同、项目配置不一致也会拒绝生成。月订阅和微信模拟需要当前 Sites 服务，使用 [`connect --cloud`](../../docs/connect.md) 绑定项目。单独运行本机工作台或 Node.js 门户仅支持支付宝和 Creem 次数包。
 
+### 查看订阅和期末取消
+
+选中月订阅项目，打开[订阅管理](https://onepay.runs-at.dev/merchant#subscriptions)。每位买家只显示最近一期已支付或已退款的订单。可用订单号或尾号查找，按状态或未来 7 天即将到期筛选，导出全部匹配记录的 CSV。列表和导出均隐藏买家编号。
+
+**期末取消** 需确认订单号，当前周期的剩余次数保留到到期。取消不退款，不允许提前叠加月份。到期后由买家手动续订。需要回收未用次数时，在订单记录中按退款流程处理。
+
 ## 公开定价与开发工具
+
+[开发者文档中心](https://onepay.runs-at.dev/docs)可按关键词搜索 CLI、REST API、SDK、MCP、Webhook、商户工具与排错示例。按 `/` 聚焦搜索，点击章节标题旁的 `#` 分享该节。示例只包含占位信息，请在自己的后端配置凭据。
+
+[![开发者文档目录、搜索和命令示例](../../docs/images/developer-docs.png)](https://onepay.runs-at.dev/docs)
 
 [定价页](https://onepay.runs-at.dev/pricing)可以比较套餐，并按单价、数量和费率试算模拟净额。单价以元或美元输入，最多两位小数，佣金先逐笔取整，再乘以订单数。试算不会保存到商户项目。新项目默认费率为 1%，实际设定请在工作台核对。
 
@@ -162,6 +189,14 @@
 
 每个币种最多有一笔待审申请，按当前全部应收申请。人民币、美元共用项目批次编号，期间任一币种出现新收款或退款，所有待审申请都会失效。请刷新并核对最新账单后重新申请。重复确认同一笔订单不会作废申请。工作台显示最近 20 批对账单、24 条已处理申请和 5 张模拟收据。累计金额仍按全部批次和收据计算。
 
+## 全站运营大盘
+
+用运营口令进入[运营后台](https://onepay.runs-at.dev/ops)，点 **全站大盘**。仅运营员可查看汇总。大盘覆盖全部项目，独立于运营列表的分页和筛选。
+
+- 选择近 7 天或 30 天，再选择 CNY 或 USD。按 UTC 下单日汇总，成交额含后来退款的付款，退款计回原订单日期。服务费按下单费率和折后金额逐笔计算，已退款订单冲回服务费。
+- 选择 **导出大盘 CSV** 保存当前周期、币种的每日渠道明细。商户数仅统计有项目的商户。暂停项目、店铺审核和结算待办展示当前数量。
+- 商户自己的项目报表在[经营分析](https://onepay.runs-at.dev/analytics)，无需运营权限。
+
 ## 平台审核与佣金管理
 
 在独立浏览器窗口打开 [运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops)，使用部署者保管的运营口令。商户不能自行确认收讫。运营员不能在同一登录身份下审核该商户自己的申请。平台暂停项目后，商户不能自行恢复。平台解除限制时仍保留商户自己设置的暂停状态。
@@ -256,9 +291,9 @@ npm run site:check -- https://app.example.com https://original.example.com
 node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 ```
 
-如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为首页、定价页和工具页指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
+如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为首页、定价页、工具页和文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
 
-在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从已经有[套餐表](../../cloud/edge/plan-schema.sql)的实例升级时，本版只新增[邀请码、邀请关系、模拟发放与冲回记录三张表及其索引](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 升级无需新增表，链接与优惠码保存在原有项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
@@ -270,6 +305,9 @@ node tests-v4/period-browser.mjs http://127.0.0.1:5185
 node tests-v4/growth-browser.mjs http://127.0.0.1:5185
 node tests-v4/marketing-browser.mjs http://127.0.0.1:5185
 node tests-v4/integrations-browser.mjs http://127.0.0.1:5185
+node tests-v4/docs-browser.mjs http://127.0.0.1:5185
+node tests-v4/links-browser.mjs http://127.0.0.1:5185
+node tests-v4/subscriptions-browser.mjs http://127.0.0.1:5185
 python3 -B tests-v4/python-sites.py http://127.0.0.1:5185
 npm --prefix packages/mcp ci --ignore-scripts
 node --experimental-strip-types tests-v4/agent-onboarding.mjs http://127.0.0.1:5185
@@ -318,6 +356,7 @@ node deploy/sites/operator.mjs "$HOME/.config/onepay/your-site-operator.key"
 ```sh
 node tests-v4/merchant-browser.mjs http://127.0.0.1:5185 /private/path/local-operator.key
 node tests-v4/merchant-browser.mjs http://127.0.0.1:5185 /private/path/local-operator.key --settlement
+node tests-v4/dashboard-browser.mjs http://127.0.0.1:5185 /private/path/local-operator.key
 ```
 
 第二条命令仅适用于本机预览。它检查自定义报价切换、隔离渠道验收、撤回、拒绝、重新提交、审批回执和自动对账下的退款抵扣。加上 `--flow-images` 可更新文档中两张工作台截图。

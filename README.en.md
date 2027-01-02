@@ -6,6 +6,7 @@
   <a href="https://ethanalgox.github.io/onepay/"><strong>Try the demo</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="https://onepay.runs-at.dev/">Website</a> ·
+  <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
   <a href="README.md">简体中文</a>
 </p>
@@ -142,6 +143,23 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 | [![Local Cursor setup command and a copyable pricing prompt](docs/images/ai-integrations.png)](docs/images/ai-integrations.png) | [![The hosted wizard shows the seven steps from insufficient credits to a successful retry](docs/images/developer-flow.png)](docs/images/developer-flow.png) |
 
 [Merchant console](https://onepay.runs-at.dev/merchant) · [Pricing](https://onepay.runs-at.dev/pricing) · [Plans](https://onepay.runs-at.dev/plans) · [Usage](https://onepay.runs-at.dev/usage) · [Sales](https://onepay.runs-at.dev/analytics) · [Referrals](https://onepay.runs-at.dev/referrals)
+
+### Share a checkout and try a coupon
+
+The v1.3 public beta lets multiple testers use the same payment link. Buyers can try it without a OnePay account or payment credentials.
+
+1. Pick a project in the [merchant console](https://onepay.runs-at.dev/merchant#links). Expand **支付链接与优惠码**, click **创建支付链接** and then **复制链接**.
+2. Select **优惠码** and create `WELCOME20` for **20% off**, limited to one redemption.
+3. Open the link on a phone, choose Alipay, enter the code and preview the total. The default offer shows **¥19.90 − ¥3.98 = ¥15.92**. Confirm the simulated payment. Back in the console, click **刷新订单** to see the order and **刷新列表** to check usage.
+
+<table>
+<tr><th>Merchant settings</th><th>Buyer preview</th></tr>
+<tr><td width="79%"><a href="docs/images/merchant-links.png"><img alt="Two purchases and one coupon redemption" src="docs/images/merchant-links.png"></a></td><td><a href="docs/images/link-preview.png"><img alt="Mobile preview of a simulated ¥15.92 Alipay checkout" src="docs/images/link-preview.png"></a></td></tr>
+</table>
+
+- **Guest identity** uses a browser cookie. To grant test credits to a signed-in app user, [create an order on your server](https://onepay.runs-at.dev/docs#api).
+- **Discounts** apply to the simulated amount used for fees. Only successful orders use a slot. Refunds leave that count unchanged.
+- **Monthly plans** support order lookup, CSV export and cancellation at period end. Renewals are manual. The platform operator can view payments and refunds by currency over 7 or 30 days. [Merchant and operator guide (中文)](deploy/sites/public-beta.md)
 
 ### Diagnostics, events and reports
 
