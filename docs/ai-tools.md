@@ -6,7 +6,40 @@
 
 [![选择开发工具，复制接入命令与中文指令](images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
-## 1. 准备本地工作区
+## 用发布包接入
+
+在自己可信的 TypeScript Next.js App Router 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v0.9.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
+
+```sh
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
+```
+
+1. 选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI，也可以选 **5**，在终端输入一句中文定价指令直接生成副本。
+2. 若检测到多个可用的静态 POST 接口，按序号选择一个。若预检失败，请检查[项目要求](../README.md#我的项目能用吗)。
+3. 使用 AI 客户端时，打开新建的 `workspace`，按下文第 2、3 步核对服务并发出指令。选择直接生成时，可以立即检查 `paid/onepay/README.md`。
+
+假设项目名为 `my-app`，默认会得到以下目录。每个工作区只授权一个接口和一个副本路径。
+
+```text
+my-app/                   原项目，保持不变
+my-app-onepay/
+├── workspace/            AI 客户端的本地配置
+├── runtime/              本地 MCP 服务，清理 npx 缓存后仍可用
+└── paid/                 确认生成后出现的独立副本
+```
+
+| 在命令末尾追加 | 效果 |
+| --- | --- |
+| `--client codex --route /api/rewrite` | 跳过交互选择。客户端可换为 `cursor`、`claude` 或 `gemini` |
+| `--prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'` | 直接在本地生成副本，省略工作区及 MCP 服务 |
+| `--name demo2` | 输出到 `my-app-onepay-demo2`，便于试另一份报价 |
+| `--demo` | 在空目录中直接生成 `./copylab-onepay/paid`，[运行 CopyLab](../README.md#本机运行-copylab) |
+
+发布包只提供本地模拟。运行时请勿输入密钥。OnePay 不会自动安装业务依赖、执行项目脚本或变更全局配置。原项目或 Node 移动后需要用新名称重新生成工作区。移除时先关闭助手，核对并移走需要保留的副本，再删除自己创建的输出目录。
+
+## 1. 从源码准备工作区
+
+以下安装命令供从源码运行的开发者使用。已使用发布包的用户可跳到第 2 步。
 
 准备 Node.js 22.13+、npm 和你已有的 AI 编程工具。[下载源码](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip)并解压。请在新解压的 OnePay 根目录里运行命令。首次安装会重建当前 OnePay 及其 MCP 包的依赖目录。
 
@@ -61,13 +94,13 @@ npm run ai -- codex --project "../my app" --route /api/rewrite --name rewrite
 
 > 请先调用 onepay_check_connect，预检通过后调用 onepay_connect，为原项目生成独立的模拟收费副本。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-确认预检结果为 `ready: true`、`mode: "local"`，检查报价和接口。生成成功会返回 `verified: true`。打开终端提示的副本目录，如 `build/paid-cursor` 或 `build/paid-codex-rewrite`。先检查副本及其 `onepay/README.md`，再安装依赖和运行。未自动接入弹窗时，按副本说明手动接入或打开 `/onepay` 模拟购买。
+确认预检结果为 `ready: true`、`mode: "local"`，检查报价和接口。生成成功会返回 `verified: true`。打开终端提示的副本目录，例如发布包生成的 `my-app-onepay/paid` 或从源码生成的 `build/paid-cursor`。先检查副本及其 `onepay/README.md`，再安装依赖和运行。未自动接入弹窗时，按副本说明手动接入或打开 `/onepay` 模拟购买。
 
 每个输出目录只能生成一次。助手的其他工具可能具有独立权限，请勿授予无关的执行或写入权限。模拟交易不能用于真实商品交付。
 
 ## 4. 验证模拟支付
 
-若使用内置 CopyLab 和默认报价，在没有支付密钥的终端中从 OnePay 根目录运行以下命令。这里以 Cursor 为例，其他工具可直接在[工具接入页](https://onepay.runs-at.dev/integrations)复制对应的启动命令。添加过 `--name` 时，以终端输出的副本目录为准。
+若用发布包生成了 CopyLab，进入 `copylab-onepay/paid`，审阅后执行 `npm install` 和 `npm run dev`。若从源码使用内置 CopyLab 和默认报价，在没有支付密钥的终端中从 OnePay 根目录运行以下命令。这里以 Cursor 为例，其他工具可直接在[工具接入页](https://onepay.runs-at.dev/integrations)复制对应的启动命令。添加过 `--name` 时，以终端输出的副本目录为准。
 
 ```sh
 cd build/paid-cursor && npm install && npm run dev
@@ -78,6 +111,8 @@ cd build/paid-cursor && npm install && npm run dev
 自己的项目请按副本的依赖管理器、启动脚本和端口进行测试。核对选中的接口在额度耗尽时返回 402，模拟付款成功后重试同一任务只扣一次。
 
 ## 重试与移除
+
+以下命令仅适用于从源码运行的工作区。发布包的移除方式见[用发布包接入](#用发布包接入)。
 
 在生成副本前，相同命令可以重复预检。若目录已被占用或配置有改动，命令会停止，不覆盖已有文件。要再试一次，加新名称，例如 `npm run ai -- cursor --name demo2`。路径中请勿使用变量、疑似密钥或以符号链接指向的项目目录。
 

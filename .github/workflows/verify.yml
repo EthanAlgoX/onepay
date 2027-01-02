@@ -27,6 +27,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm --prefix packages/mcp ci --no-audit --no-fund
+      - name: Portable OnePay CLI and local AI workspaces
+        run: |
+          npm run test:cli
+          archive="$(npm pack ./build/cli --silent --ignore-scripts --pack-destination build)"
+          cd "$(mktemp -d)"
+          npx --offline --yes --package="$GITHUB_WORKSPACE/build/$archive" onepay init --demo
+          test -f copylab-onepay/paid/onepay/manifest.json
       - name: Python client, offline WeChat fixtures and VS Code extension
         run: |
           npm run test:python

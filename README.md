@@ -42,35 +42,23 @@ OnePay 会给你的 Next.js 项目生成一个**独立副本**，在选定的接
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) |
-| 不用 AI 客户端，先在本机跑示例 | [启动本地工作台](#本地工作台) |
+| 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
 ### 用 AI 助手接入已有项目
 
-需要 **Node.js 22.13+、npm** 和一个可信的 TypeScript Next.js App Router 项目。[先检查兼容性](#我的项目能用吗)。还没有合适的项目？省略下方的 `--ask` 即可使用内置 CopyLab 示例。
-
-**1. 准备 OnePay**　[下载源码 ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) 并解压，或用 Git 克隆。在新解压的 **OnePay 根目录** 安装依赖，业务项目另放一个目录。
+**1. 在自己的项目根目录运行**　需要 [Node.js](https://nodejs.org/en/download/) 22.13+、npm 和一个可信的 TypeScript Next.js App Router 项目。[检查兼容性](#我的项目能用吗)
 
 ```sh
-npm ci
-cd packages/mcp
-npm ci --ignore-scripts
-cd ../..
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
 ```
 
-**2. 选一个工具**　运行对应命令，按提示输入原项目目录。如果有多个可用的 POST 接口，按序号选择要收费的那一个，其他接口保持原样。直接回车可取消。
+> 请保留完整的 GitHub 下载地址。npm 上的 `onepay` 属于其他项目。
 
-| [工具](https://onepay.runs-at.dev/integrations) | 在 OnePay 根目录运行 |
-| --- | --- |
-| Cursor | `npm run ai -- cursor --ask` |
-| Claude Code | `npm run ai -- claude --ask` |
-| Codex CLI | `npm run ai -- codex --ask` |
-| Gemini CLI | `npm run ai -- gemini --ask` |
+选择 **Cursor、Claude Code、Codex CLI 或 Gemini CLI**。若有多个可用的 POST 接口，按序号选一个。已知工具和接口时，可在命令末尾加 `--client codex --route /api/rewrite`。
 
-**3. 把定价指令发给助手**　用所选工具单独打开终端提示的工作区。以 Codex CLI 为例，从 OnePay 根目录执行 `cd build/onepay-codex`，再运行 `codex`。
-
-核对并允许 `onepay-connect` 本地 MCP 服务。它提供两个工具，先只读检查，再生成副本。无需把源码或密钥粘贴进聊天。
+**2. 打开工作区，发给助手一句话**　假设项目目录叫 `my-app`，请用所选工具打开旁边的 `my-app-onepay/workspace`。核对并允许本地 MCP 服务 `onepay-connect`，再发送下方指令。无需粘贴源码或密钥。
 
 ```text
 请先调用 onepay_check_connect，
@@ -81,30 +69,44 @@ cd ../..
 海外 Creem 4.99 美元。
 ```
 
-**4. 检查副本**　看到 `verified: true` 后，回到 OnePay 根目录，查看 `build/paid-工具名`，例如 `build/paid-codex`。先审阅副本的 `onepay/README.md`、代码和安装脚本，再按项目自己的方式启动。原业务仍可能调用外部服务。
+**3. 检查副本**　看到 `verified: true` 后，打开 `my-app-onepay/paid`。OnePay 不自动运行你的业务代码。请先审阅副本的 `onepay/README.md`、代码和安装脚本，再按项目自己的方式启动。原业务仍可能调用外部服务。
 
 若返回 `bridge: false`，请按副本说明手动接入购买弹窗，或在副本的 `/onepay` 页面模拟购买。
 
 <details>
-<summary>用内置 CopyLab 验证，或重新生成一个副本</summary>
+<summary>不用 AI 助手直接生成副本，或再试一次</summary>
 
-假设上一步运行的是 `npm run ai -- codex`，助手已生成副本。从 OnePay 根目录执行以下命令。使用其他工具时，请换成对应的副本目录。
+在自己的项目根目录运行下方命令，直接生成相同报价的模拟收费副本。
 
 ```sh
-cd build/paid-codex
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+```
+
+已有目录不会被覆盖。给命令加 `--name demo2` 可另建 `my-app-onepay-demo2`。也可以[从源码配置助手](docs/ai-tools.md)。
+
+</details>
+
+### 本机运行 CopyLab
+
+没有现成的项目？准备好 Node.js 22.13+ 和 npm，在空目录运行以下命令即可生成示例，无需 AI 客户端。
+
+```sh
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --demo
+```
+
+审阅 `copylab-onepay/paid` 中的代码和安装脚本，再启动副本。
+
+```sh
+cd copylab-onepay/paid
 npm install
 npm run dev
 ```
 
 打开 [CopyLab](http://127.0.0.1:3192/)，点 **精简文案 → 换个示例 → 精简文案**。模拟付款后，去[次数与订单](http://127.0.0.1:3192/onepay)查看剩余 19 次。按 Ctrl+C 停止。
 
-已有副本不会被覆盖。回到 OnePay 根目录，给接入命令加 `--name demo2` 可另建工作区。详见[配置、重试与移除](docs/ai-tools.md#重试与移除)。
-
-</details>
-
 ### 本地工作台
 
-想直接看效果，可以单独走这条路径。安装 [Node.js](https://nodejs.org/en/download/) 22.13+ 和 npm，[下载源码 ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) 并解压。在包含 `package.json` 的 OnePay 根目录运行。若已有 CopyLab 占用 3192 端口，请先停止它。
+想在浏览器里预览接入改动、下载副本或管理订单？准备好 Node.js 22.13+ 和 npm，[下载源码 ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) 并解压。在包含 `package.json` 的 OnePay 根目录运行。若已有 CopyLab 占用 3192 端口，请先停止它。
 
 ```sh
 npm ci
@@ -112,7 +114,7 @@ npm run build
 npm run showcase
 ```
 
-打开 [CopyLab](http://127.0.0.1:3192/)，点 **精简文案 → 换个示例 → 精简文案**，然后确认模拟支付。也可以在[接入页](http://127.0.0.1:3188/connect)选择自己的项目、预览改动、下载副本。工作台仅供本机使用。本地余额不会随刷新重置，新开一个独立的无痕会话可重新试用。按 Ctrl+C 停止服务。
+打开[接入页](http://127.0.0.1:3188/connect)选择自己的项目，或在 [CopyLab](http://127.0.0.1:3192/) 模拟支付。工作台仅供本机使用。刷新会保留本地余额，新开一个独立的无痕会话可重新试用。按 Ctrl+C 停止服务。
 
 [52 秒演示](docs/onepay-demo.mp4) · [命令行生成副本](docs/connect.md#先用示例体验) · [查看订单与退款](docs/guide.md#管理订单和退款)
 

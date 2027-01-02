@@ -71,9 +71,10 @@ function config(env) {
     if (!childEnv.ONEPAY_CLOUD_URL || !childEnv.ONEPAY_CLOUD_KEY) throw Error();
   }
   const args = [
-    '--import',
-    import.meta.resolve('tsx'),
-    join(root, 'bin/onepay.ts'),
+    // The portable build ships compiled JS and runs without tsx or npm.
+    ...(import.meta.onepayBundled
+      ? [join(root, 'bin/onepay.mjs')]
+      : ['--import', import.meta.resolve('tsx'), join(root, 'bin/onepay.ts')]),
     'connect',
     '-',
     '--project',

@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const mcp = createRequire(new URL('../mcp/package.json', import.meta.url));
+const { Client } = mcp('@modelcontextprotocol/sdk/client/index.js');
+const { StdioClientTransport } = mcp('@modelcontextprotocol/sdk/client/stdio.js');
+const prompt = '每人终身免费 3 次，每包 50 次，国内支付宝 29.90 元，海外 Creem 6.99 美元。';
+const sample = { free: 1, pack: 20, cny: 1990, usd: 499 };
+const offer = { free: 3, pack: 50, cny: 2990, usd: 699 };
+const read = (path) => readFileSync(path, 'utf8');
+const manifest = (dir) => JSON.parse(read(join(dir, 'paid/onepay/manifest.json')));
+
+function fixture(t) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'onepay init ')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = join(root, 'cache');
+  cpSync(new URL('../../build/cli/', import.meta.url), cache, { recursive: true });
+  const app = join(root, '我的 app');
+  const target = app + '-onepay';
+  mkdirSync(join(app, 'app/api/rewrite'), { recursive: true });
+  writeFileSync(join(app, 'app/api/rewrite/route.ts'), 'export const POST = () => Response.json({});');
+  writeFileSync(join(app, 'app/layout.tsx'), 'export default () => <html><body /></html>;');
+  writeFileSync(join(app, 'tsconfig.json'), '{}');
+  writeFileSync(join(app, '.env.local'), 'ONEPAY_CLOUD_KEY=ignored');
+  const marker = join(root, 'app-ran');
+  writeFileSync(
+    join(app, 'next.config.mjs'),
+    `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(marker)}, 'ran');`,
+  );
+  writeFileSync(
+    join(app, 'package.json'),
+    JSON.stringify({
+      dependencies: { next: '16.5.3', typescript: '5.9.3' },
+      scripts: { postinstall: 'node next.config.mjs' },
+    }),
+  );
+
+  function run(args, { cwd = app, input = '', fail = false } = {}) {
+    const result = spawnSync(process.execPath, [join(cache, 'bin/onepay.mjs'), 'init', ...args], {
+      cwd,
+      input,
+      encoding: 'utf8',
+      timeout: 30000,
+      env: { PATH: process.env.PATH, ONEPAY_CONNECT_CLOUD: '1', ONEPAY_CONNECT_PROJECT_ID: 'ignored' },
+    });
+    assert.ifError(result.error);
+    const log = result.stdout + result.stderr;
+    assert.equal(result.status, fail ? 1 : 0, log);
+    assert.ok(!existsSync(marker), 'init must not run app code or installation scripts');
+  }
+  return { root, cache, app, target, run };
+}
+
+test('a fresh demo needs no existing app or payment configuration', (t) => {
+  const { root, run } = fixture(t);
+  const cwd = join(root, 'blank');
+  mkdirSync(cwd);
+  run(['--demo'], { cwd });
+  const data = manifest(join(cwd, 'copylab-onepay'));
+  assert.equal(data.binding, 'local');
+  assert.equal(data.route, '/api/rewrite');
+  assert.equal(data.bridge, true);
+  assert.deepEqual(data.offer, sample);
+});
+
+test('bare init allows cancelling and requires a second answer to accept the example price', (t) => {
+  const { target, run } = fixture(t);
+  for (const input of ['\n', '5\n']) {
+    run([], { input, fail: true });
+    assert.ok(!existsSync(target));
+  }
+  run([], { input: '5\n\n' });
+  assert.deepEqual(manifest(target).offer, sample);
+  assert.ok(!existsSync(join(target, 'workspace')));
+});
+
+test('one prompt makes an independent local copy without running or modifying the app', (t) => {
+  const { app, target, run } = fixture(t);
+  const before = readdirSync(app, { recursive: true });
+  const route = 'app/api/rewrite/route.ts';
+  const original = read(join(app, route));
+  const args = ['--prompt', prompt, '--route', '/api/rewrite', '--name', 'demo2'];
+  run(args);
+  const dir = target + '-demo2';
+  assert.deepEqual(manifest(dir).offer, offer);
+  assert.equal(manifest(dir).binding, 'local');
+  assert.match(read(join(dir, 'paid', route)), /onePayWithBilling/);
+  assert.ok(!existsSync(join(dir, 'paid/.env.local')));
+  assert.equal(read(join(app, route)), original);
+  assert.deepEqual(readdirSync(app, { recursive: true }), before);
+  writeFileSync(join(dir, 'paid', route), 'user edit');
+  run(args, { fail: true });
+  assert.equal(read(join(dir, 'paid', route)), 'user edit');
+});
+
+test('MCP preflight and generation survive removal of the entire temporary CLI installation', async (t) => {
+  const { app, cache, target, run } = fixture(t);
+  mkdirSync(join(app, 'app/api/translate'));
+  writeFileSync(join(app, 'app/api/translate/route.ts'), 'export const POST = () => Response.json({});');
+  run(['--client', 'cursor'], { input: '2\n' });
+  rmSync(cache, { recursive: true });
+  const cwd = join(target, 'workspace');
+  const server = JSON.parse(read(join(cwd, '.cursor/mcp.json'))).mcpServers['onepay-connect'];
+  assert.equal(server.command, process.execPath);
+  assert.equal(server.env, undefined);
+  const client = new Client({ name: 'onepay-cli-test', version: '0.9.0' });
+  try {
+    await client.connect(
+      new StdioClientTransport({ ...server, cwd, env: { ONEPAY_CONNECT_CLOUD: '1' } }),
+    );
+    for (const name of ['onepay_check_connect', 'onepay_connect']) {
+      const check = name === 'onepay_check_connect';
+      const { structuredContent: data } = await client.callTool({ name, arguments: { prompt } });
+      assert.equal(data.mode, 'local');
+      assert.equal(data.route, '/api/translate');
+      assert.equal(check ? data.ready : data.verified, true);
+      assert.equal(existsSync(join(target, 'paid')), !check);
+    }
+  } finally {
+    await client.close();
+  }
+  assert.deepEqual(manifest(target).offer, offer);
+  assert.equal(
+    read(join(target, 'paid/app/api/rewrite/route.ts')),
+    read(join(app, 'app/api/rewrite/route.ts')),
+  );
+});
+
+test('bad input leaves no output and a pre-existing link cannot redirect a workspace', (t) => {
+  const { root, target, run } = fixture(t);
+  for (const args of [
+    ['--prompt', '免费一次'],
+    ['--client', 'cursor', '--route', '/api/missing'],
+    ['--prompt', prompt, '--name', '../bad'],
+  ]) {
+    run(args, { fail: true });
+    assert.ok(!existsSync(target));
+  }
+  const other = join(root, 'other');
+  mkdirSync(other);
+  symlinkSync(other, target, 'dir');
+  run(['--client', 'cursor'], { fail: true });
+  assert.deepEqual(readdirSync(other), []);
+});

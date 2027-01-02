@@ -42,33 +42,23 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Goal | Start here |
 | --- | --- |
 | Add billing with a coding assistant | [Configure your tool](#connect-an-ai-coding-tool) |
-| Run CopyLab without an AI client | [Local workbench](#try-the-nextjs-workbench) |
+| Run CopyLab without an AI client | [Generate a demo](#run-copylab-locally) · [Full workbench](#try-the-nextjs-workbench) |
 | View hosted reports or try WeChat Pay and monthly plans | [Public beta](#try-the-public-beta) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
 ### Connect an AI coding tool
 
-Use **Node.js 22.13+**, npm and a trusted TypeScript Next.js App Router project. [Check compatibility](#supported-projects). To try the bundled CopyLab example, omit `--ask` in step 2.
-
-**1. Install OnePay.** [Download the source ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) and extract it outside your app directory. Open a terminal in the fresh **OnePay root** and install the dependencies.
+**1. Run this in your app’s root directory.** You need [Node.js](https://nodejs.org/en/download/) 22.13+, npm and a trusted TypeScript Next.js App Router project. [Check compatibility](#supported-projects).
 
 ```sh
-npm ci
-cd packages/mcp
-npm ci --ignore-scripts
-cd ../..
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init
 ```
 
-**2. Run one command for your client.** Enter your project path. If multiple POST endpoints qualify, choose one by number. Other routes stay unchanged. Press Enter at the selection prompt to cancel.
+> Keep the full GitHub URL. The npm package named `onepay` belongs to a different project.
 
-| [Client](https://onepay.runs-at.dev/integrations) | Run from OnePay |
-| --- | --- |
-| Cursor | `npm run ai -- cursor --ask` |
-| Claude Code | `npm run ai -- claude --ask` |
-| Codex CLI | `npm run ai -- codex --ask` |
-| Gemini CLI | `npm run ai -- gemini --ask` |
+Choose **Cursor, Claude Code, Codex CLI or Gemini CLI**. If several POST endpoints qualify, choose one by number. To skip the Chinese selection prompts, append your client and route, for example `--client codex --route /api/rewrite`.
 
-**3. Send the pricing prompt.** Start your client in the workspace printed by the setup command. For example, run `cd build/onepay-codex` from the OnePay root, then `codex`. Review and allow the local `onepay-connect` MCP server. Keep credentials out of chat.
+**2. Open the workspace and send the pricing prompt.** For a project directory named `my-app`, start your client in the adjacent `my-app-onepay/workspace` directory. Review and allow the local `onepay-connect` MCP server. Keep credentials out of chat.
 
 Use this Chinese prompt as written. It asks the assistant to check the project first, then create a copy with one free use and a 20-credit pack at ¥19.90 or US$4.99.
 
@@ -81,30 +71,44 @@ Use this Chinese prompt as written. It asks the assistant to check the project f
 海外 Creem 4.99 美元。
 ```
 
-**4. Inspect the copy.** After `verified: true`, return to the OnePay root and find the output, such as `build/paid-codex`. Review its `onepay/README.md`, code and install scripts before running it with your app's usual commands. Your own code may still call external services.
+**3. Inspect the copy.** After `verified: true`, open `my-app-onepay/paid`. OnePay never runs your app during setup. Review its `onepay/README.md`, code and install scripts before running it with your usual commands. Your code may still call external services.
 
 If you see `bridge: false`, follow the copy's instructions to add the checkout dialog manually or visit `/onepay` in the running copy to simulate a purchase.
 
 <details>
-<summary>Run the bundled CopyLab example or generate another copy</summary>
+<summary>Generate a copy without an assistant or try again</summary>
 
-If you ran `npm run ai -- codex` and the assistant generated the sample copy, run the following from the OnePay root. Substitute the output directory for your client.
+Run this in your app’s root directory to apply the same simulated pricing directly.
 
 ```sh
-cd build/paid-codex
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+```
+
+OnePay preserves existing directories. Append `--name demo2` to create `my-app-onepay-demo2`. You can also [configure your client from source](docs/ai-tools.md).
+
+</details>
+
+### Run CopyLab locally
+
+To try the bundled sample without a project or AI client, use Node.js 22.13+ and npm in an empty directory.
+
+```sh
+npx https://github.com/EthanAlgoX/onepay/releases/download/v0.9.0/cli.tgz init --demo
+```
+
+Review the code and install scripts in `copylab-onepay/paid` before starting the copy.
+
+```sh
+cd copylab-onepay/paid
 npm install
 npm run dev
 ```
 
 Open [CopyLab](http://127.0.0.1:3192/). Click **精简文案**, **换个示例** (change example), then **精简文案** again. Confirm the simulated payment and check [orders](http://127.0.0.1:3192/onepay) for 19 credits. Press Ctrl+C to stop.
 
-OnePay will not overwrite an existing copy. From the OnePay root, append `--name demo2` to the setup command for a fresh workspace. [Setup and removal](docs/ai-tools.md#重试与移除)
-
-</details>
-
 ### Try the Next.js workbench
 
-You can run this example independently. Install [Node.js](https://nodejs.org/en/download/) 22.13+ and npm, [download the ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) and open a terminal in the extracted OnePay root containing `package.json`. Stop any CopyLab process using port 3192 first.
+The workbench lets you preview changes, download a copy and manage orders in your browser. With Node.js 22.13+ and npm installed, [download the ZIP](https://github.com/EthanAlgoX/onepay/archive/refs/heads/main.zip) and open a terminal in the extracted OnePay root containing `package.json`. Stop any CopyLab process using port 3192 first.
 
 ```sh
 npm ci
@@ -112,7 +116,7 @@ npm run build
 npm run showcase
 ```
 
-Open [CopyLab](http://127.0.0.1:3192/). Click **精简文案**, **换个示例**, then **精简文案** again and confirm a simulated purchase. To preview changes to your own project and download a copy, open the [local wizard](http://127.0.0.1:3188/connect). Keep the workbench on your machine. Reloading keeps your balance. Start a fresh private browser session to try the free credit again. Press Ctrl+C to stop.
+Open the [local wizard](http://127.0.0.1:3188/connect) to select your project or try a simulated purchase in [CopyLab](http://127.0.0.1:3192/). Keep the workbench on your machine. Reloading keeps your balance. Start a fresh private browser session to try the free credit again. Press Ctrl+C to stop.
 
 [52-second walkthrough](docs/onepay-demo.mp4) · [Command line](docs/guide.en.md#command-line) · [Orders and refunds](docs/guide.en.md#review-orders-and-refunds-in-the-local-workbench)
 

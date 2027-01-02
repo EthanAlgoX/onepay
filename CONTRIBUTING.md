@@ -9,6 +9,7 @@
 ```sh
 npm ci
 npm --prefix packages/mcp ci --ignore-scripts
+npm run test:cli
 npm run test:cloud-stack
 npm run check
 npm test
@@ -18,11 +19,14 @@ npm run showcase
 
 等工作台和 CopyLab 启动后，另开终端运行 `npm run verify`，验证 Briefly 的两条本地模拟链路。修改接入生成器时，请同时用 [CopyLab](example/copylab) 验证新副本的购买和重试。常规贡献无需支付账号、官方沙箱或商户配置。
 
+修改发布包时，可运行 `npm run cli:pack` 在 `build/` 生成独立的 `.tgz`。用 `node build/cli/bin/onepay.mjs --help` 查看选项。打包只读取指定的模板和构建依赖，新增模板请同步检查生成清单及第三方许可证。
+
 修改服务或生成副本时，按 [v0.8.0 运行检查](docs/cloud.md#运行检查) 在 Chrome 里验证两个模拟渠道。GitHub Actions 还会重建容器，检查持久卷中的剩余次数。
 
 | 你要修改的内容 | 相关目录 |
 | --- | --- |
 | 指令与价格解析 | [lib/prompt.ts](lib/prompt.ts)、[tests/prompt.test.ts](tests/prompt.test.ts) |
+| 独立 CLI 及发布包 | [packages/cli](packages/cli)、[本地 MCP 配置](packages/mcp/setup.js) |
 | 项目识别与生成 | [lib/integration](lib/integration)、[bin/onepay.ts](bin/onepay.ts) |
 | 买家弹窗和业务路由 | [adapter](adapter)、[tests/adapter.test.ts](tests/adapter.test.ts) |
 | 下单、扣次、退款、同步 | [lib/ledger.ts](lib/ledger.ts)、[lib/platform.ts](lib/platform.ts)、[tests](tests) |

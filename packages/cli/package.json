@@ -1,0 +1,15 @@
+{
+  "name": "@ethanalgox/onepay-cli",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "Set up local OnePay billing in a standalone Next.js copy or AI workspace.",
+  "license": "MIT",
+  "repository": "github:EthanAlgoX/onepay",
+  "bin": {
+    "onepay": "./bin/onepay.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

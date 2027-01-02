@@ -1,6 +1,6 @@
 {
   "name": "onepay-demo",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "license": "MIT",
   "repository": "github:EthanAlgoX/onepay",
@@ -51,6 +51,9 @@
     "test:mcp": "npm --prefix packages/mcp test",
     "test:v4": "npm run test:cloud-stack",
     "test:cloud-stack": "npm run test:cloud && npm run test:sdk && npm run test:mcp && node --experimental-strip-types --test tests-v4/*.test.mjs",
+    "cli:build": "tsx packages/cli/build.mjs",
+    "cli:pack": "npm run cli:build && npm pack ./build/cli --ignore-scripts --pack-destination build",
+    "test:cli": "npm run cli:build && node --test packages/cli/init.test.mjs",
     "ai": "node packages/mcp/ai.js",
     "mcp:connect": "node packages/mcp/connect.js",
     "mcp": "node packages/mcp/index.js"

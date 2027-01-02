@@ -23,7 +23,7 @@ const legacyAssets = [
   'lib/sandbox/config.ts',
   'lib/sandbox/types.ts',
 ];
-const assets = [
+export const assets = [
   ...legacyAssets,
   'adapter/cloud.ts',
   'packages/sdk/index.js',
