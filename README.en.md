@@ -8,7 +8,7 @@
   <a href="https://onepay.runs-at.dev/en">Website</a> ·
   <a href="https://onepay.runs-at.dev/en/pricing">Pricing</a> ·
   <a href="https://onepay.runs-at.dev/en/marketplace">Marketplace</a> ·
-  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0">Downloads</a> ·
+  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0">Downloads</a> ·
   <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
   <a href="README.md">简体中文</a>
@@ -54,7 +54,30 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Review a merchant application or check refunds | [Onboarding](docs/enrollment.md) · [Refunds](docs/refunds.md) · [Reconciliation](docs/reconciliation.md) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
-### Run your first test order in v1.9
+### Connect a project in v2.0
+
+With Git and Node.js 22.13 or newer, try the bundled CopyLab first.
+
+```sh
+git clone --branch v2.0.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
+cd onepay
+npm run ai:install -- codex --deps
+```
+
+Open the printed workspace in Codex CLI. Review and trust the MCP configuration. You can also replace `codex` with `cursor`, `claude` or `gemini`.
+
+> Check the current project with onepay_plan, then use onepay_integrate to generate and verify a separate test copy. Use the pricing prompt “每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。” Keep the source unchanged. Do not run the app or make a purchase.
+
+| Task | How |
+| --- | --- |
+| [Install or repair a workspace](docs/ai-install.md) | Add `--name blog --project "/path/to/app" --route /api/rewrite` for your app. Use `--doctor`, `--repair` and `--undo` with the same client and workspace name. |
+| [Self-host the test API](docs/self-deploy.md) | Run `npm run deploy:self -- serve` and visit the [local console](http://127.0.0.1:8787/portal). The [deployment wizard](https://onepay.runs-at.dev/deploy) also covers Docker, domains and snapshots. |
+| [Rehearse payment failures](docs/payment-recovery.md) | Run seven isolated checks. Self-hosted Creem merchants can also read verified order changes and retry failed checks with the Node.js SDK. |
+| [Review growth and renewals](docs/ops-growth.md) | Compare test conversions and renewal rates, review expiring plans and estimate revenue after referral rewards. |
+
+[![Deployment wizard for local Node, Docker and private beta servers](docs/images/self-deploy.png)](https://onepay.runs-at.dev/deploy)
+
+### Run your first test order
 
 [Sign up by email](https://onepay.runs-at.dev/signup). In the [merchant console](https://onepay.runs-at.dev/merchant), choose **AI 文案**, create a test project and store its test key privately. Click **一键验收全部渠道** to check Alipay and Creem in isolation. Your project balance stays unchanged.
 
@@ -101,17 +124,17 @@ The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes 
 
 ### Install a package
 
-The v1.9 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
+This release includes Node.js SDK 0.11.0, Python SDK 0.10.0 and checkout components 0.1.0. These [v2.0.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay-dev-checkout-0.1.0.tgz
 
 # Node.js backend
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay-dev-sdk-0.11.0.tgz
 
 # Python virtual environment
-python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay_dev-0.10.0-py3-none-any.whl
 ```
 
 ### Connect an AI coding tool

@@ -1,0 +1,7 @@
+export const growthReviews = sqliteTable("growth_reviews", {
+  task: text("task").primaryKey(),
+  revision: integer("revision").notNull(),
+  reviewed: integer("reviewed").notNull(),
+  updated: integer("updated").notNull(),
+  operator: text("operator").notNull(),
+});

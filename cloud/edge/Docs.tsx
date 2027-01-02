@@ -5,7 +5,7 @@ import { Header, ProductLink } from './Marketing';
 
 const cli = 'npx https://onepay.runs-at.dev/cli.tgz ';
 const source = 'https://github.com/EthanAlgoX/onepay';
-const release = source + '/releases/download/v1.6.0/';
+const release = source + '/releases/download/v2.0.0/';
 const quote = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 
 const icons = {
@@ -143,6 +143,56 @@ const topics = [
           本机支持 Next.js App Router、Express 5 和 Hono 4 的双渠道次数包。云端测试项目生成副本目前支持
           Next.js App Router。
           <a href={source + '/blob/main/docs/agent-handoff.md'}>查看任务单和验收示例</a>
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'self-deploy',
+    title: '自助部署与 AI 自动安装',
+    keywords: 'Docker 安装 诊断 修复 回退 独立服务器 服务启动',
+    content: (
+      <>
+        <p>
+          先下载 <a href={source + '/releases/tag/v2.0.0'}>OnePay v2.0 源码</a>，解压后进入根目录。准备
+          Node.js 22.13 或更新版本，按目标选择一条命令。
+        </p>
+        <h3>在本机运行模拟 API</h3>
+        <Code label="本机模拟服务" value="npm run deploy:self -- serve" />
+        <p>
+          启动后打开 <a href="http://127.0.0.1:8787/portal">本机控制台</a>。如需
+          Docker、独立域名或备份恢复，请使用 <ProductLink href="/deploy">自助部署向导</ProductLink>
+          。自建实例有单独的账号和账本。
+        </p>
+        <h3>让编程助手接入 CopyLab</h3>
+        <Code label="准备 Codex 工作区" value="npm run ai:install -- codex --deps" />
+        <p>
+          打开终端返回的工作区，核对并信任 MCP 配置后，再让助手生成模拟收费副本。将 codex 替换成
+          cursor、claude 或 gemini 可切换工具。
+        </p>
+        <Code label="诊断工作区配置" value="npm run ai:install -- codex --doctor" />
+        <p>
+          先查看诊断结果，再决定是否使用 <code>--repair</code> 修复受管配置或 <code>--undo</code> 撤销。
+          <a href={source + '/blob/main/docs/ai-install.md'}>接入自己的应用</a>
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'payment-recovery',
+    title: '支付故障演练与回调恢复',
+    keywords: '超时 验签 通知重放 失败队列 直连订单 恢复',
+    content: (
+      <>
+        <p>
+          在 <ProductLink href="/merchant#environment">支付环境</ProductLink>{' '}
+          选择一个模拟渠道。七项演练覆盖重复建单、签名、金额与来源核对、超时、付款、重复通知和退款后迟到的付款。验证结果只存在临时账本，不发起渠道请求。
+        </p>
+        <p>
+          单独自托管的 Creem 直连接口会将已验签通知写入队列，查询交易后记录订单事件。用 Node.js SDK 的{' '}
+          <code>OnePayDirect.events()</code> 获取增量记录，<code>recovery()</code>{' '}
+          查看失败原因。重试只核验旧单。
+          <a href={source + '/blob/main/docs/payment-recovery.md'}>查看处理流程和恢复方法</a>
         </p>
       </>
     ),
@@ -327,7 +377,7 @@ const topics = [
         </p>
         <Code
           label="终端 · 在业务应用安装"
-          value={'npm install ' + release + 'onepay-dev-sdk-0.10.0.tgz'}
+          value={'npm install ' + release + 'onepay-dev-sdk-0.11.0.tgz'}
         />
         <p>
           沿用 <a href="#api">API 配置</a>的环境变量。将下面的代码保存为 <code>balance.mjs</code>
@@ -610,10 +660,15 @@ const topics = [
   },
   {
     id: 'operations',
-    title: '阶梯费率与异常监控',
+    title: '阶梯费率、续费与异常监控',
     keywords: '运营平台 佣金 手续费 告警 风控 高退款 暂停项目',
     content: (
       <>
+        <p>
+          在运营概览进入「增长与续费」，按商户查看项目转化、到期跟进和 7
+          日续费率，试算扣除邀请返佣后的模拟金额。核对任务不会自动续订、发信或收款。
+          <a href={source + '/blob/main/docs/ops-growth.md'}>了解统计口径</a>
+        </p>
         <p>
           在「商业化配置」可预览并设置新项目服务费率和新邀请返佣比例，初始值为 1% 和
           20%。既有项目、历史订单和已经注册的邀请关系不受影响。

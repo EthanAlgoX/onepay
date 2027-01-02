@@ -51,6 +51,53 @@
         }
       }
     },
+    "/v1/direct/events": {
+      "get": {
+        "operationId": "directEvents",
+        "tags": ["商户直连"],
+        "security": [{ "DirectKey": [] }],
+        "summary": "按序读取已记录的直连订单状态变化",
+        "description": "每页最多 50 条，按项目、环境与商品组合独立保存游标。只读取已提交状态，不向渠道查单。",
+        "parameters": [
+          { "name": "after", "in": "query", "required": false, "description": "从不含此序号的下一条开始，使用十进制整数，无前导零。", "schema": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "default": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "状态变化按序号升序排列，空页保留原游标。", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/DirectEventPage" } }
+          } } } },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/direct/recovery": {
+      "get": {
+        "operationId": "directRecovery",
+        "tags": ["商户直连"],
+        "security": [{ "DirectKey": [] }],
+        "summary": "只读查询当前商户回调复核队列",
+        "responses": {
+          "200": { "$ref": "#/components/responses/DirectRecovery" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/direct/recovery/{id}/retry": {
+      "post": {
+        "operationId": "retryDirectRecovery",
+        "tags": ["商户直连"],
+        "security": [{ "DirectKey": [] }],
+        "summary": "请求重新核验一个回调任务",
+        "description": "向渠道复核原有收据，不会创建订单或发起扣款。不可重查的任务返回 409 not_retryable。",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^job_[a-f0-9]{32}$" } }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/Empty" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/DirectRecovery" },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/v1/direct/fees": {
       "get": {
         "operationId": "directFees",
@@ -388,6 +435,12 @@
       "Empty": { "required": true, "content": { "application/json": { "schema": { "type": "object", "additionalProperties": false }, "example": {} } } }
     },
     "responses": {
+      "DirectRecovery": {
+        "description": "当前队列汇总与最多 50 个未完成任务，失败任务优先。",
+        "content": { "application/json": { "schema": {
+          "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/DirectRecoveryReport" } }
+        } } }
+      },
       "Project": { "description": "项目信息", "content": { "application/json": { "schema": {
         "type": "object", "required": ["data"], "properties": { "data": { "$ref": "#/components/schemas/Project" } }
       } } } },
@@ -498,6 +551,54 @@
               }
             }
           }
+        }
+      },
+      "DirectCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+      "DirectEventPage": {
+        "type": "object", "required": ["mode", "items", "hasMore", "cursor"],
+        "properties": {
+          "mode": { "enum": ["test", "live"] },
+          "cursor": { "$ref": "#/components/schemas/DirectCount" },
+          "hasMore": { "type": "boolean" },
+          "items": { "type": "array", "maxItems": 50, "items": {
+            "type": "object", "required": ["sequence", "orderId", "status", "amount", "currency", "recordedAt"],
+            "properties": {
+              "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+              "orderId": { "type": "string", "pattern": "^dir_[a-f0-9]{32}$" },
+              "status": { "enum": ["paid", "refunded", "cancelled"] },
+              "amount": { "type": "integer", "minimum": 1, "maximum": 9007199254740991, "description": "原订单金额，单位为美分。退款事件也保留原订单金额。" },
+              "currency": { "const": "USD" },
+              "recordedAt": { "type": "string", "format": "date-time" }
+            }
+          } }
+        }
+      },
+      "DirectRecoveryReport": {
+        "type": "object", "required": ["mode", "counts", "items"],
+        "properties": {
+          "mode": { "enum": ["test", "live"] },
+          "counts": {
+            "type": "object", "required": ["waiting", "running", "failed", "done"],
+            "properties": {
+              "waiting": { "$ref": "#/components/schemas/DirectCount" },
+              "running": { "$ref": "#/components/schemas/DirectCount" },
+              "failed": { "$ref": "#/components/schemas/DirectCount" },
+              "done": { "$ref": "#/components/schemas/DirectCount" }
+            }
+          },
+          "items": { "type": "array", "maxItems": 50, "items": {
+            "type": "object", "required": ["id", "event", "state", "attempts", "reason", "createdAt", "updatedAt", "nextAttemptAt"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^job_[a-f0-9]{32}$" },
+              "event": { "enum": ["checkout.completed", "refund.created", "dispute.created"] },
+              "state": { "enum": ["waiting", "running", "failed"] },
+              "attempts": { "$ref": "#/components/schemas/DirectCount" },
+              "reason": { "enum": [null, "receipt_conflict", "verification_failed", "offer_changed", "not_ready"] },
+              "createdAt": { "type": "string", "format": "date-time" },
+              "updatedAt": { "type": "string", "format": "date-time" },
+              "nextAttemptAt": { "type": ["string", "null"], "format": "date-time", "description": "仅等待中的任务包含下一次复核时间。" }
+            }
+          } }
         }
       },
       "DirectFeeTotals": {

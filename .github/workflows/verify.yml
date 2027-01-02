@@ -91,6 +91,8 @@ jobs:
           const api=new OnePay({baseUrl:process.env.ONEPAY_BASE_URL,apiKey:process.env.ONEPAY_API_KEY});
           if((await api.listOrders()).items[0]?.remaining!==19)throw Error('Persistence test failed');
           JS
+      - name: Self-hosted deployment lifecycle
+        run: node deploy/self/verify.mjs
       - name: Test both checkout flows from the generated Next.js app in Chrome
         run: |
           npm --prefix tests-v4 ci --ignore-scripts --no-audit --no-fund

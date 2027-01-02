@@ -422,6 +422,41 @@ test('local HTTP and SDK keep direct orders out of the test balance, plan and se
   f.controls.refund = true;
   assert.equal((await client.sync(order.id)).status, 'refunded');
   assert.equal((await mock.listOrders()).items.length, 0);
+  const changes = await client.events();
+  assert.deepEqual(
+    changes.items.map((x) => x.status),
+    ['paid', 'refunded'],
+  );
+  assert.equal((await client.events(1)).cursor, 2);
+  assert.equal((await client.recovery()).counts.done, 1);
+  const next = await client.createCheckout({ customerId, idempotencyKey: 'cart-2' });
+  const raw = JSON.stringify({
+    id: 'evt_delayed',
+    eventType: 'checkout.completed',
+    object: { ...f.checkouts.get('ch_2'), status: 'completed' },
+  });
+  f.controls.refund = false;
+  f.controls.status = 'pending';
+  const sent = await fetch(baseUrl + '/webhooks/direct/' + projectId, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'creem-signature': createHmac('sha256', m.webhookSecret).update(raw).digest('hex'),
+    },
+    body: raw,
+  });
+  assert.equal(sent.status, 200);
+  const [job] = (await client.recovery()).items;
+  assert.equal(job.state, 'waiting');
+  f.controls.status = 'completed';
+  assert.equal((await client.retryRecovery(job.id)).counts.done, 2);
+  assert.equal((await client.events(2)).items[0].orderId, next.id);
+  for (const suffix of ['/events?after=0&after=1', '/events?env=live', '/recovery?after=0']) {
+    const rejected = await fetch(baseUrl + '/v1/direct' + suffix, {
+      headers: { Authorization: 'Bearer ' + m.key },
+    });
+    assert.equal(rejected.status, 400);
+  }
   assert.deepEqual(await mock.settlements(), before);
 });
 
@@ -490,4 +525,173 @@ test('direct estimates include only verified orders in the active store and reve
   f.controls.refund = true;
   await f.sync(order.id);
   assert.deepEqual(read(), { sales: 0, gross: 0, fee: 0, bps: 100 });
+});
+
+const recoveryPath = '/v1/direct/recovery';
+const eventPath = '/v1/direct/events';
+const queue = (client, m) => client.request(m.key, 'GET', recoveryPath);
+const stream = (client, m, cursor = '0') =>
+  client.request(m.key, 'GET', eventPath, undefined, undefined, cursor);
+
+test('verified callbacks survive SQLite reopen and retry a read, never the checkout submission', async (t) => {
+  const f = fixture(t);
+  const root = mkdtempSync(join(tmpdir(), 'onepay-recovery-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  let clock = Date.now();
+  const config = { origin, apiKey: f.apiKey, file: join(root, 'qa.sqlite') };
+  const settings = { merchants: [f.merchant], origin, fetchImpl: f.fetchImpl, now: () => clock };
+  const first = openLedger(config);
+  const old = createDirect(first, settings);
+  const order = await f.create(old);
+  f.controls.status = 'completed';
+  f.controls.transaction = () => {
+    throw Error('timeout');
+  };
+  await assert.rejects(f.event(undefined, undefined, old), { code: 'verification_failed' });
+  const row = first.db.prepare('SELECT * FROM payment_inbox').get();
+  assert.equal(row.state, 'waiting');
+  assert.equal(row.attempts, 1);
+  assert.equal(row.due, clock + 15000);
+  assert.doesNotMatch(JSON.stringify(row), /customer|buyer|creem\.io|op_direct_|evt_1|creem_test_/);
+  first.close();
+  const second = openLedger(config);
+  t.after(() => second.close());
+  const client = createDirect(second, settings);
+  assert.equal((await queue(client, f.merchant)).counts.waiting, 1);
+  f.controls.transaction = null;
+  await client.drain();
+  assert.equal((await f.read(order.id, client)).status, 'pending');
+  clock += 15000;
+  await Promise.all([client.drain(), client.drain()]);
+  assert.equal((await f.read(order.id, client)).status, 'paid');
+  assert.equal((await queue(client, f.merchant)).counts.done, 1);
+  const reads = f.calls.length;
+  await f.event(undefined, undefined, client);
+  assert.equal(f.calls.length, reads);
+  assert.equal(f.calls.filter((r) => r.method === 'POST').length, 1);
+  const feed = await stream(client, f.merchant);
+  assert.equal(feed.cursor, 1);
+  assert.deepEqual(
+    feed.items.map((r) => [r.sequence, r.status, r.amount, r.orderId]),
+    [[1, 'paid', 499, order.id]],
+  );
+  assert.equal((await stream(client, f.merchant, '1')).items.length, 0);
+  assert.equal(second.db.prepare('SELECT checkout FROM payment_inbox').get().checkout, null);
+});
+
+test('callback lease expires, bounded retries stop and a merchant can restart verification', async (t) => {
+  const f = fixture(t);
+  let clock = Date.now();
+  const direct = f.setup([f.merchant], { now: () => clock });
+  await f.create(direct);
+  await f.event(undefined, undefined, direct);
+  const before = await queue(direct, f.merchant);
+  const { id } = before.items[0];
+  f.ledger.db
+    .prepare("UPDATE payment_inbox SET state='running',lease='abandoned',due=? WHERE id=?")
+    .run(clock + 90000, id);
+  const retry = () => direct.request(f.merchant.key, 'POST', recoveryPath + '/' + id + '/retry', {});
+  await assert.rejects(retry(), { code: 'not_retryable' });
+  await direct.drain();
+  assert.equal((await queue(direct, f.merchant)).items[0].attempts, 1);
+  for (let i = 0; i < 10; i++) {
+    clock += 3600000;
+    await direct.drain();
+  }
+  const report = await queue(direct, f.merchant);
+  assert.equal(report.counts.failed, 1);
+  assert.equal(report.items[0].attempts, 8);
+  assert.equal(report.items[0].reason, 'not_ready');
+  assert.doesNotMatch(JSON.stringify(report), /ch_1|ord_|dir_|prj_|buyer|creem_test_/);
+  f.controls.status = 'completed';
+  await f.event(undefined, undefined, direct);
+  assert.equal((await queue(direct, f.merchant)).counts.failed, 1);
+  const done = await retry();
+  assert.equal(done.counts.done, 1);
+  await assert.rejects(retry(), { code: 'not_retryable' });
+  assert.equal(f.calls.filter((r) => r.method === 'POST').length, 1);
+});
+
+test('early reversal queues until the receipt exists, preserves event order, and replay cannot reopen it', async (t) => {
+  const f = fixture(t);
+  let clock = Date.now();
+  const direct = f.setup([f.merchant], { now: () => clock });
+  const order = await f.create(direct);
+  await f.event('refund.created', { object: 'refund', mode: 'test', order: 'ord_ch_1' }, direct);
+  assert.equal((await queue(direct, f.merchant)).counts.waiting, 1);
+  f.controls.status = 'completed';
+  await Promise.all([f.event(undefined, undefined, direct), f.event(undefined, undefined, direct)]);
+  assert.equal((await stream(direct, f.merchant)).items.length, 1);
+  f.controls.refund = true;
+  clock += 15000;
+  await direct.drain();
+  assert.equal((await f.read(order.id, direct)).status, 'refunded');
+  f.controls.refund = false;
+  await f.event(undefined, undefined, direct);
+  const events = await stream(direct, f.merchant);
+  assert.deepEqual(
+    events.items.map((r) => r.status),
+    ['paid', 'refunded'],
+  );
+  assert.equal(events.cursor, 2);
+  assert.equal((await stream(direct, f.merchant, '1')).items[0].status, 'refunded');
+  assert.equal((await queue(direct, f.merchant)).counts.done, 2);
+});
+
+test('provider inbox and status feed reject invalid inputs and isolate store rotation', async (t) => {
+  const f = fixture(t);
+  const order = await f.create();
+  await assert.rejects(f.direct.webhook(projectId, '{}', '1'.repeat(64)), { status: 400 });
+  assert.equal((await queue(f.direct, f.merchant)).items.length, 0);
+  await f.event();
+  const { id } = (await queue(f.direct, f.merchant)).items[0];
+  await assert.rejects(
+    f.event('checkout.completed', { ...f.checkouts.get('ch_1'), id: 'ch_other', status: 'completed' }),
+    { code: 'receipt_conflict' },
+  );
+  for (const after of ['-1', '0.1', '9007199254740992', 'e', '1&2', ''])
+    await assert.rejects(stream(f.direct, f.merchant, after), { status: 400 });
+  await assert.rejects(f.direct.request(f.apiKey, 'GET', eventPath), { status: 401 });
+  await assert.rejects(
+    f.direct.request(f.merchant.key, 'POST', recoveryPath + '/' + id + '/retry', { confirm: true }),
+    { status: 400 },
+  );
+  f.controls.status = 'completed';
+  await f.sync(order.id);
+  assert.equal((await stream(f.direct, f.merchant)).cursor, 1);
+  const m = { ...f.merchant, productId: 'prod_other', key: key() };
+  const other = f.setup([m]);
+  assert.equal((await stream(other, m)).cursor, 0);
+  assert.equal((await queue(other, m)).items.length, 0);
+  await assert.rejects(other.request(m.key, 'POST', recoveryPath + '/' + id + '/retry', {}), {
+    code: 'not_retryable',
+  });
+  await assert.rejects(stream(f.direct, f.merchant), { status: 401 });
+});
+
+test('status feed is committed with the order, rolls back together, and pages in groups of 50', async (t) => {
+  const f = fixture(t);
+  const order = await f.create();
+  const db = f.ledger.db;
+  assert.throws(
+    () =>
+      f.ledger.transact(() => {
+        db.prepare("UPDATE direct_orders SET status='cancelled' WHERE id=?").run(order.id);
+        assert.equal(db.prepare('SELECT count(*) AS n FROM payment_events').get().n, 1);
+        throw Error('rollback');
+      }),
+    /rollback/,
+  );
+  assert.equal((await stream(f.direct, f.merchant)).cursor, 0);
+  assert.equal((await f.read(order.id)).status, 'pending');
+  for (let i = 0; i < 50; i++) await f.create(f.direct, 'page' + i, 'cust' + i);
+  db.exec("UPDATE direct_orders SET status='cancelled'");
+  const first = await stream(f.direct, f.merchant);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.cursor, 50);
+  assert.equal(first.items.length, 50);
+  const last = await stream(f.direct, f.merchant, '50');
+  assert.equal(last.hasMore, false);
+  assert.equal(last.items.length, 1);
+  assert.equal(last.cursor, 51);
 });

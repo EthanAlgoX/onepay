@@ -249,6 +249,39 @@ export interface DirectFeeReport {
   invoices: DirectFeeInvoice[];
 }
 
+export interface DirectEvent {
+  sequence: number;
+  orderId: string;
+  status: 'paid' | 'refunded' | 'cancelled';
+  /** Original order amount in USD cents, including on a reversal. */
+  amount: number;
+  currency: 'USD';
+  recordedAt: string;
+}
+export interface DirectEventPage {
+  mode: 'test' | 'live';
+  items: DirectEvent[];
+  hasMore: boolean;
+  /** Last delivered sequence. An empty page preserves the input cursor. */
+  cursor: number;
+}
+export interface DirectRecoveryItem {
+  id: string;
+  event: 'checkout.completed' | 'refund.created' | 'dispute.created';
+  state: 'waiting' | 'running' | 'failed';
+  attempts: number;
+  reason: 'receipt_conflict' | 'verification_failed' | 'offer_changed' | 'not_ready' | null;
+  createdAt: string;
+  updatedAt: string;
+  nextAttemptAt: string | null;
+}
+export interface DirectRecoveryReport {
+  mode: 'test' | 'live';
+  counts: { waiting: number; running: number; failed: number; done: number };
+  /** Up to 50 unresolved jobs, with failures first. */
+  items: DirectRecoveryItem[];
+}
+
 export class OnePayDirect {
   constructor(options: OnePayDirectOptions);
   createCheckout(
@@ -257,6 +290,12 @@ export class OnePayDirect {
   getOrder(id: string): Promise<DirectOrder>;
   /** Ask the self-hosted server to verify the latest status with Creem. */
   sync(id: string): Promise<DirectOrder>;
+  /** Read up to 50 order transitions strictly after a persisted cursor. */
+  events(after?: number): Promise<DirectEventPage>;
+  /** Read unresolved provider callbacks. No write or provider call. */
+  recovery(): Promise<DirectRecoveryReport>;
+  /** Manually recheck one provider observation. Does not create a checkout. */
+  retryRecovery(jobId: string): Promise<DirectRecoveryReport>;
   /** Read the current direct merchant fee report without issuing or collecting an invoice. */
   fees(): Promise<DirectFeeReport>;
 }

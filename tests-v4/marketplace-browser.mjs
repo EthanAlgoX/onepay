@@ -14,7 +14,7 @@ const account = mirror ? 'https://onepay-beta.firmsaffron7.chatgpt.site' : '';
 const website = 'https://onepay.runs-at.dev';
 const repo = 'https://github.com/EthanAlgoX/onepay';
 const cli = 'npx ' + website + '/cli.tgz init';
-const download = repo + '/releases/download/v1.6.0/';
+const download = repo + '/releases/download/v2.0.0/';
 const checkout = 'npm install ' + download + 'onepay-dev-checkout-0.1.0.tgz';
 const commands = {
   copylab: cli + ' --demo',
@@ -25,7 +25,7 @@ const commands = {
   react: checkout,
   vue: checkout,
   cli,
-  node: 'npm install ' + download + 'onepay-dev-sdk-0.10.0.tgz',
+  node: 'npm install ' + download + 'onepay-dev-sdk-0.11.0.tgz',
   python: 'python3 -m pip install ' + download + 'onepay_dev-0.10.0-py3-none-any.whl',
 };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-gpu'] });

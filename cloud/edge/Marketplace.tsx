@@ -58,7 +58,7 @@ type Item = {
 };
 
 const cli = 'npx https://onepay.runs-at.dev/cli.tgz init';
-const release = github + '/releases/download/v1.6.0/';
+const release = github + '/releases/download/v2.0.0/';
 const checkout = 'npm install ' + release + 'onepay-dev-checkout-0.1.0.tgz';
 
 // Only curated commands appear here. Search text and URL fragments never enter the clipboard.
@@ -164,7 +164,7 @@ function catalog(en: boolean): Item[] {
       requirements: en
         ? 'In your backend project, with Node.js 22.13+ and npm.'
         : '在后端项目目录运行，需 Node.js 22.13+ 和 npm。',
-      command: 'npm install ' + release + 'onepay-dev-sdk-0.10.0.tgz',
+      command: 'npm install ' + release + 'onepay-dev-sdk-0.11.0.tgz',
       next: en
         ? 'Import OnePay from @onepay-dev/sdk. Set ONEPAY_BASE_URL and ONEPAY_API_KEY on your server. Use only an op_test_ key.'
         : '从 @onepay-dev/sdk 导入 OnePay，在服务端配置 ONEPAY_BASE_URL 和 ONEPAY_API_KEY。仅使用 op_test_ 项目测试密钥。',

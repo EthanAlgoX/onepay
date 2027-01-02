@@ -14,6 +14,8 @@ cloud/**
 !cloud/invite.mjs
 !cloud/invites.mjs
 !cloud/direct.mjs
+!cloud/payment-rail.mjs
+!cloud/payment-core.mjs
 !cloud/operator.mjs
 !cloud/business.mjs
 !cloud/business-pages.mjs

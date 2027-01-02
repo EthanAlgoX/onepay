@@ -9,6 +9,7 @@ const pages = {
   '/en/marketplace': 'Developer marketplace · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
+  '/deploy': '自助部署 · OnePay',
   '/demo': '交互演示 · OnePay',
 };
 
@@ -91,6 +92,7 @@ async function check(origin, request) {
     '/ops-api/monitor',
     '/ops-api/dashboard',
     '/ops-api/commercial',
+    '/ops-api/growth',
     '/console/projects/prj_' + '0'.repeat(32) + '/brand',
     '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
     '/console/projects/prj_' + '0'.repeat(32) + '/domain',

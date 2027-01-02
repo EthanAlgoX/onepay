@@ -31,6 +31,7 @@ async function fixture(t) {
     'plan-schema',
     'referral-schema',
     'commercial-schema',
+    'growth-schema',
   ]) {
     sql.exec(readFileSync(new URL('../cloud/edge/' + schema + '.sql', import.meta.url), 'utf8'));
   }
@@ -3358,4 +3359,38 @@ test('projects and referred accounts retain their creation rates after default c
     ],
   );
   assert.equal(result.totals.pending, 495);
+});
+
+test('payment failure lab authenticates, separates projects, runs each isolated check without modifying state', async (t) => {
+  const { api, sql, merchant, pid, cookie } = await fixture(t);
+  const url = consolePath + '/' + pid + '/payment-lab';
+  const run = (channel) => merchant('/payment-lab', { channel });
+  const snapshot = () => sql.prepare('SELECT state,revision FROM projects WHERE id=?').get(pid);
+  const before = snapshot();
+  assert.equal((await api(url, { channel: 'creem' }, { cookie })).status, 401);
+  assert.equal((await merchant('/payment-lab', { channel: 'creem' }, 'other')).status, 404);
+  assert.equal((await merchant('/payment-lab')).status, 405);
+  assert.equal(
+    (await api(url, { channel: 'creem' }, { who: owner, source: 'https://other.test' })).status,
+    403,
+  );
+  assert.equal((await run('stripe')).status, 400);
+  assert.equal((await merchant('/payment-lab', { channel: 'alipay', mode: 'live' })).status, 400);
+  for (const channel of ['creem', 'alipay']) {
+    const { status, data } = await run(channel);
+    assert.equal(status, 200);
+    assert.equal(data.scope, 'isolated');
+    assert.equal(data.mode, 'test');
+    assert.equal(data.currency, channel === 'creem' ? 'USD' : 'CNY');
+    assert.equal(data.amount, channel === 'creem' ? 499 : 1990);
+    assert.ok(data.checks.every((r) => r.passed));
+    assert.deepEqual(
+      data.checks.map((r) => r.available),
+      [0, 0, 0, 0, 20, 20, 0],
+    );
+    assert.doesNotMatch(JSON.stringify(data), /prj_|ord_|op_test_|checkoutUrl|nonce/);
+  }
+  assert.deepEqual(snapshot(), before);
+  await merchant('/status', { enabled: false });
+  assert.equal((await run('creem')).status, 403);
 });

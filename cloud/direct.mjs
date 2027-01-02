@@ -1,6 +1,8 @@
 // The merchant's own Creem store uses a separate credential, order table and
 // fulfillment path. Neither a simulated payment nor a plan order can reach it.
 import { createHash, randomBytes } from 'node:crypto';
+import { createPaymentRail } from './payment-rail.mjs';
+import { paymentDecision } from './payment-core.mjs';
 import { createCreem } from './creem.mjs';
 import { check, fail, fields, identifier } from './ledger.mjs';
 
@@ -266,6 +268,27 @@ export function createDirect(
     }
     active(m);
     const { status, orderId } = result;
+    // The adapter has validated the provider's full checkout, order and
+    // transaction. Compare that normalized observation against the stored intent.
+    const decision = paymentDecision(
+      {
+        channel: 'creem',
+        mode: row.mode,
+        reference: row.id,
+        amount: row.amount,
+        currency: 'USD',
+        status: row.status,
+      },
+      {
+        channel: 'creem',
+        mode: m.gateway.mode,
+        reference: row.id,
+        amount: m.gateway.amount,
+        currency: 'USD',
+        status,
+      },
+    );
+    if (decision === 'reject' || decision === 'stale') conflict();
     if (status === 'paid' || status === 'refunded') {
       if (!orderId || (row.receipt && row.receipt !== orderId)) conflict();
       exec(
@@ -314,31 +337,44 @@ export function createDirect(
       fail(400, 'invalid_webhook', 'Invalid merchant webhook');
     }
     if (!locator) return;
+    const event = JSON.parse(raw.toString());
+    await rail.accept(m, event, locator, event.object?.request_id);
+  }
+  async function processNotification(m, job) {
     let row, recovery;
-    if (typeof locator === 'string') {
+    if (job.checkout) {
+      const locator = job.checkout;
       row = one(scoped + ' AND checkout=?', ...scope(m), locator);
       if (!row) {
-        const ref = JSON.parse(raw.toString())?.object?.request_id;
+        const ref = job.reference;
         if (typeof ref === 'string' && /^dir_[a-f0-9]{32}$/.test(ref)) {
           row = one(scoped + " AND id=? AND status='creating'", ...scope(m), ref);
           recovery = locator;
         }
       }
     } else {
-      row = one(scoped + ' AND receipt=?', ...scope(m), locator.orderId);
-      const checkingId = receipts.get(locator.orderId);
+      row = one(scoped + ' AND receipt=?', ...scope(m), job.receipt);
+      const checkingId = receipts.get(job.receipt);
       if (!row && checkingId) row = one(scoped + ' AND id=?', ...scope(m), checkingId);
     }
-    if (!row) return;
+    if (!row) return 'unmatched';
     // A webhook arriving during verification needs a read that starts after it.
     const prior = checking.get(row.id);
     if (prior) await Promise.allSettled([prior]);
     await sync(m, row.id, recovery);
+    return lookup(m, row.id).status;
   }
-  async function request(bearer, method, path, data, idempotencyKey) {
+  const rail = createPaymentRail({ db, now, verify: processNotification, bindings: projects, active });
+  async function request(bearer, method, path, data, idempotencyKey, after = '0') {
     const m = directKey(bearer) && keys.get(digest(bearer));
     if (!m) deny();
     active(m);
+    if (
+      path === '/v1/direct/events' ||
+      path === '/v1/direct/recovery' ||
+      path.startsWith('/v1/direct/recovery/')
+    )
+      return rail.request(m, method, path, data, after);
     if (method === 'GET' && path === '/v1/direct/fees' && fees)
       return fees.report(m.projectId, describe(m.projectId));
     if (method === 'POST' && path === '/v1/direct/checkouts') return checkout(m, data, idempotencyKey);
@@ -351,5 +387,5 @@ export function createDirect(
     }
     return view(lookup(m, id), active(m));
   }
-  return { describe, list, estimate, request, webhook };
+  return { describe, list, estimate, request, webhook, drain: rail.drain };
 }

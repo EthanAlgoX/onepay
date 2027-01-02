@@ -130,6 +130,13 @@ export function handoff(plan, choice) {
     ? '预检失败时核对项目编号、密钥归属、报价与目标路径。不要把凭据发给助手。若输出目录已存在，请保留副本并选择新的输出目录。'
     : '如发现副本差异，请停止并保留所有文件，检查原项目和旧副本。确认后可另选一个新输出目录重新接入。';
   const config = cloud ? null : localConfig(client, endpoint);
+  const installer = cloud
+    ? null
+    : 'npm run ai:install -- ' +
+      client +
+      ' --deps --project "/path/to/app"' +
+      (endpoint === 'auto' ? '' : ' --route ' + (route || '/api/replace-me'));
+  const doctor = cloud ? null : 'npm run ai:install -- ' + client + ' --doctor';
   const guide =
     [
       '# OnePay 模拟接入任务',
@@ -141,8 +148,19 @@ export function handoff(plan, choice) {
         ' · ' +
         (cloud ? '云端测试项目' : '本机模拟'),
       '## 在电脑上准备',
-      '准备 Node.js 22.13+ 和 [OnePay 源码](https://github.com/EthanAlgoX/onepay)，在 OnePay 仓库根目录安装依赖。',
-      '```sh\nnpm ci\nnpm --prefix packages/mcp ci --ignore-scripts\n```',
+      '准备 Node.js 22.13+ 和 [OnePay 源码](https://github.com/EthanAlgoX/onepay)，在 OnePay 仓库根目录执行命令。',
+      ...(installer
+        ? [
+            '替换应用目录和接口占位符。命令仅在 OnePay 仓库安装缺少的依赖，自动预检后创建独立的助手工作区。',
+            '```sh\n' + installer + '\n```',
+            '审阅生成的配置，用助手打开 build/onepay-workflow-' +
+              client +
+              '。遇到问题可用 `' +
+              doctor +
+              '` 诊断。[修复与回退说明](https://github.com/EthanAlgoX/onepay/blob/main/docs/ai-install.md)',
+            '### 可选的手工配置（已自动安装时跳过）',
+          ]
+        : ['```sh\nnpm ci\nnpm --prefix packages/mcp ci --ignore-scripts\n```']),
       setup,
       routeSetup,
       '在单独的可信工作区将配置合并到 `' + clientSpec.file + '`，保留原有设置。重启助手，核对工具列表。',
@@ -156,6 +174,8 @@ export function handoff(plan, choice) {
     ].join('\n\n') + '\n';
   return {
     guide,
+    installer,
+    doctor,
     instruction,
     setup,
     routeSetup,

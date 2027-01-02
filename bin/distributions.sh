@@ -3,6 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$PWD/build/distributions"
+# Isolate release artifacts when an earlier SDK has already been packaged.
+if (( $# )); then
+  if (( $# != 1 )) || [[ ! "$1" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    echo "Usage: bash bin/distributions.sh [vMAJOR.MINOR.PATCH]" >&2
+    exit 1
+  fi
+  out="$out-$1"
+fi
 mkdir -p "$PWD/build"
 work="$(mktemp -d "$PWD/build/.distributions.XXXXXX")"
 trap 'rm -r -- "$work"' EXIT
@@ -32,6 +40,10 @@ import { getEmbedUrl } from '@onepay-dev/checkout';
 
 for (const fn of [OnePay, OnePayDirect, billFetch, billExpress, verifyWebhook]) {
   assert.equal(typeof fn, 'function');
+}
+for (const name of ['events','recovery','retryRecovery']) {
+  assert.equal(typeof OnePayDirect.prototype[name], 'function');
+  assert.equal(OnePay.prototype[name], undefined);
 }
 const project = { mode: 'test', enabled: true, channels: ['creem'], offer: { cny: 1990, usd: 499 } };
 assert.equal(selectChannel(project, { currency: 'USD' }).channel, 'creem');
@@ -73,7 +85,7 @@ import sys
 from pathlib import Path
 names = [
     "onepay-dev-checkout-0.1.0.tgz",
-    "onepay-dev-sdk-0.10.0.tgz",
+    "onepay-dev-sdk-0.11.0.tgz",
     "onepay_dev-0.10.0-py3-none-any.whl",
     "onepay_dev-0.10.0.tar.gz",
 ]

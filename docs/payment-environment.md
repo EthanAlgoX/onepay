@@ -4,6 +4,8 @@
 
 [![支付环境核对面板](images/environment.png)](https://onepay.runs-at.dev/merchant#environment)
 
+在「支付环境」选择 **演练支付宝** 或 **演练 Creem**，可以用独立账本运行[七项支付故障检查](payment-recovery.md)，无需登录渠道。
+
 ## 应用怎样确认环境
 
 先在不带任何密钥的情况下请求健康检查。下面的命令只读取公网测试站状态。

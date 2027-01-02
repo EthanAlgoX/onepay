@@ -5,6 +5,7 @@ import { dashboardCSV, dashboardView, revenueCSV, revenueView, type dashboard } 
 import { currentRate, validSteps } from './commission.mjs';
 import Enrollment from './Enrollment';
 import Commercial from './Commercial';
+import Growth from './Growth';
 import { ReferralPanel } from './Referrals';
 import { monitorKeys } from './monitor.mjs';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
@@ -1518,6 +1519,7 @@ export default function Operations() {
   const [reviewed, setReviewed] = useState<Project | null>(null);
   const [referrals, setReferrals] = useState(false);
   const [commercial, setCommercial] = useState(false);
+  const [growth, setGrowth] = useState(false);
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -1553,6 +1555,7 @@ export default function Operations() {
     setReviewed(null);
     setReferrals(false);
     setCommercial(false);
+    setGrowth(false);
     setPage(null);
     select('');
     setFilter('all');
@@ -1793,6 +1796,17 @@ export default function Operations() {
               setWarning('');
             }}
           />
+        ) : growth ? (
+          <Growth
+            request={request}
+            onExpired={reset}
+            navigate={(target) => {
+              setGrowth(false);
+              setCommercial(target === 'commercial');
+              setReferrals(target === 'referrals');
+            }}
+            download={downloadCSV}
+          />
         ) : commercial ? (
           <>
             <button type="button" className="link" onClick={() => setCommercial(false)}>
@@ -1816,6 +1830,16 @@ export default function Operations() {
             <div className="between head">
               <h1>运营概览</h1>
               <div className="actions ops-main-actions">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setNote('');
+                    setWarning('');
+                    setGrowth(true);
+                  }}
+                >
+                  增长与续费
+                </button>
                 <button
                   disabled={busy}
                   onClick={() => {

@@ -287,13 +287,18 @@ export function createCloud(options) {
         const bearer = req.headers.authorization?.match(/^Bearer ([a-zA-Z0-9_]+)$/)?.[1];
         const data = req.method === 'POST' ? await read(req, 'application/json') : undefined;
         if (url.pathname.startsWith('/v1/direct/')) {
-          check(!url.search, 'Query parameters are not supported');
+          const events = req.method === 'GET' && url.pathname === '/v1/direct/events';
+          check(
+            !url.search || (events && url.searchParams.size === 1 && url.searchParams.has('after')),
+            'Query parameters are not supported',
+          );
           const result = await direct.request(
             bearer,
             req.method,
             url.pathname,
             data,
             req.headers['idempotency-key'],
+            url.searchParams.get('after') ?? '0',
           );
           return json(200, { data: result });
         }
@@ -308,6 +313,22 @@ export function createCloud(options) {
     },
   );
   server.on('listening', portal.start);
-  server.on('close', () => portal.stop().then(() => ledger.close()));
+  let ticking, timer;
+  server.on('listening', () => {
+    timer = setInterval(() => {
+      if (ticking) return;
+      ticking = direct
+        .drain()
+        .catch(() => console.error('OnePay receipt recovery unavailable'))
+        .finally(() => {
+          ticking = undefined;
+        });
+    }, 15000);
+    timer.unref();
+  });
+  server.on('close', () => {
+    clearInterval(timer);
+    void Promise.allSettled([portal.stop(), ticking]).then(() => ledger.close());
+  });
   return server;
 }

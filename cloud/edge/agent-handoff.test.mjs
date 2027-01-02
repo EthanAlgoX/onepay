@@ -56,6 +56,17 @@ test('All client and route presets produce bounded, credential-free Workflow con
         assert.deepEqual(task.tools, ['onepay_plan', 'onepay_integrate']);
         assert.ok(task.instruction.includes(frameworks[framework]));
         assert.ok(task.guide.includes(clients[client].file));
+        assert.equal(
+          task.installer,
+          'npm run ai:install -- ' +
+            client +
+            ' --deps --project "/path/to/app"' +
+            (endpoint === 'auto'
+              ? ''
+              : ' --route ' + (endpoint === 'custom' ? '/api/replace-me' : endpoint)),
+        );
+        assert.ok(task.guide.includes(task.installer));
+        assert.ok(task.guide.includes(task.doctor));
         assert.match(task.config, /\/packages\/mcp\/workflow\.js/);
         assert.doesNotMatch(task.config, /CLOUD|_KEY/);
         const route = endpoint === 'custom' ? '/api/replace-me' : endpoint;
@@ -90,6 +101,7 @@ test('Cloud Connect preserves every channel and billing combination, never silen
         assert.deepEqual(amount(task), { offer, monthly, wechat, stripe });
         assert.deepEqual(task.tools, ['onepay_check_connect', 'onepay_connect']);
         assert.equal(task.config, null);
+        assert.equal(task.installer, null);
         assert.doesNotMatch(task.guide, /onepay_integrate|onepay-workflow/);
         if (monthly || wechat || stripe) assert.match(handoff(current, choice).issue, /云端测试项目/);
         const final = {

@@ -19,6 +19,7 @@ const publicPages = [
   '/pricing',
   '/integrations',
   '/docs',
+  '/deploy',
   '/en',
   '/en/pricing',
   '/marketplace',
@@ -59,6 +60,8 @@ async function emit(file, source) {
 for (const file of [
   'cloud/edge/api.mjs',
   'cloud/edge/environment.mjs',
+  'cloud/payment-core.mjs',
+  'cloud/edge/PaymentLab.tsx',
   'cloud/edge/PaymentEnvironment.tsx',
   'cloud/edge/Enrollment.tsx',
   'cloud/edge/Refunds.tsx',
@@ -114,6 +117,10 @@ for (const file of [
         'cloud/edge/Analytics.tsx',
         'cloud/edge/merchant-insights.mjs',
         'cloud/edge/Commercial.tsx',
+        'cloud/edge/growth.mjs',
+        'cloud/edge/Growth.tsx',
+        'cloud/edge/payment-lab.mjs',
+        'cloud/edge/SelfDeploy.tsx',
         'cloud/edge/commercial.mjs',
         'cloud/edge/analytics.mjs',
         'cloud/edge/Plans.tsx',
@@ -180,6 +187,8 @@ const styles = [
         'plans.css',
         'analytics.css',
         'commercial.css',
+        'self-deploy.css',
+        'payment-lab.css',
         'handoff.css',
       ]
     : []),
@@ -200,6 +209,7 @@ const schemas = [
         'plan-schema',
         'referral-schema',
         'commercial-schema',
+        'growth-schema',
       ]
     : []),
 ];
@@ -327,6 +337,13 @@ import {env} from 'cloudflare:workers';
 import {publicRates} from '../../../onepay/cloud/edge/commercial.mjs';
 export const dynamic='force-dynamic';
 export default async function Pricing(){return <Marketing english pricing rates={await publicRates(env.DB)}/>;}
+`,
+  );
+  await emit(
+    'app/deploy/page.tsx',
+    `import SelfDeploy from '../../onepay/cloud/edge/SelfDeploy';
+export const metadata={title:'自助部署 · OnePay',description:'本机运行或使用 Docker 自助部署 OnePay 模拟支付服务。',...${indexing('/deploy')}};
+export default function Deploy(){return <SelfDeploy/>;}
 `,
   );
   await emit(

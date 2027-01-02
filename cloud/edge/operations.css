@@ -825,3 +825,232 @@
     font-size: 0.82rem;
   }
 }
+
+.ops-growth,
+.og-overview,
+.og-queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.ops-growth {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ops-growth .card {
+  padding: clamp(14px, 2.4vw, 26px);
+  margin: 0;
+}
+.og-summaries,
+.og-signals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.og-summaries article {
+  display: grid;
+  gap: 12px;
+}
+.og-summaries strong {
+  font-size: 1.62rem;
+  letter-spacing: -0.03em;
+}
+.og-summaries p,
+.og-queue details p {
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+.og-summaries .og-funnel {
+  background:
+    radial-gradient(circle at 90% 20%, #6856f2, transparent 50%),
+    linear-gradient(130deg, #272064, #4731c5);
+  color: #fff;
+  border-color: transparent;
+}
+.og-funnel p {
+  color: #e5e2ff;
+}
+.og-stage {
+  display: grid;
+  grid-template-columns: 8em 1fr minmax(2em, auto);
+  gap: 10px;
+  font-size: 0.91rem;
+  align-items: center;
+}
+.og-stage b {
+  text-align: right;
+}
+.og-stage i {
+  display: block;
+  background: #ffffff35;
+  height: 9px;
+  border-radius: 6px;
+}
+.og-stage i i {
+  background: #9de8db;
+}
+.og-stage:nth-child(2) i i {
+  background: #fff;
+}
+.og-stage:nth-child(3) i i {
+  background: #c3baff;
+}
+.og-retention strong {
+  color: #047467;
+}
+.og-retention p,
+.og-queue details p {
+  color: var(--muted);
+}
+.og-retention > div:nth-of-type(2) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  align-items: center;
+}
+.og-retention b {
+  margin-left: 6px;
+  font-size: 1.2rem;
+}
+.og-signals {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.og-signals button {
+  border-radius: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 13px 18px;
+  font-size: 0.92rem;
+}
+.og-signals b {
+  font-size: 1.44rem;
+  color: #4b37c8;
+}
+.og-signals button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--brand);
+  background: #f3f2ff;
+}
+.og-projection {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+  background: #f2f1ff;
+  padding: 16px 20px;
+  border-radius: 14px;
+}
+.og-projection span,
+.og-task span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.og-projection > div > b {
+  font-size: 1.36rem;
+  letter-spacing: -0.025em;
+}
+.og-projection label {
+  display: block;
+  font-weight: 600;
+}
+.og-projection label b {
+  margin-left: 8px;
+}
+.og-projection input {
+  display: block;
+  padding: 0;
+  margin: 10px 0;
+  width: 90%;
+  max-width: 270px;
+  accent-color: var(--brand);
+}
+.og-projection [data-growth-net] {
+  color: #4531ba;
+}
+.og-queue details {
+  font-size: 0.9rem;
+}
+.og-queue details summary {
+  color: var(--brand);
+  font-weight: 600;
+}
+.og-queue details p {
+  margin-top: 6px;
+}
+.og-task {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr 0.82fr 1fr;
+  gap: 14px;
+  align-items: center;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.og-task div:last-child {
+  text-align: right;
+}
+.og-task p {
+  font-size: 0.91rem;
+}
+.og-task code {
+  font-size: 0.83rem;
+}
+.og-task span {
+  margin-top: 4px;
+}
+.og-task button {
+  font-size: 0.92rem;
+}
+@media (max-width: 850px) {
+  .og-summaries {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .og-signals,
+  .og-task {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .og-projection {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .og-projection > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 550px) {
+  .og-signals {
+    gap: 9px;
+  }
+  .og-signals button {
+    padding: 10px;
+    display: grid;
+    text-align: left;
+    font-size: 0.8rem;
+  }
+  .og-task,
+  .og-projection {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .og-task div:last-child {
+    text-align: left;
+  }
+  .og-projection > div:not(:first-child) {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .og-projection > div > b {
+    font-size: 1rem;
+  }
+  .og-queue .actions,
+  .og-queue select {
+    max-width: 100%;
+  }
+  .og-stage {
+    font-size: 0.8rem;
+    grid-template-columns: 7.25em 1fr minmax(1.6em, auto);
+    gap: 4px;
+  }
+}

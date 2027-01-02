@@ -1,5 +1,7 @@
 # OnePay MCP Server
 
+在 OnePay 源码根目录运行 `npm run ai:install -- codex --deps`，即可为 CopyLab 创建独立的本机 MCP 工作区。支持 Cursor、Claude Code、Codex CLI 和 Gemini CLI。[安装现有应用、诊断与回退](../../docs/ai-install.md)
+
 按任务选择独立的 stdio 服务。
 
 | 场景 | 入口 | 用途 |

@@ -1054,6 +1054,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 <PaymentEnvironment
                   key={'env-' + p.id}
                   id={p.id}
+                  channels={(Object.keys(channels) as (keyof typeof channels)[]).filter((c) =>
+                    (p.channels ?? ['alipay', 'creem']).includes(c),
+                  )}
                   refreshKey={[
                     applicationChange,
                     p.enabled,

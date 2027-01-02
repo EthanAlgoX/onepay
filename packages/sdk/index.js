@@ -120,6 +120,19 @@ function transport(
     }
     if (!response.ok) {
       const requestId = payload?.requestId ?? response.headers.get('x-request-id');
+      // Operational reports never expose provider messages, event IDs or callback data.
+      if (direct && (path.startsWith('/events?') || path.startsWith('/recovery'))) {
+        const code = payload?.error?.code;
+        throw new OnePayError(
+          response.status,
+          railErrors.includes(code) ? code : 'api_error',
+          'OnePay direct event or recovery request failed.',
+          typeof requestId === 'string' &&
+            /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(requestId)
+            ? requestId
+            : undefined,
+        );
+      }
       throw new OnePayError(
         response.status,
         safeText(payload?.error?.code, 'api_error'),
@@ -319,6 +332,90 @@ function feeReport({ pending, revision, credit, invoices }) {
   };
 }
 
+const reasons = ['receipt_conflict', 'verification_failed', 'offer_changed', 'not_ready'];
+const railErrors = [
+  ...reasons,
+  'unauthorized',
+  'not_retryable',
+  'invalid_request',
+  'rate_limited',
+  'project_paused',
+  'not_found',
+  'environment_mismatch',
+  'disabled',
+  'server_only',
+];
+const jobId = (value) => typeof value === 'string' && /^job_[a-f0-9]{32}$/.test(value);
+const instant = (value) => timestamp(value) && new Date(value).toISOString() === value;
+function validReport(ok) {
+  if (!ok)
+    throw new OnePayError(200, 'invalid_response', 'Invalid OnePay direct event or recovery report.');
+}
+function eventPage({ mode, items, hasMore, cursor }, after) {
+  validReport(
+    ['test', 'live'].includes(mode) &&
+      Array.isArray(items) &&
+      items.length <= 50 &&
+      typeof hasMore === 'boolean' &&
+      (!hasMore || items.length === 50) &&
+      nonnegative(cursor),
+  );
+  let last = after;
+  const events = [];
+  for (const row of items) {
+    const { sequence, orderId, status, amount, currency, recordedAt } = row ?? {};
+    validReport(
+      nonnegative(sequence) &&
+        sequence === last + 1 &&
+        directId(orderId) &&
+        ['paid', 'refunded', 'cancelled'].includes(status) &&
+        nonnegative(amount) &&
+        amount > 0 &&
+        currency === 'USD' &&
+        instant(recordedAt),
+    );
+    last = sequence;
+    events.push({ sequence, orderId, status, amount, currency, recordedAt });
+  }
+  validReport(last === cursor);
+  return { mode, items: events, hasMore, cursor };
+}
+function recoveryReport({ mode, counts, items }) {
+  const { running, waiting, failed, done } = counts ?? {};
+  validReport(
+    ['test', 'live'].includes(mode) &&
+      [running, waiting, failed, done].every(nonnegative) &&
+      Array.isArray(items) &&
+      items.length === Math.min(50, running + waiting + failed),
+  );
+  const seen = new Set(),
+    remaining = { running, waiting, failed },
+    jobs = [];
+  for (const row of items) {
+    const { id, event, state, attempts, reason, createdAt, updatedAt, nextAttemptAt } = row ?? {};
+    validReport(
+      jobId(id) &&
+        !seen.has(id) &&
+        ['checkout.completed', 'refund.created', 'dispute.created'].includes(event) &&
+        ['running', 'waiting', 'failed'].includes(state) &&
+        remaining[state] > 0 &&
+        nonnegative(attempts) &&
+        (state === 'waiting' || attempts > 0) &&
+        (reason === null ? state !== 'failed' : reasons.includes(reason)) &&
+        instant(createdAt) &&
+        instant(updatedAt) &&
+        Date.parse(updatedAt) >= Date.parse(createdAt) &&
+        (state === 'waiting'
+          ? instant(nextAttemptAt) && Date.parse(nextAttemptAt) >= Date.parse(updatedAt)
+          : nextAttemptAt === null),
+    );
+    seen.add(id);
+    remaining[state]--;
+    jobs.push({ id, event, state, attempts, reason, createdAt, updatedAt, nextAttemptAt });
+  }
+  return { mode, counts: { running, waiting, failed, done }, items: jobs };
+}
+
 export class OnePayDirect {
   #request;
 
@@ -337,6 +434,20 @@ export class OnePayDirect {
 
   async getOrder(id) {
     return receipt(await this.#request(directPath(id)), { id });
+  }
+
+  async events(after = 0) {
+    if (!nonnegative(after)) throw new TypeError('A nonnegative safe integer event cursor is required.');
+    return eventPage(await this.#request('/events?after=' + after), after);
+  }
+
+  async recovery() {
+    return recoveryReport(await this.#request('/recovery'));
+  }
+
+  async retryRecovery(id) {
+    if (!jobId(id)) throw new TypeError('A valid OnePay recovery job ID is required.');
+    return recoveryReport(await this.#request('/recovery/' + id + '/retry', {}));
   }
 
   async fees() {

@@ -28,6 +28,7 @@ const titles = {
   '/en/marketplace': 'Developer marketplace · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
+  '/deploy': '自助部署 · OnePay',
 };
 const healthy = { ok: true, mode: 'test', planMode: 'mock', storage: 'd1' };
 function fixture(url) {
@@ -60,6 +61,7 @@ function fixture(url) {
       '/ops-api/monitor',
       '/ops-api/dashboard',
       '/ops-api/commercial',
+      '/ops-api/growth',
       '/console/projects/prj_' + '0'.repeat(32) + '/brand',
       '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
       '/console/projects/prj_' + '0'.repeat(32) + '/domain',
@@ -87,7 +89,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 58);
+  assert.equal(new Set(calls).size, 62);
 });
 
 test('validates both domains before issuing any requests', async () => {

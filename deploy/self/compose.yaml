@@ -1,0 +1,22 @@
+services:
+  api:
+    build:
+      context: ../..
+    environment:
+      ONEPAY_PUBLIC_URL: http://127.0.0.1:${SELF_PORT:?Missing local port}
+      ONEPAY_API_KEY: ${ONEPAY_API_KEY:?Missing test key}
+      ONEPAY_PAYMENT_ENV: test
+      ONEPAY_PLAN_MODE: mock
+      ONEPAY_ENABLE_LIVE: '0'
+      ONEPAY_DIRECT_ENABLE_LIVE: '0'
+      ONEPAY_REGISTRATION: '1'
+    ports:
+      - '127.0.0.1:${SELF_PORT}:8787'
+    volumes:
+      - ledger:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    restart: unless-stopped
+volumes:
+  ledger:

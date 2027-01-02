@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import PaymentLab from './PaymentLab';
+import type { channelLabels } from './pricing.mjs';
 
 const reviews = {
   none: '未提交',
@@ -41,7 +43,15 @@ function openPanel(id: string) {
   panel.querySelector('summary')?.focus({ preventScroll: true });
 }
 
-export default function PaymentEnvironment({ id, refreshKey }: { id: string; refreshKey: string }) {
+export default function PaymentEnvironment({
+  id,
+  refreshKey,
+  channels,
+}: {
+  id: string;
+  refreshKey: string;
+  channels: (keyof typeof channelLabels)[];
+}) {
   const [report, setReport] = useState<Report>();
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState(false);
@@ -135,6 +145,7 @@ export default function PaymentEnvironment({ id, refreshKey }: { id: string; ref
               服务端可在请求中加入 <code>X-OnePay-Environment: test</code>{' '}
               核对环境。不要上传正式密钥，也不要用模拟结果交付真实商品。
             </p>
+            {report.enabled && <PaymentLab key={id} id={id} channels={channels} />}
           </>
         ) : (
           <p role="status">正在核对支付环境…</p>

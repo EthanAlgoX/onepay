@@ -46,6 +46,7 @@
 .op-handoff .actions {
   flex-wrap: wrap;
 }
+.op-handoff-command,
 .op-handoff pre,
 .op-handoff textarea,
 .op-handoff-prompt {
@@ -54,6 +55,7 @@
   background: #fff;
   padding: 12px 15px;
 }
+.op-handoff-command,
 .op-handoff pre,
 .op-handoff textarea {
   margin-block: 8px;

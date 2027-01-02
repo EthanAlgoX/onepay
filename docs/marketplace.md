@@ -27,6 +27,6 @@
 
 ## 版本和源码
 
-[CLI 快速入门](cli.md) 使用官网短地址，当前对应 [v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0)。组件和 SDK 安装命令使用 [v1.6.0 的 GitHub Release 文件](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0)。需要固定版本时请核对对应发布页的 `SHA256SUMS`。从源码开发可继续阅读[组件示例](../packages/checkout/README.md)、[Node.js SDK](../packages/sdk/README.md) 和 [Python SDK](../packages/python/README.md)。
+[CLI 快速入门](cli.md) 使用官网短地址，当前对应 [v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0)。组件和 SDK 安装命令使用 [v2.0.0 的 GitHub Release 文件](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0)。需要固定版本时请核对对应发布页的 `SHA256SUMS`。从源码开发可继续阅读[组件示例](../packages/checkout/README.md)、[Node.js SDK](../packages/sdk/README.md) 和 [Python SDK](../packages/python/README.md)。
 
 维护目录时，编辑 [Marketplace.tsx](../cloud/edge/Marketplace.tsx)，同步更新[浏览器测试](../tests-v4/marketplace-browser.mjs)，按[静态站验收说明](../deploy/marketing/README.md#本地构建与验收)核对中英文链接和命令。公开目录由代码维护，不接受第三方上传或远程脚本。

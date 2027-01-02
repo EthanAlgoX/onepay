@@ -57,6 +57,8 @@ try {
   for (const id of [
     'quickstart',
     'first-sale',
+    'self-deploy',
+    'payment-recovery',
     'cli',
     'mcp',
     'api',
@@ -80,12 +82,12 @@ try {
   assert.match(await page.locator('#api').innerText(), /Idempotency-Key/);
   assert.match(await page.locator('#readiness').innerText(), /readiness --production/);
   for (const [section, filename] of [
-    ['sdk', 'onepay-dev-sdk-0.10.0.tgz'],
+    ['sdk', 'onepay-dev-sdk-0.11.0.tgz'],
     ['embed', 'onepay-dev-checkout-0.1.0.tgz'],
     ['python', 'onepay_dev-0.10.0-py3-none-any.whl'],
   ])
     assert.ok(
-      (await page.locator('#' + section).innerText()).includes('releases/download/v1.6.0/' + filename),
+      (await page.locator('#' + section).innerText()).includes('releases/download/v2.0.0/' + filename),
     );
   const body = await page.locator('.op-docs').innerText();
   assert.doesNotMatch(body, /op_(test|hook|admin|ops|live)_|whsec_[a-f0-9]{64}/i);
@@ -108,6 +110,8 @@ try {
   for (const [keyword, topic] of [
     ['模拟首单', 'first-sale'],
     ['商业化配置', 'operations'],
+    ['直连订单', 'payment-recovery'],
+    ['AI 自动安装', 'self-deploy'],
     ['iframe', 'embed'],
     ['FastAPI', 'python'],
     ['Vue', 'embed'],

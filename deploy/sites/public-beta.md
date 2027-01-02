@@ -366,13 +366,15 @@ node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 
 如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为中英文首页和定价页、工具页与文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
 
-在目标站点运行 `npm run db:generate`，审阅新生成的迁移。v1.9 新增[商业化费率历史表](../../cloud/edge/commercial-schema.sql)，官网、定价、工作台和邀请页依赖此表。无需回填旧数据。从 v1.2 至 v1.5 升级无需新增表，域名、API 用量和通知设置等保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。v2.0 新增[运营跟进记录表](../../cloud/edge/growth-schema.sql)，供[增长与续费](../../docs/ops-growth.md)记录核对状态。v1.9 新增[商业化费率历史表](../../cloud/edge/commercial-schema.sql)，官网、定价、工作台和邀请页依赖此表。无需回填旧数据。从 v1.2 至 v1.5 升级无需新增表，域名、API 用量和通知设置等保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
 node tests-v4/first-sale-browser.mjs http://127.0.0.1:5185
+node tests-v4/self-deploy-browser.mjs http://127.0.0.1:5185
+node tests-v4/payment-lab-browser.mjs http://127.0.0.1:5185
 node tests-v4/handoff-browser.mjs http://127.0.0.1:5185
 node tests-v4/insights-browser.mjs http://127.0.0.1:5185
 node tests-v4/first-steps-browser.mjs http://127.0.0.1:5185

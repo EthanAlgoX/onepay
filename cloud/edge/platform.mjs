@@ -24,6 +24,8 @@ import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota, activePlanSQL } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
+import { growth } from './growth.mjs';
+import { paymentLab } from './payment-lab.mjs';
 import { manageRates } from './commercial.mjs';
 import { monitor } from './monitor.mjs';
 import { qualified, validSteps, currentRate } from './commission.mjs';
@@ -229,6 +231,8 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  if (url.pathname === '/ops-api/growth')
+    return growth(db, principal, url, request.method === 'POST' ? await body(request) : undefined);
   if (url.pathname === '/ops-api/commercial') {
     const post = request.method === 'POST';
     const data = post ? await body(request) : undefined;
@@ -314,7 +318,10 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
     if (!post && request.method !== 'GET') missing();
     if (
       url.search &&
-      (post || !['/ops-api/projects', '/ops-api/referrals', '/console/referrals'].includes(path))
+      (post ||
+        !['/ops-api/projects', '/ops-api/growth', '/ops-api/referrals', '/console/referrals'].includes(
+          path,
+        ))
     )
       check(false);
     if (post) originCheck(request, url.origin);
@@ -337,10 +344,15 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await merchantAnalytics(db, owner));
     }
     const tools = path.match(
-      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications|domain|enrollment|refunds|reconciliation|environment)$/,
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications|domain|enrollment|refunds|reconciliation|payment-lab|environment)$/,
     );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'payment-lab') {
+        if (!post) fail(405, 'method_not_allowed', '请使用 POST 请求。');
+        fields(data, ['channel']);
+        return json(await paymentLab(db, owner, tools[1], url.origin, data.channel));
+      }
       if (tools[2] === 'enrollment')
         return json(await enrollment(db, url.origin, tools[1], { owner }, data));
       if (tools[2] === 'refunds') return json(await refunds(db, url.origin, owner, tools[1], data));

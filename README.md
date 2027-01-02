@@ -8,6 +8,7 @@
   <a href="https://onepay.runs-at.dev/">官网</a> ·
   <a href="https://onepay.runs-at.dev/marketplace">应用市场</a> ·
   <a href="https://onepay.runs-at.dev/docs">开发者文档</a> ·
+  <a href="https://onepay.runs-at.dev/deploy">自助部署</a> ·
   <a href="docs/distribution.md">下载 SDK</a> ·
   <a href="docs/connect.md">接入手册</a> ·
   <a href="README.en.md">English</a>
@@ -57,7 +58,40 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
-### v1.9 从注册到第一笔模拟收款
+### v2.0 让 AI 接入自己的项目
+
+先准备 Node.js 22.13+ 和 Git。在空目录执行下方命令，先以自带的 CopyLab 为例。安装器会按锁文件补齐缺少的依赖，启动 MCP 预检，创建独立工作区。
+
+```sh
+git clone --branch v2.0.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
+cd onepay
+npm run ai:install -- codex --deps
+```
+
+用 Codex CLI 打开命令返回的工作区，确认信任配置后发出这句话。使用 Cursor、Claude Code 或 Gemini CLI 时，把 `codex` 换成 `cursor`、`claude` 或 `gemini`。
+
+> 先用 onepay_plan 检查当前项目，通过后用 onepay_integrate 生成并验收独立副本。报价原文为「每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。」仅模拟，不改原项目，不启动应用，返回验收结果。
+
+换成自己的项目时，在仓库根目录运行 `npm run ai:install -- codex --name blog --project "/path/to/app" --route /api/rewrite`，替换路径与入口。在[商户工作台](https://onepay.runs-at.dev/merchant#agent-handoff)也可以按报价生成指令。
+
+| 目标 | 怎么做 |
+| --- | --- |
+| [排查安装问题](docs/ai-install.md) | 在原命令中使用相同助手和工作区名，先运行 `--doctor`。用 `--repair` 备份并修复受管配置，用 `--undo` 撤销 |
+| [部署自己的测试 API](docs/self-deploy.md) | 在仓库根目录运行 `npm run deploy:self -- serve`，打开 [本机控制台](http://127.0.0.1:8787/portal)。[向导](https://onepay.runs-at.dev/deploy)也能生成 Docker、独立域名和备份命令 |
+| [验证支付异常](docs/payment-recovery.md) | 在 [支付环境](https://onepay.runs-at.dev/merchant#environment) 运行 7 项独立检查。自托管 Creem 直连另有持久化回调队列、重试与增量订单事件 |
+| [运营模拟套餐](docs/ops-growth.md) | 在运营后台的「增长与续费」看商户转化、7 日续费和到期任务，试算扣除邀请返佣后的净额 |
+
+[![自助部署向导，选择本机、Docker 或独立域名并生成对应命令](docs/images/self-deploy.png)](https://onepay.runs-at.dev/deploy)
+
+<details>
+<summary>查看故障演练和增长报表</summary>
+
+[![从重复下单到退款后迟到的支付，七项检查全部通过](docs/images/payment-lab.png)](docs/payment-recovery.md)
+[![项目商户转化、7 日续费率和运营任务](docs/images/ops-growth.png)](docs/ops-growth.md)
+
+</details>
+
+### 从注册到第一笔模拟收款
 
 [邮箱注册](https://onepay.runs-at.dev/signup)后，在[商户工作台](https://onepay.runs-at.dev/merchant)选 **AI 文案** 创建项目。保存测试密钥，点 **一键验收全部渠道**。这一步检查支付宝和 Creem 的模拟付款与额度，项目账本保持不变。
 
@@ -124,17 +158,17 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 ### 直接安装开发包
 
-v1.9 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+v2.0.0 提供 Node.js SDK 0.11.0、Python SDK 0.10.0 和收银台组件 0.1.0。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
 
 ```sh
 # 在 React 或 Vue 项目里嵌入收银台
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-checkout-0.1.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay-dev-checkout-0.1.0.tgz
 
 # Node.js 服务端
-npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay-dev-sdk-0.10.0.tgz
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay-dev-sdk-0.11.0.tgz
 
 # Python 虚拟环境
-python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/onepay_dev-0.10.0-py3-none-any.whl
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/onepay_dev-0.10.0-py3-none-any.whl
 ```
 
 ### 用 AI 助手接入已有项目

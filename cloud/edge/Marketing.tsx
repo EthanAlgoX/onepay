@@ -766,6 +766,7 @@ export function ProductPage({
               {english ? 'Pricing' : '公开定价'}
             </ProductLink>
             <ProductLink href="/developer">{english ? 'Setup wizard' : '接入向导'}</ProductLink>
+            <ProductLink href="/deploy">{english ? 'Self-host' : '自助部署'}</ProductLink>
             <ProductLink href="/merchant">{english ? 'Merchant console' : '商户工作台'}</ProductLink>
             <ProductLink href="/plans">{english ? 'Plans' : '开发者套餐'}</ProductLink>
             <ProductLink href="/ops">{english ? 'Operations' : '运营后台'}</ProductLink>

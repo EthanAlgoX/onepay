@@ -1,0 +1,211 @@
+.sd main {
+  background: linear-gradient(#f0efff, #f8f9fc 54%);
+  min-height: 100svh;
+  overflow-wrap: anywhere;
+}
+.sd .sd-head {
+  padding: clamp(30px, 5vw, 64px) 0 28px;
+}
+.sd .sd-label {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: #076856;
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+.sd .sd-label i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #099e78;
+}
+.sd .sd-head h1 {
+  font-size: clamp(1.85rem, 4.2vw, 3.5rem);
+  margin: 0.7rem 0;
+}
+.sd .sd-head p {
+  font-size: 1.04rem;
+}
+.sd .sd-box {
+  background: white;
+  padding: clamp(16px, 3vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: 0 14px 32px -24px #3a317e55;
+}
+.sd .sd-targets,
+.sd .sd-maintain {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.sd .sd-targets button {
+  display: grid;
+  justify-items: start;
+  align-items: center;
+  grid-template-columns: 24px 1fr;
+  text-align: left;
+  gap: 10px 12px;
+  padding: 20px;
+  min-width: 0;
+  white-space: normal;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  font-size: 1.1rem;
+}
+.sd .sd-targets button[aria-pressed='true'] {
+  background: #f3f1ff;
+  color: var(--dark);
+  border-color: var(--violet);
+  box-shadow: inset 0 0 0 1px var(--violet);
+}
+.sd .sd-targets button:hover {
+  border-color: var(--violet);
+}
+.sd .sd-targets span {
+  grid-column: 1/-1;
+  font-size: 0.92rem;
+  color: var(--dim);
+  font-weight: 400;
+}
+.sd .sd-config {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(24px, 4vw, 56px);
+  margin: 32px 0;
+}
+.sd .sd-config h2,
+.sd .sd-ops h2 {
+  font-size: 1.29rem;
+  margin: 0 0 14px;
+}
+.sd .sd-config label {
+  display: block;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+.sd .sd-config input {
+  display: block;
+  width: 100%;
+  font-weight: 500;
+  margin: 8px 0;
+}
+.sd .sd-config p,
+.sd .sd-ops p {
+  margin: 12px 0;
+  font-size: 0.93rem;
+}
+.sd .sd-config .sd-confirm {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 12px 0;
+}
+.sd .sd-confirm input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--violet);
+}
+.sd .sd-error {
+  color: #aa2634;
+}
+.sd .sd-command {
+  background: #20213c;
+  color: #fff;
+  border-radius: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+.sd .sd-command > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.91rem;
+}
+.sd .sd-command button {
+  color: white;
+  background: #5a48d8;
+  border: 1px solid #8476fa;
+  padding: 6px 12px;
+  font-size: 0.86rem;
+}
+.sd .sd-command button:hover {
+  background: #4634c1;
+}
+.sd .sd-command code,
+.sd .sd-result code {
+  display: block;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-top: 14px;
+  color: #bdf5e3;
+  white-space: pre-wrap;
+  font:
+    0.94rem/1.65 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.sd .sd-result {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  font-size: 0.9rem;
+}
+.sd .sd-result code {
+  color: #175b50;
+  margin: 4px 0 0;
+}
+.sd .sd-ops {
+  padding: 36px 0;
+}
+.sd .sd-maintain {
+  margin-top: 16px;
+}
+.sd .sd-maintain > div:not(.sd-command) {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+}
+.sd footer {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 22px 0;
+}
+@media (max-width: 840px) {
+  .sd .sd-targets,
+  .sd .sd-maintain,
+  .sd .sd-config {
+    grid-template-columns: 1fr;
+  }
+  .sd .sd-targets button {
+    padding: 13px 16px;
+  }
+  .sd .sd-result {
+    grid-template-columns: 1fr 1fr;
+  }
+  .sd .sd-result > div:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 460px) {
+  .sd .sd-result {
+    grid-template-columns: 1fr;
+  }
+  .sd .sd-command {
+    padding: 12px;
+  }
+  .sd .sd-targets button {
+    gap: 4px 10px;
+  }
+}

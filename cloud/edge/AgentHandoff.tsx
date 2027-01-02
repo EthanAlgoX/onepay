@@ -85,18 +85,22 @@ function Instructions({ task, choice, plan, busy }: Props & { choice: Choice; ta
   const [writing, setWriting] = useState(false);
   const [result, show] = useState<ReturnType<typeof checkReceipt>>();
   const text = useRef<HTMLParagraphElement>(null);
+  const command = useRef<HTMLElement>(null);
   const receipt = useRef<HTMLTextAreaElement>(null);
-  async function copy() {
+  async function copy(install = false) {
     if (writing || busy) return;
     setWriting(true);
     try {
-      await navigator.clipboard.writeText(task.instruction);
-      setStatus('已复制 AI 任务，请发给配置好的助手。');
+      await navigator.clipboard.writeText(install && task.installer ? task.installer : task.instruction);
+      setStatus(
+        install ? '已复制安装命令，请先替换路径再执行。' : '已复制 AI 任务，请发给配置好的助手。',
+      );
     } catch {
       setStatus('浏览器未允许复制，请手动复制选中的任务。');
-      if (text.current) {
-        text.current.focus();
-        window.getSelection()?.selectAllChildren(text.current);
+      const target = install ? command.current : text.current;
+      if (target) {
+        target.focus();
+        window.getSelection()?.selectAllChildren(target);
       }
     } finally {
       setWriting(false);
@@ -119,27 +123,57 @@ function Instructions({ task, choice, plan, busy }: Props & { choice: Choice; ta
     <>
       <div className="op-handoff-step">
         <h3>1　配置本机助手</h3>
-        <p>
-          {task.setup} {task.routeSetup}
-        </p>
-        {task.config ? (
-          <details>
-            <summary>查看 {task.file} 配置示例</summary>
+        {task.config && task.installer ? (
+          <>
             <p>
-              使用 Node.js 22.13+，按
+              在 OnePay 源码根目录执行。替换应用路径{choice.endpoint === 'custom' ? '和接口占位符' : ''}
+              ，只在本机创建独立工作区。
+            </p>
+            <code className="op-handoff-command" ref={command} tabIndex={0}>
+              {task.installer}
+            </code>
+            <div className="actions">
+              <button type="button" disabled={writing || busy} onClick={() => copy(true)}>
+                复制安装命令
+              </button>
               <a
-                href="https://github.com/EthanAlgoX/onepay/blob/main/docs/agent-repair.md"
+                href="https://github.com/EthanAlgoX/onepay/blob/main/docs/ai-install.md"
                 target="_blank"
                 rel="noreferrer"
               >
-                本机配置指南
+                诊断、修复与回退
               </a>
-              安装 OnePay 源码依赖。合并以下设置后重启助手。
+            </div>
+            <p className="sub">
+              审阅生成的配置，用助手打开 build/onepay-workflow-{choice.client}。连接异常时执行{' '}
+              <code>{task.doctor}</code>。
             </p>
-            <pre>{task.config}</pre>
-          </details>
+            <details>
+              <summary>查看 {task.file} 配置示例</summary>
+              <p>
+                {task.setup} {task.routeSetup}
+              </p>
+              <p>
+                使用 Node.js 22.13+，按
+                <a
+                  href="https://github.com/EthanAlgoX/onepay/blob/main/docs/agent-repair.md"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  本机配置指南
+                </a>
+                安装 OnePay 源码依赖。合并以下设置后重启助手。
+              </p>
+              <pre>{task.config}</pre>
+            </details>
+          </>
         ) : (
-          <a href={'/developer?project=' + plan.id}>配置云端助手</a>
+          <>
+            <p>
+              {task.setup} {task.routeSetup}
+            </p>
+            <a href={'/developer?project=' + plan.id}>配置云端助手</a>
+          </>
         )}
       </div>
       <div className="op-handoff-step">
@@ -148,7 +182,7 @@ function Instructions({ task, choice, plan, busy }: Props & { choice: Choice; ta
           {task.instruction}
         </p>
         <div className="actions">
-          <button type="button" className="primary" disabled={writing || busy} onClick={copy}>
+          <button type="button" className="primary" disabled={writing || busy} onClick={() => copy()}>
             复制 AI 任务
           </button>
           <button type="button" disabled={busy} onClick={download}>

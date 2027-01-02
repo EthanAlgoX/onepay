@@ -5,7 +5,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 | 客户端 | 用途 | 凭据 |
 | --- | --- | --- |
 | `OnePay` | 模拟支付宝与 Creem、预留和扣次、按币种查对账单。Sites 版还支持微信支付、模拟 Stripe、月订阅和用量 | `op_test_` 项目测试密钥 |
-| [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单、同步和查询服务费 | `op_direct_` 商户密钥 |
+| [`OnePayDirect`](#商户直连-creem) | 自托管商户通过自己的 Creem 店铺建单、查单、同步、查询服务费与消费事件、复核回调 | `op_direct_` 商户密钥 |
 
 `OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
 
@@ -21,7 +21,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.10.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.11.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -281,6 +281,43 @@ console.log({ estimatedFee: pending.fee, credit, outstanding }); // 美分
 ```
 
 `pending.fee` 为本批预估佣金，允许为负。`credit` 是下次出账可抵扣的余额。返回全部未收账单和最近 20 张已收或已抵扣账单，`amount` 保留出账时的应收额。测试环境中的 `paid` 仅代表模拟缴费，正式环境表示运营员已登记外部收款。佣金账单不能用于判定买家是否已付款。
+
+### 顺序消费直连订单事件
+
+SDK 0.11.0 配合 OnePay v2.0 自托管服务使用。下面的 `merchant` 沿用上面的直连客户端。示例只读取状态，不会创建结账链接。
+
+```js
+// 示例从头读取。实际消费者应从自己的数据库恢复已提交的游标。
+let after = 0;
+for (;;) {
+  const page = await merchant.events(after);
+  if (page.mode !== 'test') throw Error('只允许读取测试事件');
+  for (const event of page.items) {
+    // 在本地事务内处理一项并持久化 event.sequence，再处理下一项。
+    // 同一订单可能先 paid 再 refunded，不能仅按 orderId 去重。
+    console.log(event.sequence, event.status);
+  }
+  after = page.cursor;
+  if (!page.hasMore) break;
+}
+```
+
+每页至多 50 条，按 `sequence` 递增，空页返回原游标。游标是非负安全整数。每个项目、环境和商品组合应独立保存游标。事件包含直连订单编号、状态、原订单金额（整数美分）、币种和记录时间。先按本地授权记录核对归属及最新订单状态，再按业务规则处理 `paid`、`refunded` 或 `cancelled`。退款事件的金额是原订单金额，不能当作实际退款金额。
+
+### 诊断并复核回调
+
+```js
+const report = await merchant.recovery();
+if (report.mode !== 'test') throw Error('只允许处理测试回调');
+console.log(report.counts);
+const failed = report.items.find((job) => job.state === 'failed');
+// 确认根因已处理且允许重查后，再显式执行一次。
+// if (failed) await merchant.retryRecovery(failed.id);
+```
+
+`recovery()` 只读本机队列，返回各状态总数及最多 50 个未完成任务。优先展示失败项。等待任务的 `nextAttemptAt` 是下一次自动复核的 UTC 时间。任务仅提供 OnePay 编号、事件类型、状态、次数、原因码和时间，不返回支付平台回调原文。
+
+`retryRecovery(jobId)` 请求服务端重新向渠道核验原记录，不会建单、付款或退款。调用成功后返回当前队列快照。遇到超时先重新读取队列和事件，避免盲目重试。HTTP 409 的 `not_retryable` 表示当前商户没有可重查的该项任务。SDK 只返回列出的业务字段，拒绝不合法的游标、时间、状态与金额。
 
 ## 错误处理
 
