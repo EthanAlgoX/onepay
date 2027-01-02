@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dashboardCSV, dashboardView, revenueCSV, revenueView, type dashboard } from './dashboard.mjs';
 import { currentRate, validSteps } from './commission.mjs';
+import Enrollment from './Enrollment';
 import { ReferralPanel } from './Referrals';
 import { monitorKeys } from './monitor.mjs';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
@@ -42,6 +43,7 @@ type Project = {
   id: string;
   name: string;
   merchantId: string;
+  enrollmentStatus: string;
   tier: 'free' | 'pro';
   enabled: boolean;
   blocked: boolean;
@@ -93,6 +95,8 @@ const time = (value: string | number) => new Date(value).toLocaleString('zh-CN',
 const requestCount = (p: Project) => units.filter((u) => p.settlement.requests[u]).length;
 const filters: Record<string, [string, (project: Project) => boolean]> = {
   all: ['全部项目', () => true],
+  enrollment: ['入驻待审', (p) => p.enrollmentStatus === 'pending'],
+  enrolled: ['入驻通过', (p) => p.enrollmentStatus === 'approved'],
   requests: ['结算待审', (p) => requestCount(p) > 0],
   pending: ['待审核', (p) => p.store?.status === 'pending'],
   approved: ['已通过', (p) => p.store?.status === 'approved'],
@@ -1927,6 +1931,16 @@ export default function Operations() {
                       <span className="sub">
                         {p.merchantId.slice(-10)} · {state(p)}
                       </span>
+                      {p.enrollmentStatus === 'pending' && (
+                        <span className="ops-state" data-state="pending">
+                          入驻待审
+                        </span>
+                      )}
+                      {p.enrollmentStatus === 'approved' && (
+                        <span className="ops-state" data-state="approved">
+                          入驻通过
+                        </span>
+                      )}
                       <FeeLine p={p} />
                     </button>
                   ))}
@@ -1974,6 +1988,24 @@ export default function Operations() {
                       <ProjectSwitch p={active} busy={busy} update={update} />
                     </div>
                   </section>
+                  <Enrollment
+                    key={'enroll-' + active.id}
+                    id={active.id}
+                    operator
+                    onChange={(status: string) => {
+                      setPage(
+                        (old) =>
+                          old && {
+                            ...old,
+                            items: old.items.map((p) =>
+                              p.id === active.id ? { ...p, enrollmentStatus: status } : p,
+                            ),
+                          },
+                      );
+                      select(active.id);
+                      if (filter === 'enrollment' || filter === 'enrolled') setFilter('all');
+                    }}
+                  />
                   <Review p={active} busy={busy} update={update} />
                   <Billing key={active.id} p={active} busy={busy} update={update} />
                   {!!active.audit?.length && (

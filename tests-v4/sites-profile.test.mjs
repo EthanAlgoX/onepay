@@ -37,6 +37,8 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.throws(() => read('app/developer/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('onepay/cloud/edge/explorer.mjs'), { code: 'ENOENT' });
   assert.match(read('onepay/cloud/edge/onboarding.ts'), /onepay_check_connect/);
+  assert.match(read('onepay/cloud/edge/reconciliation.mjs'), /export function compareStatement/);
+  assert.match(route, /environmentGuard\(req,env\)/);
   assert.match(read('onepay/cloud/edge/quote.ts'), /function readOffer/);
   assert.match(read('onepay/lib/agent-route.mjs'), /validRoute/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
@@ -84,6 +86,9 @@ test('a public Site requires login at the merchant route and provisions only on 
   assert.match(read('app/referrals/page.tsx'), /login\?next=referrals/);
   assert.match(read('db/schema.ts'), /referral_settlements/);
   assert.match(route, /ONEPAY_OPS_HASH/);
+  assert.match(route, /environmentGuard\(req,env\)/);
+  for (const file of ['environment', 'enrollment', 'refunds', 'reconciliation'])
+    assert.ok(read('onepay/cloud/edge/' + file + '.mjs'));
   assert.match(route, /mailKey:runtime.ONEPAY_RESEND_KEY/);
   assert.match(route, /mailFrom:runtime.ONEPAY_MAIL_FROM/);
   assert.match(route, /defer:waitUntil/);

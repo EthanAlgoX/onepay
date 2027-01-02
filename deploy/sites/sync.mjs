@@ -58,6 +58,12 @@ async function emit(file, source) {
 }
 for (const file of [
   'cloud/edge/api.mjs',
+  'cloud/edge/environment.mjs',
+  'cloud/edge/PaymentEnvironment.tsx',
+  'cloud/edge/Enrollment.tsx',
+  'cloud/edge/Refunds.tsx',
+  'cloud/edge/Reconciliation.tsx',
+  'cloud/edge/reconciliation.mjs',
   'cloud/edge/tiers.mjs',
   'cloud/edge/commission.mjs',
   'cloud/edge/CheckoutBrand.tsx',
@@ -89,6 +95,8 @@ for (const file of [
         'cloud/edge/Integrations.tsx',
         'cloud/edge/Docs.tsx',
         'cloud/edge/links.mjs',
+        'cloud/edge/enrollment.mjs',
+        'cloud/edge/refunds.mjs',
         'cloud/edge/dashboard.mjs',
         'cloud/edge/brand.mjs',
         'cloud/edge/monitor.mjs',
@@ -143,6 +151,10 @@ const styles = [
     ? [
         'public-home.css',
         'merchant-setup.css',
+        'environment.css',
+        'enrollment.css',
+        'refunds.css',
+        'reconciliation.css',
         'first-steps.css',
         'diagnostics.css',
         'webhooks.css',
@@ -416,13 +428,16 @@ await emit(
   'app/[...onepay]/route.ts',
   `import {env${publicBeta ? ',waitUntil' : ''}} from 'cloudflare:workers';
 import {getChatGPTUser} from '../chatgpt-auth';
+import {environmentGuard} from '../../onepay/cloud/edge/environment.mjs';
 ${adapter}
 import {parsePrompt} from '../../onepay/lib/prompt';
 import {rewrite} from '../../onepay/rewrite';
 export const dynamic='force-dynamic';
 async function dispatch(req:Request) {
   const path=new URL(req.url).pathname;
-${discovery}${cliRedirect}  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
+${discovery}${cliRedirect}  const blocked=environmentGuard(req,env);
+  if(blocked) return blocked;
+  const owner = path.startsWith('/console/')||path.startsWith('/ops-api/')||path==='/account/signup' ? (await getChatGPTUser())?.userId : undefined;
   ${call}
 }
 export const GET=dispatch;

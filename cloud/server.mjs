@@ -1,3 +1,4 @@
+import { paymentProfile, routeEnvironment } from './runtime.mjs';
 import { isIP } from 'node:net';
 import { createFeeCheckout } from './fee-checkout.mjs';
 import { createServer } from 'node:http';
@@ -99,7 +100,8 @@ function route(ledger, method, url, bearer, data, key) {
 export function createCloud(options) {
   const origin = serviceOrigin(options.origin);
   const publicURL = new URL(origin);
-  const ledger = openLedger({ ...options, origin });
+  const paymentEnvironment = paymentProfile(options);
+  const ledger = openLedger({ ...options, origin, paymentEnvironment });
   let portal, direct;
   try {
     const staticMerchants = options.merchants ?? [];
@@ -202,11 +204,20 @@ export function createCloud(options) {
         );
         const url = new URL(req.url, origin);
         check(url.origin === origin, 'Invalid URL');
+        const scope = routeEnvironment(url.pathname, paymentEnvironment, options.billing?.mode);
+        res.setHeader('X-OnePay-Environment', scope);
+        const expected = req.headers['x-onepay-environment'];
+        if (expected !== undefined && expected !== scope)
+          fail(
+            409,
+            'environment_mismatch',
+            'The requested payment environment does not match this deployment.',
+          );
         if (req.method === 'GET' && url.pathname === '/healthz')
           return json(200, {
             ok: true,
             version,
-            mode: 'test',
+            mode: paymentEnvironment,
             planMode: options.billing?.mode ?? 'mock',
           });
         if (isLocal(publicURL.hostname) && req.headers.host !== publicURL.host)

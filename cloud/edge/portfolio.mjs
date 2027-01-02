@@ -15,6 +15,7 @@ function collectible(p, currency) {
 }
 
 function priority(p) {
+  if (p.enrollmentStatus === 'pending') return -1;
   if (unposted(p)) return 0;
   if (ready(p)) return 1;
   if (p.store?.status === 'pending') return 2;

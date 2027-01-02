@@ -16,6 +16,10 @@ import {
   missing,
 } from './api.mjs';
 import { EdgeError } from './book.mjs';
+import { enrollment } from './enrollment.mjs';
+import { refunds } from './refunds.mjs';
+import { reconciliation } from './reconciliation.mjs';
+import { environmentGuard, paymentOverview } from './environment.mjs';
 import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota, activePlanSQL } from './tiers.mjs';
@@ -211,6 +215,7 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
       feeRevision: state.feeRevision ?? 0,
       enabled: project.enabled,
       blocked: !!state.operatorBlocked,
+      enrollmentStatus: state.enrollment?.status ?? 'none',
       store: await getStore(db, id),
       fees: book.fees(),
       settlement: book.settlement(),
@@ -223,6 +228,15 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  const application = url.pathname.match(/^\/ops-api\/projects\/(prj_[a-f0-9]{32})\/enrollment$/);
+  if (application)
+    return enrollment(
+      db,
+      url.origin,
+      application[1],
+      { principal, actor },
+      request.method === 'POST' ? await body(request) : undefined,
+    );
   if (request.method === 'GET' && url.pathname === '/ops-api/monitor') return monitor(db);
   const project = url.pathname.match(/^\/ops-api\/projects\/(prj_[a-f0-9]{32})$/);
   if (request.method === 'GET' && project)
@@ -270,7 +284,10 @@ async function operations(request, db, url, headers, secret, actor) {
 export async function publicApi(request, db, hostedId, parsePrompt, rewrite, config = {}) {
   const url = new URL(request.url),
     path = url.pathname;
+  const blocked = environmentGuard(request);
+  if (blocked) return blocked;
   const headers = new Headers({
+    'X-OnePay-Environment': 'test',
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
@@ -313,10 +330,21 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await merchantAnalytics(db, owner));
     }
     const tools = path.match(
-      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications|domain)$/,
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications|domain|enrollment|refunds|reconciliation|environment)$/,
     );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'enrollment')
+        return json(await enrollment(db, url.origin, tools[1], { owner }, data));
+      if (tools[2] === 'refunds') return json(await refunds(db, url.origin, owner, tools[1], data));
+      if (tools[2] === 'reconciliation' || tools[2] === 'environment') {
+        if (post) fail(405, 'method_not_allowed', '此报告为只读。');
+        return json(
+          tools[2] === 'reconciliation'
+            ? await reconciliation(db, url.origin, owner, tools[1])
+            : await paymentOverview(db, owner, tools[1]),
+        );
+      }
       if (tools[2] === 'domain')
         return json(await merchantDomain(db, url.origin, owner, tools[1], data, config));
       if (tools[2] === 'notifications')

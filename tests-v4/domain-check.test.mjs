@@ -32,7 +32,8 @@ const titles = {
 const healthy = { ok: true, mode: 'test', planMode: 'mock', storage: 'd1' };
 function fixture(url) {
   const { origin, pathname } = new URL(url);
-  if (pathname === '/healthz') return Response.json(healthy);
+  if (pathname === '/healthz')
+    return Response.json(healthy, { headers: { 'X-OnePay-Environment': 'test' } });
   if (pathname in titles)
     return new Response('<title>' + titles[pathname] + '</title>', {
       headers: { 'content-type': 'text/html; charset=utf-8' },
@@ -62,6 +63,10 @@ function fixture(url) {
       '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
       '/console/projects/prj_' + '0'.repeat(32) + '/domain',
       '/console/projects/prj_' + '0'.repeat(32) + '/meter',
+      ...['environment', 'enrollment', 'refunds', 'reconciliation'].map(
+        (slug) => '/console/projects/prj_' + '0'.repeat(32) + '/' + slug,
+      ),
+      '/ops-api/projects/prj_' + '0'.repeat(32) + '/enrollment',
       '/v1/meter',
     ].includes(pathname)
   )
@@ -81,7 +86,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 46);
+  assert.equal(new Set(calls).size, 56);
 });
 
 test('validates both domains before issuing any requests', async () => {
@@ -118,7 +123,7 @@ test('stops before page checks if the service is unhealthy, live, or missing D1'
     await assert.rejects(
       checkDomains([hosts[0]], () => {
         calls++;
-        return Response.json({ ...healthy, ...patch });
+        return Response.json({ ...healthy, ...patch }, { headers: { 'X-OnePay-Environment': 'test' } });
       }),
       /test deployment/,
     );
@@ -129,6 +134,12 @@ test('stops before page checks if the service is unhealthy, live, or missing D1'
 test('rejects a wrong site, unsafe login destination, and public or cacheable APIs on either origin', async () => {
   const redirect = (location) => new Response(null, { status: 307, headers: { location } });
   for (const [path, replacement, expected] of [
+    ['/healthz', Response.json(healthy), /test deployment/],
+    [
+      '/healthz',
+      Response.json(healthy, { headers: { 'X-OnePay-Environment': 'live' } }),
+      /test deployment/,
+    ],
     ['/', redirect(hosts[1]), /expected HTTP 200/],
     ['/pricing', fixture(hosts[0] + '/demo'), /page title/],
     ['/demo', Response.json({}), /expected text\/html/],

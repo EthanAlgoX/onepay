@@ -77,13 +77,74 @@ export function validateProject(values) {
   return { name: name.trim(), offer, feeBps, channels };
 }
 
-export function openLedger({ file, origin, apiKey, adminKey, now = Date.now, holdSeconds = 300 }) {
+// Pin the database under a write lock before initialization can rotate the
+// default key. Existing pre-v1.8 test data can be adopted in place. Never
+// reclassify an unmarked historical database as a production ledger.
+function bindEnvironment(db, profile) {
+  const conflict = () => {
+    throw Error(
+      'OnePay ledger environment mismatch. Keep the original database and use an isolated ledger.',
+    );
+  };
+  if (profile !== 'test' && profile !== 'live') conflict();
+  db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+  try {
+    const tables = new Set(
+      db
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+        .all()
+        .map((row) => row.name),
+    );
+    const record = tables.has('meta')
+      ? db.prepare("SELECT value FROM meta WHERE name='payment_environment'").get()
+      : null;
+    if (record && record.value !== profile) conflict();
+    if (!record) {
+      if (
+        tables.size &&
+        (profile === 'live' ||
+          !tables.has('meta') ||
+          !tables.has('projects') ||
+          !db.prepare("SELECT 1 FROM meta WHERE name='signing'").get())
+      )
+        conflict();
+      for (const table of ['direct_keys', 'direct_orders', 'plan_purchases', 'fee_invoices']) {
+        if (
+          tables.has(table) &&
+          db.prepare('SELECT 1 FROM ' + table + " WHERE mode='live' LIMIT 1").get()
+        )
+          conflict();
+      }
+      db.exec('CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+      db.prepare("INSERT INTO meta(name,value) VALUES ('payment_environment',?)").run(profile);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+export function openLedger({
+  file,
+  origin,
+  apiKey,
+  adminKey,
+  now = Date.now,
+  holdSeconds = 300,
+  paymentEnvironment = 'test',
+}) {
   if (!/^op_test_[a-f0-9]{64}$/.test(apiKey || '')) throw Error('A valid ONEPAY_API_KEY is required');
   if (adminKey && !/^op_admin_[a-f0-9]{64}$/.test(adminKey)) throw Error('Invalid ONEPAY_ADMIN_KEY');
   if (!positive(holdSeconds) || holdSeconds > 3600)
     throw Error('Reservation TTL must be 1–3600 seconds');
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
+  try {
+    bindEnvironment(db, paymentEnvironment);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   db.exec(`
     PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;

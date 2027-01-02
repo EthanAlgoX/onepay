@@ -48,8 +48,10 @@ async function check(origin, request) {
     return response;
   }
 
-  const health = await (await get('/healthz', 200, 'application/json')).json().catch(() => null);
+  const healthResponse = await get('/healthz', 200, 'application/json');
+  const health = await healthResponse.json().catch(() => null);
   if (
+    healthResponse.headers.get('X-OnePay-Environment') !== 'test' ||
     health?.ok !== true ||
     health.mode !== 'test' ||
     health.planMode !== 'mock' ||
@@ -92,6 +94,10 @@ async function check(origin, request) {
     '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
     '/console/projects/prj_' + '0'.repeat(32) + '/domain',
     '/console/projects/prj_' + '0'.repeat(32) + '/meter',
+    ...['environment', 'enrollment', 'refunds', 'reconciliation'].map(
+      (slug) => '/console/projects/prj_' + '0'.repeat(32) + '/' + slug,
+    ),
+    '/ops-api/projects/prj_' + '0'.repeat(32) + '/enrollment',
     '/v1/meter',
   ]) {
     const response = await get(path, 401, 'application/json');

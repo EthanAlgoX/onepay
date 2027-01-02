@@ -52,11 +52,33 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
 | 检查接入、接收事件或分析订单转化 | [诊断、通知与报表](#诊断通知与报表) |
+| 试商户入驻或复核一笔退款 | [入驻审核](docs/enrollment.md) · [退款管理](docs/refunds.md) · [自动核对账单](docs/reconciliation.md) |
 | 限制 API 用量、查看模拟费用 | [项目月账单](docs/api-meter.md) · [运营收入分析](docs/revenue.md) |
 | 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
-### v1.7 体验路径
+### v1.8 在工作台核对一笔退款
+
+登录[商户工作台](https://onepay.runs-at.dev/merchant)，选一个测试项目，展开 **支付环境**。面板会显示当前模式、入驻进度、自动出账和待出账状态。演练不需要支付账号。
+
+[![支付环境面板，显示仅限模拟、入驻状态和待出账明细](docs/images/environment.png)](https://onepay.runs-at.dev/merchant#environment)
+
+1. **模拟收款**　购买一个 US$4.99 的 Creem 次数包，生成对账单，下载明细 CSV。按默认费率，服务费为 US$0.05，模拟净额为 US$4.94。
+2. **[预览退款](docs/refunds.md)**　按订单编号找到这笔交易，核对可收回次数和冲回的服务费。选择原因，确认模拟全额退款。
+3. **[核对账单](docs/reconciliation.md)**　为退款出账后，点 **开始核对**。原收款与退款的净额合计为零。选择已下载的单批次 CSV，可在浏览器内逐行比对，不会上传文件。
+
+<details>
+<summary>查看商户入驻、退款与对账截图</summary>
+
+[![提交虚构商品资料，由独立运营员审核，退回后可重新申请](docs/images/enrollment.png)](docs/enrollment.md)
+[![退款前查看模拟退回金额、次数和服务费](docs/images/refunds.png)](docs/refunds.md)
+[![分币种查看已出账净额、待入账记录与差异](docs/images/reconciliation.png)](docs/reconciliation.md)
+
+</details>
+
+也可以单独[体验入驻审核](docs/enrollment.md)。只填示例商品，审核通过后仍使用模拟支付。自托管用户升级前请阅读[支付环境与旧账本兼容说明](docs/payment-environment.md)。
+
+### 按框架和业务场景接入
 
 [应用市场](https://onepay.runs-at.dev/marketplace)收录 9 个示例、组件和工具。搜框架名，点 **查看接入步骤 → 复制命令**，在本地运行。新项目可以从 [CopyLab](https://onepay.runs-at.dev/marketplace#copylab) 开始，已有网站可直接看 [React](https://onepay.runs-at.dev/marketplace#react) 或 [Vue](https://onepay.runs-at.dev/marketplace#vue)。
 
@@ -79,7 +101,7 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 ### 直接安装开发包
 
-v1.7 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+v1.8 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
 
 ```sh
 # 在 React 或 Vue 项目里嵌入收银台

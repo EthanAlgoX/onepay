@@ -1,0 +1,89 @@
+.op-enrollment {
+  scroll-margin-top: 16px;
+  overflow-wrap: anywhere;
+  padding-block: 18px;
+  margin-bottom: 14px;
+}
+.ops .op-enrollment {
+  margin: 0;
+}
+.op-enrollment > summary {
+  font-size: 1rem;
+}
+.op-enrollment > .stack,
+.enrollment-history .enrollment-entry {
+  margin-top: 14px;
+}
+.op-enrollment [data-state] {
+  display: inline-block;
+  border-radius: 12px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.3;
+  background: #eeeff8;
+  color: #545772;
+  margin-left: 4px;
+}
+.op-enrollment [data-state='approved'] {
+  background: #e1f6eb;
+  color: #036143;
+}
+.op-enrollment [data-state='pending'] {
+  background: #fff0d7;
+  color: #8d4600;
+}
+.op-enrollment [data-state='rejected'],
+.enrollment-reason {
+  background: #ffebef;
+  color: #9a283b;
+}
+.enrollment-entry,
+.enrollment-confirm {
+  padding: 15px;
+  border-radius: 14px;
+  background: #f6f5ff;
+  line-height: 1.5;
+}
+.enrollment-entry > p {
+  margin-top: 7px;
+  font-size: 0.9rem;
+}
+.enrollment-reason {
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.enrollment-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr));
+  gap: 12px;
+}
+.op-enrollment select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 6px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+label.enrollment-check {
+  display: flex;
+  align-items: start;
+  font-weight: 500;
+  gap: 10px;
+  line-height: 1.45;
+}
+.enrollment-check input[type='checkbox'] {
+  appearance: auto;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 2px 0 0;
+  padding: 0;
+  accent-color: var(--brand);
+}
+.enrollment-history {
+  border-top: 1px solid var(--edge);
+  padding-top: 15px;
+}

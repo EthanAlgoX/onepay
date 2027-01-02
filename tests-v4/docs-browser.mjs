@@ -66,6 +66,7 @@ try {
     'workflow',
     'python',
     'operations',
+    'merchant-review',
     'subscriptions',
     'readiness',
     'troubleshooting',
@@ -114,6 +115,8 @@ try {
     ['onepay_api_meter', 'api'],
     ['onepay_repair', 'workflow'],
     ['阶梯费率', 'operations'],
+    ['商户入驻', 'merchant-review'],
+    ['X-OnePay-Environment', 'merchant-review'],
   ]) {
     await search.fill(keyword);
     await page.locator('.docs-results a[href="#' + topic + '"]').click();

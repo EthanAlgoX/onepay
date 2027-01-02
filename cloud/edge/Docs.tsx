@@ -519,12 +519,12 @@ const topics = [
     content: (
       <>
         <p>
-          在 <ProductLink href="/merchant#subscriptions">工作台</ProductLink>
           商户可在 <ProductLink href="/plans">开发者套餐</ProductLink> 选择 30 天或永久 Pro。30
           天方案到期后可手动续期，不会自动扣费。此处只影响商户项目上限。
         </p>
         <p>
-          管理买家订阅时，选择月订阅项目，点「查看订阅」核对当前周期和剩余用量。确认要取消时，选择「期末取消」。本期余量保留至到期，届时需手动续订，不会自动扣款。
+          管理买家订阅时，在 <ProductLink href="/merchant#subscriptions">工作台</ProductLink>{' '}
+          选择月订阅项目，点「查看订阅」核对当前周期和剩余用量。确认要取消时，选择「期末取消」。本期余量保留至到期，届时需手动续订，不会自动扣款。
         </p>
         <p>
           在后端用 <code>client.subscription(customerId)</code>{' '}
@@ -536,6 +536,42 @@ const topics = [
           CSV。报表按 UTC 下单日归组，退款回计至原订单日期。要核对完成的任务次数，请看{' '}
           <ProductLink href="/usage">用量统计</ProductLink>。
         </p>
+      </>
+    ),
+  },
+  {
+    id: 'merchant-review',
+    title: '入驻、对账与退款',
+    keywords:
+      '入驻审核 支付环境 退回 账单核对 模拟退款 预留 退款管理 自动核对 CSV 隔离 X-OnePay-Environment',
+    content: (
+      <>
+        <h3>确认当前环境</h3>
+        <p>
+          在 <ProductLink href="/merchant#environment">支付环境</ProductLink>{' '}
+          核对项目是否可测试、入驻进度和自动出账状态。公网测试站仅模拟交易。调用 API 时可带上{' '}
+          <code>X-OnePay-Environment: test</code>。环境不匹配会返回 409 和{' '}
+          <code>environment_mismatch</code>，请先核对服务地址。
+        </p>
+        <h3>提交示例商品</h3>
+        <p>
+          在 <ProductLink href="/merchant#enrollment">商户入驻申请</ProductLink>{' '}
+          选择类目，填写示例商品名，确认交付和退款规则。若申请被退回，按原因修改后重新提交。只填虚构信息，审核通过不会开启真实支付。
+        </p>
+        <h3>核对一笔退款</h3>
+        <ol>
+          <li>用模拟收银台购买次数包，生成对账单并下载明细 CSV。</li>
+          <li>
+            在 <ProductLink href="/merchant#refunds">退款管理</ProductLink>{' '}
+            搜索订单编号，核对将收回的次数和冲回的服务费。先完成或释放仍在预留中的任务，再选择原因并确认全额模拟退款。
+          </li>
+          <li>
+            打开 <ProductLink href="/merchant#reconciliation">自动核对账单</ProductLink>
+            ，点「开始核对」。手动出账时，待入账的退款会单独显示。确认出账后再次核对，原收款批次保持不变。可选择一份已下载的明细
+            CSV 在浏览器里比对。
+          </li>
+        </ol>
+        <p>只核对 OnePay 账本和它生成的明细文件。支付宝与 Creem 的渠道账单未接入。</p>
       </>
     ),
   },

@@ -206,6 +206,8 @@ test('cloud binding and identity use local checks without issuing a network requ
 test('local mode rejects mixed credentials, sandbox and live settings', (t) => {
   const copy = fixture(t).generate();
   for (const env of [
+    { ONEPAY_PAYMENT_ENV: 'live' },
+    { ONEPAY_PAYMENT_ENV: 'production' },
     { ONEPAY_ENABLE_LIVE: '1' },
     { ONEPAY_DIRECT_ENABLE_LIVE: '1' },
     { ONEPAY_ALLOW_SANDBOX: '1' },

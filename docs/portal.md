@@ -81,7 +81,7 @@ macOS 可双击 [启动开发者控制台.command](../启动开发者控制台.c
 | `ONEPAY_CREEM_PRODUCT_ID` | 对应店铺的已启用、一次性、固定价格美元商品。不支持订阅、折扣或自定价 |
 | `ONEPAY_CREEM_WEBHOOK_SECRET` | Webhook 签名密钥。测试模式可留空并使用手动查单，正式模式必填 |
 | `ONEPAY_PLAN_AUTO_SYNC` | 默认 `1`。测试和正式模式定期核对已有套餐订单，设为 `0` 关闭。模拟环境不请求网关 |
-| `ONEPAY_ENABLE_LIVE` | 正式模式必须另外显式设为 `1`，默认关闭。正式模式还要求非本机的 HTTPS 源地址 |
+| `ONEPAY_ENABLE_LIVE` | 默认关闭。正式配置还需独立的支付环境和数据库，不能复用现有测试库。[升级前核对环境](payment-environment.md) |
 
 套餐权益按运行模式隔离。测试升级不会自动开通正式 Pro。请勿在有待处理订单时更换商品或价格。`GET /healthz` 的 `mode` 表示模拟次数包模式，`planMode` 表示平台套餐模式。直连模式由每个项目的绑定决定，以商户端订单的 `mode` 为准。
 

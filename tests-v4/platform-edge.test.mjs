@@ -3153,3 +3153,123 @@ test('wallet charges only new overage, serializes the last fen and protects retr
   assert.equal((await client.apiMeter()).current.units, 1);
   assert.equal((await wallet()).spent, 100);
 });
+
+test('payment overview and review routes isolate merchants, operators and project keys', async (t) => {
+  const { api, cookie, merchant, ops, pid, apiKey, summary, sql } = await fixture(t);
+  const prefix = consolePath + '/' + pid;
+  const read = () => sql.prepare('SELECT revision,state FROM projects WHERE id=?').get(pid);
+  const first = read();
+  for (const path of ['/enrollment', '/refunds', '/reconciliation', '/environment']) {
+    assert.equal((await merchant(path)).status, 200);
+    assert.equal((await merchant(path, undefined, 'foreign')).status, 404);
+    assert.equal((await api(prefix + path, undefined, { cookie })).status, 401);
+    assert.equal(
+      (await api(prefix + path, undefined, { headers: { authorization: 'Bearer ' + apiKey } })).status,
+      401,
+    );
+    assert.equal(
+      (await api(prefix + path, {}, { who: owner, source: 'https://other.invalid' })).status,
+      403,
+    );
+    assert.equal((await merchant(path + '?project=' + pid)).status, 400);
+  }
+  assert.deepEqual(read(), first);
+  for (const path of ['/reconciliation', '/environment'])
+    assert.equal((await merchant(path, {})).status, 405);
+  assert.equal(
+    (await api(adminPath + '/' + pid + '/enrollment', undefined, { who: owner })).status,
+    401,
+  );
+  const submit = {
+    action: 'submit',
+    revision: 0,
+    category: 'ai',
+    product: '示例文案积分包',
+    delivery: true,
+    refund: true,
+  };
+  const draft = await merchant('/enrollment', submit);
+  assert.equal(draft.data.status, 'pending');
+  assert.equal((await summary()).enrollmentStatus, 'pending');
+  const review = {
+    action: 'approve',
+    revision: draft.data.revision,
+    id: draft.data.current.id,
+    confirm: true,
+  };
+  assert.equal((await ops('enrollment', review, { who: owner })).status, 403);
+  assert.equal((await merchant('/enrollment', review)).status, 403);
+  assert.equal((await ops('enrollment', review)).data.status, 'approved');
+  assert.equal((await summary()).enrollmentStatus, 'approved');
+  assert.deepEqual((await merchant('/environment')).data, {
+    environment: 'test',
+    livePayments: false,
+    checkout: 'mock',
+    keyPrefix: 'op_test_',
+    enabled: true,
+    enrollment: 'approved',
+    webhooks: false,
+    automatic: false,
+    prepaid: false,
+    unposted: false,
+  });
+});
+
+test('automatic batches and simulated refund management agree on currency, balance and reversals', async (t) => {
+  const { merchant, pay, sql, pid } = await fixture(t);
+  await merchant('/reconcile', enableAutomatic);
+  const cny = await pay('alipay');
+  const usd = await pay('creem');
+  const report = (await merchant('/refunds')).data;
+  const row = report.items.find((x) => x.orderId === usd);
+  assert.equal(row.remaining, 20);
+  const refund = {
+    reason: 'duplicate',
+    orderId: usd,
+    revision: report.revision,
+    remaining: row.remaining,
+    confirm: true,
+  };
+  assert.equal((await merchant('/refunds', { ...refund, remaining: 1 })).status, 409);
+  const settled = await merchant('/refunds', refund);
+  assert.equal(settled.data.reclaimed, 20);
+  const state = () => sql.prepare('SELECT revision,state FROM projects WHERE id=?').get(pid);
+  const after = state();
+  assert.deepEqual((await merchant('/refunds', refund)).data, settled.data);
+  assert.equal((await merchant('/refunds', { ...refund, reason: 'customer' })).status, 409);
+  const result = (await merchant('/reconciliation')).data;
+  assert.equal(result.batchCount, 3);
+  assert.deepEqual(result.issues, []);
+  assert.equal(result.posted.CNY.net, 1970);
+  assert.equal(result.posted.USD.net, 0);
+  assert.equal(result.posted.USD.refunds, 1);
+  assert.equal(result.rows.filter((r) => r.orderId === cny).length, 1);
+  assert.equal((await merchant('/environment')).data.unposted, false);
+  assert.deepEqual(state(), after);
+});
+
+test('payment environment mismatches block early, including checkout, console, operator and API writes', async (t) => {
+  const { api, apiKey, cookie, pid, sql } = await fixture(t);
+  const before = sql.prepare('SELECT * FROM projects').all();
+  for (const path of [
+    '/healthz',
+    '/pay/invalid',
+    '/v1/checkouts',
+    consolePath + '/' + pid + '/checkout',
+    adminPath + '/' + pid + '/enrollment',
+  ]) {
+    const result = await api(path, path === '/healthz' ? undefined : {}, {
+      who: owner,
+      cookie,
+      headers: { authorization: 'Bearer ' + apiKey, 'X-OnePay-Environment': 'live' },
+    });
+    assert.equal(result.status, 409);
+    assert.equal(result.error.code, 'environment_mismatch');
+  }
+  assert.deepEqual(sql.prepare('SELECT * FROM projects').all(), before);
+  const accepted = await api(consolePath + '/' + pid + '/environment', undefined, {
+    who: owner,
+    headers: { 'X-OnePay-Environment': 'test' },
+  });
+  assert.equal(accepted.data.livePayments, false);
+});

@@ -3,6 +3,7 @@
 import { containsCredential, createBook, EdgeError } from './book.mjs';
 import { currentRate, monthStart, qualified } from './commission.mjs';
 import { cloudPricing, enabledChannels } from './pricing.mjs';
+import { environmentGuard } from './environment.mjs';
 import { apiMeter, setLimit, meteredCall, apiWallet, changeWallet } from './meter.mjs';
 import { FREE_LIMIT, PRO_LIMIT, activePlanSQL, planInfo } from './tiers.mjs';
 import { usageReport } from './usage.mjs';
@@ -397,8 +398,11 @@ export async function handle(
   serviceGrants = '',
   publicPlans = false,
 ) {
+  const blocked = environmentGuard(request);
+  if (blocked) return blocked;
   const requestId = crypto.randomUUID();
   const headers = {
+    'X-OnePay-Environment': 'test',
     'X-Request-Id': requestId,
     'Cache-Control': 'private, no-store',
     'Referrer-Policy': 'strict-origin',
@@ -419,7 +423,7 @@ export async function handle(
       return json({
         ok: true,
         version: '0.8.0',
-        release: '1.7.0',
+        release: '1.8.0',
         mode: 'test',
         planMode: 'mock',
         storage: 'd1',

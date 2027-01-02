@@ -1,6 +1,10 @@
 'use client';
 import { channelLabels as channels, enabledChannels } from './pricing.mjs';
 import { useEffect, useRef, useState } from 'react';
+import Enrollment from './Enrollment';
+import Refunds from './Refunds';
+import Reconciliation from './Reconciliation';
+import PaymentEnvironment from './PaymentEnvironment';
 import StoreCard from './StoreCard';
 import Notifications from './Notifications';
 import { Templates } from './FirstSteps';
@@ -465,6 +469,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   const [projects, setProjects] = useState<Project[]>([]);
   const [plan, setPlan] = useState<Plan>({ tier: 'free', limit: 10 });
   const [detail, setDetail] = useState<Detail>();
+  const [applicationChange, setApplicationChange] = useState(0);
   const [newProject, setNew] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [needsRecovery, setNeedsRecovery] = useState(false);
@@ -1034,6 +1039,26 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   hasSale={!!(detail.statement.revision || detail.fees.batchCount)}
                 />
               )}
+              {shared && (
+                <PaymentEnvironment
+                  key={'env-' + p.id}
+                  id={p.id}
+                  refreshKey={[
+                    applicationChange,
+                    p.enabled,
+                    detail.statement.revision,
+                    detail.fees.batchCount,
+                    detail.settlement?.automatic,
+                  ].join(':')}
+                />
+              )}
+              {shared && (
+                <Enrollment
+                  key={'enrollment-' + p.id}
+                  id={p.id}
+                  onChange={() => setApplicationChange((x) => x + 1)}
+                />
+              )}
               <AgentCard key={'agent-' + p.id} plan={p} busy={busy} project={shared ? id : undefined} />
               {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
               {shared && !monthly && (
@@ -1280,6 +1305,14 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   })}
                 </section>
               </div>
+              {shared && (
+                <Refunds
+                  key={'refunds-' + p.id}
+                  id={p.id}
+                  busy={busy}
+                  onRefresh={() => void work(() => load(id))}
+                />
+              )}
               <section className="card orders">
                 <div className="between">
                   <h2>订单明细</h2>
@@ -1420,6 +1453,13 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   </div>
                 )}
               </section>
+              {shared && (
+                <Reconciliation
+                  key={'recon-' + p.id}
+                  id={p.id}
+                  refreshKey={detail.statement.revision + '-' + detail.fees.batchCount}
+                />
+              )}
               <FeeBill
                 fees={detail.fees}
                 pending={!!detail.statement.revision}

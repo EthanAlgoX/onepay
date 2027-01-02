@@ -5,6 +5,14 @@ process.umask(0o077);
 if (existsSync('.data/cloud.env')) process.loadEnvFile('.data/cloud.env');
 if (existsSync('.data/operator.env')) process.loadEnvFile('.data/operator.env');
 const env = process.env;
+const paymentEnvironment = env.ONEPAY_PAYMENT_ENV ?? 'test';
+if (
+  !['0', '1'].includes(env.ONEPAY_DIRECT_ENABLE_LIVE ?? '0') ||
+  !['0', '1'].includes(env.ONEPAY_ENABLE_LIVE ?? '0') ||
+  !['test', 'live'].includes(paymentEnvironment) ||
+  (paymentEnvironment === 'live' && !env.ONEPAY_DB)
+)
+  throw Error('Invalid OnePay payment environment or missing dedicated database.');
 const betaProxy = validateBeta(env);
 const operatorId = betaProxy
   ? (await import('./beta-init.mjs')).loadBetaOperator(
@@ -35,6 +43,7 @@ function merchantSettings(file) {
 }
 const merchants = merchantSettings(env.ONEPAY_MERCHANTS_FILE);
 const server = createCloud({
+  paymentEnvironment,
   merchants,
   vaultKey: env.ONEPAY_VAULT_KEY,
   operatorId,

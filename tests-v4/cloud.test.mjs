@@ -95,7 +95,14 @@ test('server credentials, invalid fields, trusted origin and rate limits', async
   assert.throws(() => serviceOrigin('http://public.example'));
   assert.throws(() => serviceOrigin('https://billing.example.com/path'));
   const { apiKey, request, url } = await fixture(t, { requestsPerMinute: 8 });
-  const health = await fetch(url + '/healthz').then((r) => r.json());
+  const checked = await fetch(url + '/healthz', { headers: { 'X-OnePay-Environment': 'test' } });
+  assert.equal(checked.headers.get('x-onepay-environment'), 'test');
+  const health = await checked.json();
+  for (const path of ['/healthz', '/v1/checkouts', '/v1/direct/checkouts', '/portal/upgrade']) {
+    const reply = await fetch(url + path, { headers: { 'X-OnePay-Environment': 'live' } });
+    assert.equal(reply.status, 409);
+    assert.equal((await reply.json()).error.code, 'environment_mismatch');
+  }
   const spec = await fetch(url + '/openapi.json').then((r) => r.json());
   assert.deepEqual(health, { ok: true, version: '0.8.0', mode: 'test', planMode: 'mock' });
   assert.equal(spec.info.version, health.version);

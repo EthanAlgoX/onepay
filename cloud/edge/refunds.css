@@ -1,0 +1,139 @@
+.op-refunds {
+  margin-block: 16px;
+  padding-block: 18px;
+  scroll-margin-top: 16px;
+}
+.op-refunds > .sub,
+.op-refunds .note,
+.op-refunds [role='status'] {
+  margin-top: 10px;
+}
+.op-refunds .refund-filters,
+.op-refunds .refund-row,
+.op-refunds .refund-impact {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+.op-refunds .refund-filters {
+  margin-top: 18px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+.op-refunds .refund-filters input {
+  margin: 0;
+}
+.op-refunds .refund-caption {
+  margin: 12px 0;
+  gap: 4px 14px;
+}
+.op-refunds article {
+  border-top: 1px solid var(--edge);
+  padding-block: 14px;
+}
+.op-refunds .refund-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 100px;
+}
+.op-refunds code {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.84rem;
+  user-select: all;
+}
+.op-refunds small[data-status='held'],
+.op-refunds .refund-hold {
+  color: #855000;
+  background: #fff3dc;
+}
+.op-refunds small[data-status='refunded'] {
+  color: #5344ae;
+  background: #efedff;
+}
+.op-refunds .refund-preview {
+  border-radius: 15px;
+  background: #f5f5fc;
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  margin-top: 14px;
+  font-size: 0.91rem;
+  color: var(--muted);
+}
+.op-refunds .refund-impact {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--edge);
+}
+.op-refunds .refund-impact b {
+  display: block;
+  color: #3e309f;
+  font-size: 1.4rem;
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.op-refunds .refund-preview .actions {
+  justify-content: space-between;
+}
+.op-refunds .refund-preview label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #201f3a;
+}
+.op-refunds .refund-hold {
+  padding: 10px;
+  border-radius: 10px;
+}
+.op-refunds .refund-pages {
+  justify-content: flex-end;
+}
+@media (max-width: 850px) {
+  .op-refunds .refund-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .op-refunds .refund-row > div:first-child {
+    grid-column: 1/-1;
+  }
+  .op-refunds .refund-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .op-refunds .refund-filters select {
+    max-width: none;
+  }
+  .op-refunds .refund-filters input,
+  .op-refunds .refund-filters button {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 540px) {
+  .op-refunds .refund-row,
+  .op-refunds .refund-impact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .op-refunds .refund-impact > div {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .op-refunds .refund-impact b {
+    font-size: 1.1rem;
+    margin: 0;
+  }
+  .op-refunds .refund-preview {
+    padding: 14px;
+  }
+  .op-refunds .refund-preview .primary {
+    width: 100%;
+  }
+}
+@media (max-width: 410px) {
+  .op-refunds .refund-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

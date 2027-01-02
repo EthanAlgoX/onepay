@@ -51,9 +51,22 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Meter a Python endpoint | [Flask and FastAPI examples](packages/python/README.md#flask-和-fastapi) |
 | Run CopyLab without an AI client | [Generate a demo](#run-copylab-locally) · [Full workbench](#try-the-nextjs-workbench) |
 | View hosted reports or try WeChat Pay and monthly plans | [Public beta](#try-the-public-beta) |
+| Review a merchant application or check refunds | [Onboarding](docs/enrollment.md) · [Refunds](docs/refunds.md) · [Reconciliation](docs/reconciliation.md) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
-### Try the v1.7 features
+### Check a refund in v1.8
+
+Sign in to the [merchant console](https://onepay.runs-at.dev/merchant), choose a test project and open **支付环境** to check its environment. Use sample data. The console is in Chinese.
+
+1. **Create a simulated sale.** Buy a US$4.99 credit pack via the mock Creem checkout. Close the statement and download its CSV. At the default fee rate, the sale nets US$4.94.
+2. **[Preview a full refund](docs/refunds.md).** Find the order in **退款管理**. Check the unused credits and US$0.05 fee reversal, select a reason and confirm.
+3. **[Reconcile the batches](docs/reconciliation.md).** Post the refund and click **开始核对**. The two movements net to zero. Select the original batch CSV for a row-by-row check in your browser. The file stays on your device.
+
+[![Reconciliation view with separate CNY and USD totals and local CSV comparison](docs/images/reconciliation.png)](https://onepay.runs-at.dev/merchant#reconciliation)
+
+You can also [submit a sample product for review](docs/enrollment.md). Approval keeps payments simulated. Self-hosting operators should review the [payment environment upgrade notes](docs/payment-environment.md#upgrade-notes) before updating an existing database.
+
+### Find an example for your stack
 
 The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes nine examples, components and tools. Search by framework, open the setup steps and copy the command to run locally. Try [CopyLab](https://onepay.runs-at.dev/en/marketplace#copylab) for a complete demo, or add a [React](https://onepay.runs-at.dev/en/marketplace#react) or [Vue](https://onepay.runs-at.dev/en/marketplace#vue) checkout to your site.
 
@@ -74,7 +87,7 @@ The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes 
 
 ### Install a package
 
-The v1.7 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
+The v1.8 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout

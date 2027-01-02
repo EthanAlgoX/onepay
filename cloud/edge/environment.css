@@ -1,0 +1,82 @@
+.op-environment {
+  scroll-margin-top: 16px;
+}
+.op-environment button.env-toggle {
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: #272846;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  font-weight: 650;
+}
+.op-environment .env-toggle strong {
+  font-size: 0.875rem;
+  color: #4434b4;
+  background: #efedff;
+  border-radius: 9px;
+  padding: 5px 10px;
+}
+.op-environment .env-dot {
+  background: #6c55ef;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #efedff;
+  margin-left: 4px;
+}
+.op-environment .actions button {
+  font-size: 0.875rem;
+  padding: 7px 11px;
+}
+.op-environment .env-head {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+  margin-top: 16px;
+}
+.op-environment p {
+  font-size: 1rem;
+  color: var(--muted);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.op-environment .env-head p {
+  flex: 1 1 260px;
+}
+.op-environment dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+.op-environment dl div {
+  background: #f6f6fc;
+  padding: 14px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.op-environment dl div:first-child {
+  background: #efedff;
+  color: #4734c8;
+}
+.op-environment dt {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.op-environment dd {
+  font-size: 1rem;
+  font-weight: 650;
+  margin: 7px 0 0;
+}
+@media (max-width: 740px) {
+  .op-environment dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .op-environment .actions {
+    gap: 6px;
+  }
+  .op-environment .actions button {
+    padding: 7px 9px;
+  }
+}

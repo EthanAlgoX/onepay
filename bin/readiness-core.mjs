@@ -36,6 +36,7 @@ function checkSettings(add, env, binding, kind) {
   const flags = ['ONEPAY_ENABLE_LIVE', 'ONEPAY_DIRECT_ENABLE_LIVE', 'ONEPAY_ALLOW_SANDBOX'];
   const safe =
     flags.every((name) => !env[name] || env[name] === '0') &&
+    (env.ONEPAY_PAYMENT_ENV ?? 'test') === 'test' &&
     !env.ONEPAY_CREEM_API_KEY &&
     !env.CREEM_LIVE_API_KEY &&
     (!env.ONEPAY_PLAN_MODE || env.ONEPAY_PLAN_MODE === 'mock');
@@ -44,7 +45,7 @@ function checkSettings(add, env, binding, kind) {
     safe ? 'pass' : 'fail',
     safe
       ? '进程环境中未启用支付网关或正式模式。'
-      : '请关闭正式、直连和沙箱开关，移除网关密钥并使用模拟套餐。',
+      : '请使用 test 环境，关闭正式、直连和沙箱开关，移除网关密钥并使用模拟套餐。',
   );
   const exposed = Object.keys(env).some((key) => publicSecret.test(key) && env[key]);
   add(

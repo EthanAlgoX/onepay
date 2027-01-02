@@ -40,7 +40,8 @@ async function fixture(t, { live = false, online = false } = {}) {
     now: () => time,
     apiKey: 'op_test_' + random(),
     adminKey: 'op_admin_' + random(),
-    vaultKey: random(),
+    paymentEnvironment: live ? 'live' : 'test',
+    vaultKey: live ? undefined : random(),
     registration: 'invite',
     allowDirectLive: live,
     merchants: [],
@@ -64,7 +65,7 @@ async function fixture(t, { live = false, online = false } = {}) {
   });
   const ledger = openLedger(config);
   const { db } = ledger;
-  const secrets = [config.apiKey, config.adminKey, config.vaultKey];
+  const secrets = [config.apiKey, config.adminKey, config.vaultKey].filter(Boolean);
   async function register(accounts, name) {
     const password = random();
     const { user, token } = await accounts.register(name, password, '127.0.0.1');
@@ -320,9 +321,10 @@ test('static live-mode receipts require an independent operator and matching inv
   const { owner, operator, request, config, rows, calls, secrets } = await fixture(t, { live: true });
   // A rejected restart must not erase the live process's active bindings.
   assert.throws(
-    () => createCloud({ ...config, merchants: [], operatorId: 'dev_' + random(16) }),
-    /ONEPAY_OPERATOR_ID/,
+    () => createCloud({ ...config, merchants: [] }),
+    /Conflicting OnePay payment environment/,
   );
+  assert.throws(() => createCloud({ ...config, operatorId: 'dev_' + random(16) }), /ONEPAY_OPERATOR_ID/);
   await request(null, '/v1/direct/fees', 200, undefined, { key: config.merchants[0].key });
   const issue = ops + '/issue';
   const collect = ops + '/collect';

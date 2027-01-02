@@ -185,6 +185,7 @@ Compose 只向本机发布端口。数据保存在命名卷 `onepay-data`，与�
 | --- | --- |
 | `ONEPAY_REGISTRATION` | `0` 关闭、`1` 开放、`invite` [凭一次性邀请码注册](invites.md) |
 | `ONEPAY_MERCHANTS_FILE` | 可选的[商户直连](direct.md)私有 JSON 文件，缺省关闭 |
+| `ONEPAY_PAYMENT_ENV` | 省略时为 `test`。自 v1.8 起按数据库绑定环境，正式配置不能沿用测试库。[升级说明](payment-environment.md) |
 | `ONEPAY_DIRECT_ENABLE_LIVE` | 商户正式直连另需 `1`、HTTPS、正式店铺和签名密钥，默认关闭 |
 | `ONEPAY_API_KEY` | 必填，默认项目密钥，`op_test_` 加 32 字节随机数的 64 位小写十六进制编码 |
 | `ONEPAY_ADMIN_KEY` | 可选，`op_admin_` 加独立的 64 位随机十六进制串。省略则关闭管理接口 |
