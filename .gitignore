@@ -28,6 +28,7 @@ dist/
 *.tgz
 
 # Python bytecode, local builds and VS Code extension bundles
+.venv/
 __pycache__/
 *.py[cod]
 *.egg-info/

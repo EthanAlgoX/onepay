@@ -1499,3 +1499,239 @@ test('mobile monthly link identifies the same browser across channels and feeds 
   assert.equal((await send(other)).status, 409);
   assert.equal((await route('links')).data.links[0].used, 1);
 });
+
+const brandSetting = {
+  action: 'save',
+  revision: 0,
+  name: '松风 & Ink',
+  note: '创作工具',
+  theme: 'pine',
+};
+test('brand settings are project scoped, plain text, revision controlled, and apply to API checkouts', async (t) => {
+  const { merchant, db, api, apiKey, pid } = await fixture(t);
+  const endpoint = consolePath + '/' + pid + '/brand';
+  assert.equal((await api(endpoint)).status, 401);
+  assert.equal((await merchant('/brand', brandSetting, 'other')).status, 404);
+  assert.equal(
+    (await api(endpoint, brandSetting, { who: owner, source: 'https://other.test' })).status,
+    403,
+  );
+  for (const change of [
+    { name: '' },
+    { name: '🦊'.repeat(16) },
+    { name: '<script>' },
+    { theme: 'constructor' },
+    { theme: 'url()' },
+    { note: '\u202e' },
+    { note: apiKey },
+    { note: 'https://bad.test' },
+    { feeBps: 1 },
+  ]) {
+    assert.equal((await merchant('/brand', { ...brandSetting, ...change })).status, 400);
+  }
+  assert.equal((await merchant('/brand', brandSetting)).status, 200);
+  assert.equal((await merchant('/brand', brandSetting)).status, 409);
+  const { data } = await merchant('/brand');
+  assert.equal(data.revision, 1);
+  assert.equal(data.brand.name, brandSetting.name);
+  const order = await publicApi(
+    new Request(origin + '/v1/checkouts', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + apiKey,
+        'idempotency-key': 'brand-test',
+      },
+      body: JSON.stringify({ channel: 'creem', customerId: 'buyer' }),
+    }),
+    db,
+    undefined,
+    parsePrompt,
+  );
+  const {
+    data: { checkoutUrl },
+  } = await order.json();
+  const read = async () =>
+    (await publicApi(new Request(checkoutUrl), db, undefined, parsePrompt)).text();
+  const page = await read();
+  assert.match(page, /松风 &amp; Ink/);
+  assert.match(page, /#087461/);
+  assert.match(page, /模拟环境 · 不会扣款/);
+  assert.equal((await merchant('/brand', { action: 'reset', revision: 1 })).data.brand, null);
+  assert.doesNotMatch(await read(), /松风/);
+});
+
+async function widget(db, href, form, source = origin) {
+  const req = new Request(href, {
+    method: form ? 'POST' : 'GET',
+    body: form ? new URLSearchParams(form) : undefined,
+    headers: form ? { origin: source, 'content-type': 'application/x-www-form-urlencoded' } : {},
+  });
+  const resp = await publicApi(req, db, undefined, parsePrompt);
+  const html = await resp.text();
+  if (new URL(href).pathname.startsWith('/embed/')) {
+    assert.equal(resp.headers.get('set-cookie'), null);
+    assert.match(resp.headers.get('content-security-policy'), /frame-ancestors https:/);
+    assert.doesNotMatch(html, /name="ticket"|value="confirm"|op_(test|hook|ops)_|checkout\/|<script/i);
+  }
+  assert.match(resp.headers.get('cache-control'), /no-store/);
+  return { html, status: resp.status, headers: resp.headers };
+}
+
+test('embedded quote is anonymous, read only and hands off a signed price to a first party guest', async (t) => {
+  const { merchant, db, sql } = await fixture(t);
+  await merchant('/brand', brandSetting);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  await merchant('/links', newCoupon);
+  const src = url.replace('/pay/', '/embed/');
+  const read = () => sql.prepare('SELECT state,revision FROM projects').get();
+  const before = read();
+  const first = await widget(db, src);
+  assert.match(first.html, /松风 &amp; Ink/);
+  assert.match(first.html, /OnePay 模拟环境/);
+  const data = { action: 'preview', channel: 'creem', code: 'launch25' };
+  assert.equal((await widget(db, src, data, 'https://third.test')).status, 403);
+  assert.equal((await widget(db, src, { ...data, action: 'confirm' })).status, 400);
+  assert.equal((await widget(db, src, { ...data, amount: 1 })).status, 400);
+  const preview = await widget(db, src, data);
+  assert.match(preview.html, /US\$3.74/);
+  assert.doesNotMatch(preview.html, /launch25/i);
+  const next = origin + preview.html.match(/href="(\/pay\/[^"]+)"/)[1];
+  assert.equal((await widget(db, next.replace('creem', 'alipay'))).status, 400);
+  assert.equal((await widget(db, next + '&q=a')).status, 404);
+  const handoff = await widget(db, next);
+  assert.match(handoff.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.match(handoff.html, /US\$3.74/);
+  assert.deepEqual(read(), before);
+  const fields = Object.fromEntries(
+    [...handoff.html.matchAll(/type="hidden" name="(\w+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]]),
+  );
+  const confirm = { action: 'confirm', ...fields };
+  const pay = () =>
+    publicApi(
+      new Request(url, {
+        method: 'POST',
+        body: new URLSearchParams(confirm),
+        headers: {
+          origin,
+          cookie: handoff.headers.get('set-cookie').split(';')[0],
+          'content-type': 'application/x-www-form-urlencoded',
+        },
+      }),
+      db,
+      undefined,
+      parsePrompt,
+    );
+  assert.equal((await widget(db, src, confirm)).status, 400);
+  for (const res of await Promise.all([pay(), pay()])) assert.match(await res.text(), /模拟支付成功/);
+  const { orders } = (await merchant()).data;
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].amount, 374);
+  assert.equal((await widget(db, next)).status, 409);
+});
+
+test('expired and disabled embeds cannot issue fresh confirmations even with a prior handoff', async (t) => {
+  const { merchant, db } = await fixture(t);
+  const { url, id } = (await merchant('/links', newLink)).data.links[0];
+  const src = url.replace('/pay/', '/embed/');
+  const preview = await widget(db, src, { action: 'preview', channel: 'alipay' });
+  const next = origin + preview.html.match(/href="(\/pay\/[^"]+)"/)[1];
+  assert.equal((await widget(db, next)).status, 200);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now + 600001);
+  assert.equal((await widget(db, next)).status, 409);
+  t.mock.restoreAll();
+  await merchant('/links', { action: 'disable', revision: 1, id });
+  assert.equal((await widget(db, next)).status, 409);
+  assert.equal((await widget(db, src)).status, 409);
+  assert.equal((await merchant()).data.orders.length, 0);
+});
+
+const scale = {
+  confirm: true,
+  steps: [
+    { after: 1, bps: 80 },
+    { after: 2, bps: 50 },
+  ],
+  revision: 0,
+};
+test('volume discounts require an independent operator and share a single revision with fixed rates', async (t) => {
+  const { api, ops, merchant, pid, summary } = await fixture(t);
+  assert.equal((await api(adminPath + '/' + pid + '/steps', scale, { who: owner })).status, 401);
+  assert.equal((await ops('steps', scale, { who: owner })).status, 403);
+  assert.equal((await merchant('/steps', scale)).status, 404);
+  for (const steps of [
+    null,
+    '80',
+    [{ after: 1, bps: 100 }],
+    [{ after: 0, bps: 10 }],
+    [{ after: 1001, bps: 10 }],
+    [{ after: '3', bps: 1 }],
+    [{ after: 3, bps: 0.5 }],
+    [{ after: 1, bps: -2 }],
+    [{ after: 1, bps: 80, foo: false }],
+    [
+      { after: 2, bps: 50 },
+      { after: 2, bps: 30 },
+    ],
+    [
+      { after: 1, bps: 70 },
+      { after: 3, bps: 80 },
+    ],
+    [...scale.steps, { after: 3, bps: 0 }],
+  ]) {
+    assert.equal((await ops('steps', { ...scale, steps })).status, 400);
+  }
+  assert.equal((await ops('steps', { ...scale, confirm: false })).status, 400);
+  const results = await Promise.all([
+    ops('steps', scale),
+    ops('steps', { ...scale, steps: scale.steps.slice(0, 1) }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await ops('rate', { confirm: true, revision: 1, feeBps: 125 })).status, 409);
+  assert.equal((await summary()).audit[0].action, 'steps');
+  assert.equal((await ops('steps', { confirm: true, steps: [], revision: 1 })).status, 200);
+  assert.equal((await ops('rate', { confirm: true, revision: 2, feeBps: 200 })).data.feeBps, 200);
+  assert.equal((await ops('steps', scale)).status, 409);
+});
+
+test('monthly order count changes future rates across currencies and channels, leaving existing fees locked', async (t) => {
+  const { api, ops, merchant, summary, pay, db, apiKey } = await fixture(t);
+  await ops('steps', scale);
+  const pending = (await merchant('/checkout', { requestId: hex(), channel: 'creem' })).data.selectedId;
+  const first = await pay('alipay');
+  assert.equal((await summary()).feeBps, 80);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  const { send, preview } = await storefront(db, url);
+  await send((await preview('creem')).confirm);
+  assert.equal((await api(consolePath, undefined, { who: owner })).data.projects[0].feeBps, 50);
+  assert.equal(
+    (await api('/v1/project', undefined, { headers: { authorization: 'Bearer ' + apiKey } })).data
+      .feeBps,
+    50,
+  );
+  assert.equal((await merchant('/diagnostics', {})).data.testReady, true);
+  const third = await pay('alipay');
+  let { orders, project } = (await merchant('/pay', { id: pending })).data;
+  assert.equal(project.feePlan.count, 4);
+  const link = orders.find((o) => o.linkId);
+  assert.equal(link.feeBps, 80);
+  assert.equal(link.fee, 4);
+  assert.equal(orders.find((o) => o.id === third).fee, 10);
+  assert.equal(orders.find((o) => o.id === pending).feeBps, 100);
+  assert.equal(orders.find((o) => o.id === first).fee, 20);
+  await merchant('/refund', { id: third });
+  await merchant('/refund', { id: pending });
+  const refunded = await merchant('/refund', { id: link.id });
+  assert.equal(refunded.data.project.feeBps, 80);
+  assert.equal((await summary()).statement.pending.CNY.fee, 20);
+  const now = new Date();
+  const future = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+  t.mock.method(Date, 'now', () => future);
+  // The previous operator session expires in an hour. Query the merchant snapshot.
+  assert.equal((await merchant()).data.project.feeBps, 100);
+  assert.equal((await api(consolePath, undefined, { who: owner })).data.projects[0].feePlan.count, 0);
+  const fresh = await pay('creem');
+  assert.equal((await merchant()).data.orders.find((o) => o.id === fresh).feeBps, 100);
+  assert.equal((await merchant()).data.project.feeBps, 80);
+});

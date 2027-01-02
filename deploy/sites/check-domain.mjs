@@ -64,7 +64,28 @@ async function check(origin, request) {
     if (location !== expected && location !== origin + expected)
       throw Error(path + ' expected a same-origin login redirect preserving the destination');
   }
-  for (const path of ['/console/referrals', '/ops-api/projects']) {
+  // Check the two framing policies without sending a real link or credentials.
+  for (const [path, ancestors] of [
+    ['/embed/invalid', 'https:'],
+    ['/pay/invalid', "'none'"],
+  ]) {
+    const response = await get(path, 404, 'text/html');
+    await response.body?.cancel();
+    const directives =
+      response.headers
+        .get('content-security-policy')
+        ?.split(';')
+        .map((s) => s.trim()) ?? [];
+    if (!directives.includes('frame-ancestors ' + ancestors))
+      throw Error(path + ' unexpected framing policy');
+  }
+  for (const path of [
+    '/console/referrals',
+    '/ops-api/projects',
+    '/ops-api/monitor',
+    '/ops-api/dashboard',
+    '/console/projects/prj_' + '0'.repeat(32) + '/brand',
+  ]) {
     const response = await get(path, 401, 'application/json');
     await response.body?.cancel();
     if (!/(?:^|,)\s*no-store\s*(?:,|$)/i.test(response.headers.get('cache-control') ?? ''))

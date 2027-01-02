@@ -1,6 +1,6 @@
 // Public console only. No project credential, arbitrary URL, API path or ledger
 // mutation is accepted from the browser. All calls run inside this request.
-import { apiCall, check, dto, fields, missing } from './api.mjs';
+import { apiCall, check, projectSnapshot, fields, missing } from './api.mjs';
 import { containsCredential, createBook, EdgeError } from './book.mjs';
 
 function safeText(value) {
@@ -76,7 +76,7 @@ export async function explore(db, origin, owner, id, data) {
     .first();
   if (!row) missing();
   const state = JSON.parse(row.state);
-  const project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
+  const project = projectSnapshot(row, state);
   if (data.action === 'flow') {
     fields(data, ['action', 'channel']);
     check(project.channels.includes(data.channel), '请选择已启用的模拟支付渠道。');

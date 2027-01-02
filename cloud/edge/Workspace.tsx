@@ -6,10 +6,15 @@ import Diagnostics from './Diagnostics';
 import Webhooks from './Webhooks';
 import Subscriptions from './Subscriptions';
 import PaymentLinks from './PaymentLinks';
+import CheckoutBrand from './CheckoutBrand';
 import { agentPrompt, hasCredential, offerText, type Project as TestProject } from './onboarding';
 import { readOffer } from './quote';
 
-type Project = TestProject & { blocked?: boolean; feeBps: number };
+type Project = TestProject & {
+  blocked?: boolean;
+  feeBps: number;
+  feePlan?: { base: number; count: number; steps: { after: number; bps: number }[] };
+};
 type Plan = { tier: 'free' | 'pro'; limit: number };
 const percent = (bps: number) => (bps / 100).toFixed(2) + '%';
 const channels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
@@ -1011,7 +1016,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   hasSale={!!(detail.statement.revision || detail.fees.batchCount)}
                 />
               )}
-              <AgentCard key={id} plan={p} busy={busy} project={shared ? id : undefined} />
+              <AgentCard key={'agent-' + p.id} plan={p} busy={busy} project={shared ? id : undefined} />
               {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
               {shared && !monthly && (
                 <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />
@@ -1019,6 +1024,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               {shared && (
                 <PaymentLinks key={'links-' + p.id} id={p.id} busy={busy} enabled={p.enabled} />
               )}
+              {shared && <CheckoutBrand key={'brand-' + p.id} project={p} busy={busy} />}
               {shared && monthly && (
                 <Subscriptions
                   key={'subs-' + p.id}
@@ -1244,6 +1250,19 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 </div>
                 <p className="sub">
                   新订单按 {percent(p.feeBps)} 试算服务费。已创建的订单保留下单时的费率。
+                  {p.feePlan && (
+                    <>
+                      <br />
+                      阶梯费率 · 本月已付未退款 {p.feePlan.count} 笔 · 基础 {percent(p.feePlan.base)}
+                      {p.feePlan.steps.map((step) => (
+                        <span key={step.after}>
+                          {' '}
+                          · 满 {step.after} 笔后 {percent(step.bps)}
+                        </span>
+                      ))}
+                      。按 UTC 下单月份统计，刷新订单可更新。
+                    </>
+                  )}
                 </p>
                 {detail.orders.length === 0 && (
                   <p>尚无订单。先体验一次文案精简，或直接购买模拟次数包。</p>

@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import {
   body,
   check,
-  dto,
+  projectSnapshot,
   fields,
   hash,
   missing,
@@ -15,7 +15,13 @@ import {
   stateOp,
 } from './api.mjs';
 import { createBook, EdgeError } from './book.mjs';
-import { billingPage, checkoutStyles, escapeHtml as esc } from '../pages.mjs';
+import {
+  billingPage,
+  checkoutStyles,
+  checkoutIdentity,
+  checkoutLook,
+  escapeHtml as esc,
+} from '../pages.mjs';
 
 const day = 86400000;
 const labels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
@@ -134,19 +140,52 @@ function signature(link, customer, form, issued, project, state) {
     )
     .digest('hex');
 }
-async function purchase(db, url, id, token, guest, form) {
-  const customerId = 'guest_' + (await hash('onepay-guest/' + id + '/' + guest)).slice(0, 32);
+// An iframe can quote only. No cookies, merchant credentials, or order
+// capabilities are needed inside it. The signed handoff opens the top-level
+// checkout, where the visitor explicitly confirms the amount as a guest.
+function continueQuote(link, project, state, now, input) {
+  const parts = /^(alipay|wechat|creem)\.(0|[0-9a-f]{32})\.(\d{13}\.[0-9a-f]{32})\.([0-9a-f]{64})$/.exec(
+    input,
+  );
+  check(parts, '请重新预览报价。');
+  const [, channel, ref, issued, proof] = parts;
+  const coupon = ref === '0' ? null : state.coupons?.find((c) => c.id === 'cpn_' + ref);
+  const form = { channel, code: coupon?.code ?? '' };
+  check(
+    (ref === '0' || coupon) &&
+      timingSafeEqual(
+        Buffer.from(proof),
+        Buffer.from(signature(link, 'embed', form, issued, project, state)),
+      ),
+    '报价已变化，请重新预览。',
+  );
+  if (now >= Number(issued.split('.')[0]) + 600000) conflict('预览已过期，请重新确认价格。');
+  return { form, issued };
+}
+async function purchase(db, url, id, token, guest, form, embed) {
+  const customerId = embed
+    ? null
+    : 'guest_' + (await hash('onepay-guest/' + id + '/' + guest)).slice(0, 32);
   return stateOp(db, 'id=?', [id], (state, row) => {
     const now = Date.now();
     const link = state.paymentLinks?.find((item) => item.token === token);
     if (!link) missing();
-    const project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
-    if (!form || form.action === 'preview') {
-      const q = quote(link, project, state, form, now);
+    const project = { ...projectSnapshot(row, state, now), brand: state.checkoutBrand, embed };
+    const path = '/pay/' + id + '.' + token;
+    if (embed || !form || form.action === 'preview') {
+      const handoff = url.search
+        ? continueQuote(link, project, state, now, url.searchParams.get('q'))
+        : null;
+      const q = quote(link, project, state, handoff?.form ?? form, now);
       if (!q) return selection(project);
-      const issued = now + '.' + random(16);
+      const issued = handoff?.issued ?? now + '.' + random(16);
+      if (embed) {
+        const proof = signature(link, 'embed', q, issued, project, state);
+        const next = path + '?q=' + [q.channel, q.coupon?.id.slice(4) ?? '0', issued, proof].join('.');
+        return confirmation(project, q, null, url.pathname, next);
+      }
       const ticket = issued + '.' + signature(link, customerId, q, issued, project, state);
-      return confirmation(project, q, ticket);
+      return confirmation(project, q, ticket, path);
     }
     const parts = /^(\d{13}\.[a-f0-9]{32})\.([a-f0-9]{64})$/.exec(form.ticket);
     check(
@@ -191,12 +230,25 @@ input{accent-color:#6049ed;font:inherit}
 .code input{padding:12px 14px;border:1px solid #c9cbde;border-radius:10px}
 .saving{color:#106446}
 `;
+const embeddedStyles = `
+body {background:transparent;font-size:14px}
+header,.meta{display:none}
+main{margin:0 auto;width:min(100%,460px)}
+.receipt{padding:18px;box-shadow:none}
+.receipt h1{font-size:20px}
+.shop{margin-bottom:10px;padding-bottom:10px}
+.shop p {font-size:13px}
+.choices label{padding:10px}
+.widget-note{font-size:12px;margin:12px 0 0;color:#575f70}
+.widget-note strong{color:#12705b}
+`;
 function render(title, project, content) {
   return billingPage(
     title,
-    styles,
-    `<main><section class="card receipt">
+    styles + checkoutLook(project.brand) + (project.embed ? embeddedStyles : ''),
+    `<main><section class="card receipt">${checkoutIdentity(project.brand)}
     <p class="project">${esc(project.name)}</p><h1>${esc(title)}</h1>${content}
+    ${project.embed ? '<p class="widget-note"><strong>OnePay 模拟环境</strong> · 不会扣款</p>' : ''}
   </section><p class="meta">仅供测试 · 不会登录支付平台或真实扣款</p></main>`,
   );
 }
@@ -217,7 +269,7 @@ function selection(project) {
   <p class="meta">使用浏览器 Cookie 区分匿名测试买家。预览不占名额，不关联应用账号。</p>`,
   );
 }
-function confirmation(project, q, ticket) {
+function confirmation(project, q, ticket, path, next) {
   const amount = (n) => money(q.channel, n);
   return render(
     '确认模拟订单',
@@ -228,10 +280,18 @@ function confirmation(project, q, ticket) {
     <div><dt>原价</dt><dd>${amount(q.listAmount)}</dd></div>
     ${q.coupon ? `<div class="saving"><dt>优惠 ${q.coupon.percentOff}%</dt><dd>−${amount(q.discount)}</dd></div>` : ''}</dl>
     <p class="note">请在 10 分钟内确认，名额以确认时为准。${project.billing === 'monthly' ? '到期不自动续费。' : ''}</p>
-    <form method="post">${Object.entries({ channel: q.channel, code: q.code, ticket })
-      .map(([name, value]) => `<input type="hidden" name="${name}" value="${esc(value)}">`)
-      .join('')}
-    <button class="btn primary" name="action" value="confirm">确认模拟支付</button><a class="btn" href="">重新选择</a></form>`,
+    ${
+      project.embed
+        ? `<form><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${esc(next)}">前往 OnePay 确认 ↗</a>`
+        : `<form method="post" action="${esc(path)}">${Object.entries({
+            channel: q.channel,
+            code: q.code,
+            ticket,
+          })
+            .map(([name, value]) => `<input type="hidden" name="${name}" value="${esc(value)}">`)
+            .join('')}
+    <button class="btn primary" name="action" value="confirm">确认模拟支付</button>`
+    }<a class="btn" href="${esc(path)}">重新选择</a></form>`,
   );
 }
 function receipt(project, order) {
@@ -245,16 +305,27 @@ function receipt(project, order) {
 }
 
 export async function payLink(request, db, url, headers) {
+  const embed = url.pathname.startsWith('/embed/');
   headers.set('Content-Type', 'text/html; charset=utf-8');
   headers.set(
     'Content-Security-Policy',
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors " +
+      (embed
+        ? url.protocol === 'https:'
+          ? 'https:'
+          : 'https: http://127.0.0.1:* http://localhost:*'
+        : "'none'"),
   );
   // Preserve Origin on same-site form posts without sending the link path.
   headers.set('Referrer-Policy', 'strict-origin');
   try {
-    const route = url.pathname.match(/^\/pay\/(prj_[a-f0-9]{32})\.([a-f0-9]{48})$/);
-    if (!route || url.search || !['GET', 'POST'].includes(request.method)) missing();
+    const route = url.pathname.match(/^\/(?:pay|embed)\/(prj_[a-f0-9]{32})\.([a-f0-9]{48})$/);
+    if (!route || !['GET', 'POST'].includes(request.method)) missing();
+    if (
+      url.search &&
+      (embed || request.method !== 'GET' || url.searchParams.size !== 1 || !url.searchParams.has('q'))
+    )
+      missing();
     const secure = url.protocol === 'https:';
     const name = (secure ? '__Host-' : '') + 'onepay-guest';
     let guest = request.headers
@@ -266,16 +337,16 @@ export async function payLink(request, db, url, headers) {
     let form;
     if (request.method === 'POST') {
       originCheck(request, url.origin);
-      check(/^[0-9a-f]{64}$/.test(guest), '请允许浏览器使用 Cookie 后重新打开链接。');
+      if (!embed) check(/^[0-9a-f]{64}$/.test(guest), '请允许浏览器使用 Cookie 后重新打开链接。');
       form = await body(request, true);
-      check(['preview', 'confirm'].includes(form.action));
+      check(form.action === 'preview' || (!embed && form.action === 'confirm'));
       fields(
         form,
         form.action === 'preview'
           ? ['action', 'channel', 'code']
           : ['action', 'channel', 'code', 'ticket'],
       );
-    } else if (!/^[0-9a-f]{64}$/.test(guest)) {
+    } else if (!embed && !/^[0-9a-f]{64}$/.test(guest)) {
       guest = random(32);
       headers.append(
         'Set-Cookie',
@@ -286,7 +357,7 @@ export async function payLink(request, db, url, headers) {
           (secure ? '; Secure' : ''),
       );
     }
-    const html = await purchase(db, url, route[1], route[2], guest, form);
+    const html = await purchase(db, url, route[1], route[2], guest, form, embed);
     return new Response(html, { headers });
   } catch (error) {
     const safe = error instanceof EdgeError;
@@ -294,8 +365,8 @@ export async function payLink(request, db, url, headers) {
     return new Response(
       render(
         '暂时无法支付',
-        { name: 'OnePay' },
-        `<p>${esc(message)}</p><p class="meta"><a href="">重新打开收银页</a></p>`,
+        { name: 'OnePay', embed },
+        `<p>${esc(message)}</p><p><a href="${esc(url.pathname.startsWith('//') ? '/' : url.pathname)}">重新打开收银页</a></p>`,
       ),
       { headers, status: safe ? error.status : 503 },
     );

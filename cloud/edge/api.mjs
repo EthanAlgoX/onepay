@@ -1,6 +1,7 @@
 // Cloudflare Worker adapter. Each project is one versioned, bounded D1 row.
 // All balance changes and the order/reservation that caused them commit together.
 import { containsCredential, createBook, EdgeError } from './book.mjs';
+import { currentRate, monthStart, qualified } from './commission.mjs';
 import { cloudPricing } from './pricing.mjs';
 import { FREE_LIMIT, PRO_LIMIT, planInfo } from './tiers.mjs';
 import { usageReport } from './usage.mjs';
@@ -55,10 +56,19 @@ const dto = (r) => {
     enabled: !!r.enabled && !r.blocked,
     ...(r.blocked ? { blocked: true } : {}),
     channels: wechat === true ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
-    feeBps: r.feeBps ?? 100,
+    ...currentRate(r.feeBps ?? 100, r.steps, r.qualified),
     mode: 'test',
   };
 };
+export function projectSnapshot(row, state, now = Date.now()) {
+  return dto({
+    ...row,
+    blocked: state.operatorBlocked,
+    feeBps: state.feeBps,
+    steps: state.feeSteps,
+    qualified: state.feeSteps ? qualified(state.orders, now) : 0,
+  });
+}
 async function body(request, form = false) {
   const type = form ? 'application/x-www-form-urlencoded' : 'application/json';
   if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== type)
@@ -96,8 +106,9 @@ function projectOp(db, origin, where, params, operation, authByKey = false) {
     where,
     params,
     (state, row) => {
-      const project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
-      return operation(createBook(project, state, origin), project, row, state);
+      const now = Date.now();
+      const project = projectSnapshot(row, state, now);
+      return operation(createBook(project, state, origin, now), project, row, state);
     },
     authByKey,
   );
@@ -180,19 +191,27 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     if (!post) {
       // Read the quota and the matching project list from a single snapshot,
       // even for a Pro merchant who has not created any projects yet.
+      const now = Date.now();
       const membership = publicPlans
         ? "SELECT EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND status='paid') AS pro"
         : 'SELECT 0 AS pro';
       const { results } = await db
         .prepare(
           `SELECT q.pro,p.id,p.name,p.offer,p.enabled,json_extract(p.state,'$.operatorBlocked') AS blocked,
-            json_extract(p.state,'$.feeBps') AS feeBps FROM (${membership}) q
+            json_extract(p.state,'$.feeBps') AS feeBps,
+            json_extract(p.state,'$.feeSteps') AS tiers,
+            CASE WHEN json_type(p.state,'$.feeSteps')='array' THEN
+              (SELECT count(*) FROM json_each(p.state,'$.orders') o
+              WHERE json_extract(o.value,'$.status')='paid' AND json_extract(o.value,'$.created') BETWEEN ? AND ?)
+            ELSE 0 END AS qualified FROM (${membership}) q
             LEFT JOIN projects p ON p.owner=? ORDER BY p.created DESC,p.id DESC`,
         )
-        .bind(...(publicPlans ? [owner, owner] : [owner]))
+        .bind(monthStart(now), now, ...(publicPlans ? [owner, owner] : [owner]))
         .all();
       return {
-        projects: results.filter((r) => r.id).map(dto),
+        projects: results
+          .filter((r) => r.id)
+          .map((r) => dto({ ...r, steps: r.tiers ? JSON.parse(r.tiers) : undefined })),
         ...(publicPlans ? { plan: planInfo(results[0].pro) } : {}),
       };
     }
@@ -246,100 +265,106 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
   let rotatingFrom;
-  return projectOp(db, origin, 'id=? AND owner=?', [route[1], owner], async (book, project, row) => {
-    const revision = () => statementRevision(project.id, book);
-    const summary = async () => ({
-      statement: { ...book.report(), revision: await revision() },
-      fees: book.fees(),
-      ...(publicPlans ? { settlement: book.settlement() } : {}),
-      project,
-      balance: book.balance(buyer),
-      totals: book.totals(),
-      orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
-    });
-    if (!post) return summary();
-    if (['reconcile', 'request', 'withdraw'].includes(action)) {
-      if (!publicPlans) missing();
-      if (action === 'reconcile') book.reconcile(data);
-      else if (action === 'request') book.requestSettlement(data);
-      else book.withdrawSettlement(data);
+  return projectOp(
+    db,
+    origin,
+    'id=? AND owner=?',
+    [route[1], owner],
+    async (book, project, row, state) => {
+      const revision = () => statementRevision(project.id, book);
+      const summary = async () => ({
+        statement: { ...book.report(), revision: await revision() },
+        fees: book.fees(),
+        ...(publicPlans ? { settlement: book.settlement() } : {}),
+        project: project.feePlan ? projectSnapshot(row, state) : project,
+        balance: book.balance(buyer),
+        totals: book.totals(),
+        orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
+      });
+      if (!post) return summary();
+      if (['reconcile', 'request', 'withdraw'].includes(action)) {
+        if (!publicPlans) missing();
+        if (action === 'reconcile') book.reconcile(data);
+        else if (action === 'request') book.requestSettlement(data);
+        else book.withdrawSettlement(data);
+        return summary();
+      }
+      if (action === 'end-subscription') {
+        fields(data, ['orderId']);
+        check(
+          project.billing === 'monthly' &&
+            typeof data.orderId === 'string' &&
+            /^ord_[a-f0-9]{32}$/.test(data.orderId),
+        );
+        book.cancelSubscription(buyer, data.orderId);
+        return summary();
+      }
+      if (action === 'collect') {
+        book.collect(data);
+        return summary();
+      }
+      if (action === 'close') {
+        fields(data, ['revision']);
+        const current = await revision();
+        if (!current || data.revision !== current)
+          fail(409, 'statement_changed', '待对账明细已变化，请刷新后重新核对。');
+        book.closeStatement();
+        return summary();
+      }
+      if (action === 'rotate') {
+        fields(data, []);
+        // Retry ordinary ledger races, but never supersede a key just issued by
+        // another rotation that won the same revision.
+        rotatingFrom ??= row.auth;
+        if (rotatingFrom !== row.auth) fail(409, 'key_changed', '密钥已轮换，请先核对当前密钥。');
+        const apiKey = 'op_test_' + random(32);
+        row.auth = await hash(apiKey);
+        row.changed = true;
+        return { project, apiKey };
+      }
+      if (action === 'status') {
+        fields(data, ['enabled']);
+        check(typeof data.enabled === 'boolean');
+        if (project.blocked) fail(403, 'operator_paused', '平台已暂停该项目，请联系运营员。');
+        row.enabled = Number(data.enabled);
+        project.enabled = data.enabled;
+        row.changed = true;
+        return summary();
+      }
+      if (action === 'run') {
+        fields(data, ['taskId', 'text']);
+        check(typeof data.taskId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/.test(data.taskId));
+        check(
+          typeof data.text === 'string' && data.text.trim() && data.text.length <= 1000,
+          '请输入 1 至 1000 字的文案。',
+        );
+        check(!containsCredential(data.text), '请勿填写支付密钥。');
+        const hold = book.reserve(
+          { customerId: buyer, taskId: 'copylab:' + data.taskId },
+          await hash(data.text),
+        );
+        const result = rewrite(data.text);
+        check(result?.trim(), '请更换示例重试。');
+        book.settle(hold.id, 'commit');
+        return { ...(await summary()), result };
+      }
+      if (action === 'checkout') {
+        fields(data, ['channel', 'requestId']);
+        const order = book.checkout({ channel: data.channel, customerId: buyer }, data.requestId);
+        return { ...(await summary()), selectedId: order.id };
+      }
+      fields(data, ['id']);
+      if (action === 'refund') book.refund(data.id);
+      else {
+        const order = book.order(data.id);
+        if (order.customerId !== buyer) missing();
+        const token = order.checkoutUrl.split('/').at(-1);
+        const { nonce } = book.page(token);
+        book.page(token, action, nonce);
+      }
       return summary();
-    }
-    if (action === 'end-subscription') {
-      fields(data, ['orderId']);
-      check(
-        project.billing === 'monthly' &&
-          typeof data.orderId === 'string' &&
-          /^ord_[a-f0-9]{32}$/.test(data.orderId),
-      );
-      book.cancelSubscription(buyer, data.orderId);
-      return summary();
-    }
-    if (action === 'collect') {
-      book.collect(data);
-      return summary();
-    }
-    if (action === 'close') {
-      fields(data, ['revision']);
-      const current = await revision();
-      if (!current || data.revision !== current)
-        fail(409, 'statement_changed', '待对账明细已变化，请刷新后重新核对。');
-      book.closeStatement();
-      return summary();
-    }
-    if (action === 'rotate') {
-      fields(data, []);
-      // Retry ordinary ledger races, but never supersede a key just issued by
-      // another rotation that won the same revision.
-      rotatingFrom ??= row.auth;
-      if (rotatingFrom !== row.auth) fail(409, 'key_changed', '密钥已轮换，请先核对当前密钥。');
-      const apiKey = 'op_test_' + random(32);
-      row.auth = await hash(apiKey);
-      row.changed = true;
-      return { project, apiKey };
-    }
-    if (action === 'status') {
-      fields(data, ['enabled']);
-      check(typeof data.enabled === 'boolean');
-      if (project.blocked) fail(403, 'operator_paused', '平台已暂停该项目，请联系运营员。');
-      row.enabled = Number(data.enabled);
-      project.enabled = data.enabled;
-      row.changed = true;
-      return summary();
-    }
-    if (action === 'run') {
-      fields(data, ['taskId', 'text']);
-      check(typeof data.taskId === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,59}$/.test(data.taskId));
-      check(
-        typeof data.text === 'string' && data.text.trim() && data.text.length <= 1000,
-        '请输入 1 至 1000 字的文案。',
-      );
-      check(!containsCredential(data.text), '请勿填写支付密钥。');
-      const hold = book.reserve(
-        { customerId: buyer, taskId: 'copylab:' + data.taskId },
-        await hash(data.text),
-      );
-      const result = rewrite(data.text);
-      check(result?.trim(), '请更换示例重试。');
-      book.settle(hold.id, 'commit');
-      return { ...(await summary()), result };
-    }
-    if (action === 'checkout') {
-      fields(data, ['channel', 'requestId']);
-      const order = book.checkout({ channel: data.channel, customerId: buyer }, data.requestId);
-      return { ...(await summary()), selectedId: order.id };
-    }
-    fields(data, ['id']);
-    if (action === 'refund') book.refund(data.id);
-    else {
-      const order = book.order(data.id);
-      if (order.customerId !== buyer) missing();
-      const token = order.checkoutUrl.split('/').at(-1);
-      const { nonce } = book.page(token);
-      book.page(token, action, nonce);
-    }
-    return summary();
-  });
+    },
+  );
 }
 
 // Optional headless merchants. The deployment holds a list of key digests only.
@@ -446,8 +471,15 @@ export async function handle(
       const form = post ? await body(request, true) : {};
       fields(form, ['action', 'nonce']);
       if (post) check(['pay', 'cancel'].includes(form.action) && typeof form.nonce === 'string');
-      const page = await projectOp(db, origin, 'id=?', [token.split('.')[0]], (book) =>
-        book.page(token, form.action, form.nonce),
+      const page = await projectOp(
+        db,
+        origin,
+        'id=?',
+        [token.split('.')[0]],
+        (book, _project, _row, state) => ({
+          ...book.page(token, form.action, form.nonce),
+          brand: state.checkoutBrand,
+        }),
       );
       if (post) return new Response(null, { status: 303, headers: { ...headers, Location: path } });
       return new Response(checkoutPage(page), {

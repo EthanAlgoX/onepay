@@ -1,6 +1,6 @@
 // Public test projects only. The report is an allow-list of fixed labels, statuses
 // and small aggregates. Never serialize API responses, identifiers or errors.
-import { apiCall, dto, missing } from './api.mjs';
+import { apiCall, projectSnapshot, missing } from './api.mjs';
 import { createBook, EdgeError } from './book.mjs';
 
 const names = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
@@ -11,7 +11,7 @@ const expect = (ok) => {
 
 // This tests the actual Worker handlers on a disposable ledger for each method.
 // No URL is fetched and no project state, checkout URL or key crosses this boundary.
-function runChannel(project, origin, channel, automatic) {
+export function runChannel(project, origin, channel, automatic) {
   const label = names[channel];
   if (!project.enabled) return result(channel, 'skipped', label, '恢复项目后重新诊断。');
   let stage = '免费额度';
@@ -157,7 +157,7 @@ export async function diagnose(db, origin, owner, id) {
     const config = JSON.parse(row.offer);
     expect(config.billing === undefined || config.billing === 'monthly');
     expect(config.wechat === undefined || typeof config.wechat === 'boolean');
-    project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
+    project = projectSnapshot(row, state);
     const book = createBook(project, state, origin);
     pending = book.unposted().length;
     automatic = book.settlement().automatic;

@@ -1,0 +1,4 @@
+# Optional demo packages only. The OnePay SDK itself uses the standard library.
+Flask>=3.0,<4
+fastapi>=0.115,<1
+uvicorn>=0.30,<1

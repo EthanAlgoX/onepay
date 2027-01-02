@@ -77,6 +77,22 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
     }
   }
 
+  function snippet(url: string) {
+    const src = new URL(url);
+    if (
+      src.origin !== location.origin ||
+      !/^\/pay\/prj_[0-9a-f]{32}\.[0-9a-f]{48}$/.test(src.pathname) ||
+      src.search ||
+      src.hash
+    )
+      throw Error('支付链接格式错误');
+    return (
+      '<iframe title="OnePay 模拟收银台" src="' +
+      location.origin +
+      src.pathname.replace('/pay/', '/embed/') +
+      '" width="100%" height="680" style="border:0;max-width:460px" loading="lazy" referrerpolicy="no-referrer"></iframe>'
+    );
+  }
   async function copy(value: string) {
     try {
       await navigator.clipboard.writeText(value);
@@ -114,6 +130,11 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
             <button disabled={!ready || !enabled} onClick={() => void copy(link ? item.url : item.code)}>
               复制{subject}
             </button>
+            {link && enabled && (
+              <button disabled={!ready} onClick={() => void copy(snippet(item.url))}>
+                复制嵌入代码
+              </button>
+            )}
             <button
               className="link"
               disabled={!ready}
@@ -158,6 +179,12 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
       )}
       {report && (
         <>
+          {report.links.some((item) => item.status === 'active') && (
+            <p className="sub">
+              复制嵌入代码，粘贴到自己网站的 HTML。顾客在站内预览，在新页面确认模拟支付。
+              <a href="/docs#embed">查看接入说明</a>
+            </p>
+          )}
           <div className="op-links-create">
             <div className="actions">
               <button aria-pressed={!coupon} onClick={() => setMode('link')}>

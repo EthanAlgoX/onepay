@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { dashboardCSV, dashboardView, type dashboard } from './dashboard.mjs';
+import { currentRate, validSteps } from './commission.mjs';
 import { ReferralPanel } from './Referrals';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
 
@@ -35,6 +36,7 @@ type Store = {
   created: number;
   updated: number;
 };
+type Step = { after: number; bps: number };
 type Project = {
   id: string;
   name: string;
@@ -44,9 +46,13 @@ type Project = {
   blocked: boolean;
   feeBps: number;
   feeRevision: number;
+  qualified: number;
+  feePlan?: { base: number; steps: Step[]; count: number };
   audit: {
     action: string;
     at: number;
+    steps?: Step[];
+    previous?: Step[];
     fromBps?: number;
     toBps?: number;
     requestId?: string;
@@ -69,7 +75,7 @@ type Project = {
   };
 };
 type Page = { items: Project[]; nextCursor: string | null };
-type Action = 'status' | 'review' | 'close' | 'collect' | 'rate' | 'resolve';
+type Action = 'status' | 'review' | 'close' | 'collect' | 'rate' | 'steps' | 'resolve';
 type Update = (action: Action, data: object, confirmation: string, message: string) => void;
 const money = (currency: Unit, cents: number) =>
   (cents < 0 ? '−' : '') + (currency === 'USD' ? '$' : '¥') + (Math.abs(cents) / 100).toFixed(2);
@@ -132,8 +138,10 @@ const auditNames: Record<string, string> = {
   close: '生成对账单',
   collect: '模拟收款',
   rate: '调整费率',
+  steps: '调整阶梯费率',
 };
-const state = (p: Project) => (p.blocked ? '平台暂停' : p.enabled ? '运行中' : '商户暂停');
+const state = (p: Pick<Project, 'blocked' | 'enabled'>) =>
+  p.blocked ? '平台暂停' : p.enabled ? '运行中' : '商户暂停';
 function downloadCSV(csv: string, filename: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -414,6 +422,268 @@ function Dashboard({
   );
 }
 
+type MonitorItem = Pick<Project, 'id' | 'enabled' | 'blocked'> & {
+  volume: number;
+  peak: number;
+  payments: number;
+  refunded: number;
+  flags: { burst: boolean; repeat: boolean; refunds: boolean };
+};
+type MonitorData = {
+  asOf: string;
+  rules: {
+    recentMinutes: number;
+    burstOrders: number;
+    repeatPayments: number;
+    refundHours: number;
+    minPayments: number;
+    refundPercent: number;
+  };
+  items: MonitorItem[];
+};
+type Signal = keyof MonitorItem['flags'];
+
+function ProjectSwitch({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
+  return (
+    <button
+      disabled={busy}
+      onClick={() =>
+        update(
+          'status',
+          { enabled: p.blocked },
+          p.blocked
+            ? '确认恢复项目？商户自行设置的暂停状态将保留。'
+            : '确认暂停项目？项目将无法创建新订单、确认付款或扣次。',
+          p.blocked ? '已解除平台暂停。' : '平台已暂停此项目。',
+        )
+      }
+    >
+      {p.blocked ? '恢复项目' : '暂停项目'}
+    </button>
+  );
+}
+
+function Monitor({
+  report,
+  busy,
+  review,
+  inspect,
+  update,
+  refresh,
+  back,
+}: {
+  report: MonitorData;
+  busy: boolean;
+  review: Project | null;
+  inspect: (id: string | null) => void;
+  update: Update;
+  refresh: () => void;
+  back: () => void;
+}) {
+  const [rule, setRule] = useState<Signal | 'all'>('all');
+  const [scope, setScope] = useState('all');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const { rules: r, items } = report;
+  const signals: Record<
+    Signal,
+    { title: string; limit: string; detail: (item: MonitorItem) => string; guide: string }
+  > = {
+    burst: {
+      title: '短时集中下单',
+      limit: `近 ${r.recentMinutes} 分钟下单 ≥ ${r.burstOrders} 笔`,
+      detail: (item) => `近 ${r.recentMinutes} 分钟下单 ${item.volume} 笔`,
+      guide: '核对是否正进行批量测试或重复创建订单。',
+    },
+    repeat: {
+      title: '同一买家多次付款',
+      limit: `近 ${r.recentMinutes} 分钟同一买家付款 ≥ ${r.repeatPayments} 笔`,
+      detail: (item) => `近 ${r.recentMinutes} 分钟单一买家最多付款 ${item.peak} 笔`,
+      guide: '核对重试逻辑和每次购买使用的幂等键。',
+    },
+    refunds: {
+      title: '退款率偏高',
+      limit: `近 ${r.refundHours} 小时付款 ≥ ${r.minPayments} 笔且退款率 ≥ ${r.refundPercent}%`,
+      detail: (item) =>
+        `近 ${r.refundHours} 小时付款 ${item.payments} 笔，退款 ${item.refunded} 笔（${((100 * item.refunded) / item.payments).toFixed(1)}%）`,
+      guide: '核对商品说明、额度发放和退款原因。',
+    },
+  };
+  const keys = Object.keys(signals) as Signal[];
+  const rows = items.filter(
+    (item) =>
+      (rule === 'all' || item.flags[rule]) &&
+      (scope === 'all' || (scope === 'running' ? item.enabled : !item.enabled)) &&
+      item.id.includes(query.toLowerCase().trim()),
+  );
+  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1));
+  function resetSelection() {
+    setPage(0);
+    inspect(null);
+  }
+  return (
+    <div className="ops-monitor" aria-busy={busy}>
+      <div className="between">
+        <button className="link" disabled={busy} onClick={back}>
+          返回运营概览
+        </button>
+        <span className="sub">统计截至 {time(report.asOf)} · 本地时间</span>
+      </div>
+      <div className="between head">
+        <h1>异常监控</h1>
+        <button className="primary" disabled={busy} onClick={refresh}>
+          刷新监控
+        </button>
+      </div>
+      <p className="description">
+        覆盖全站模拟订单，按下单时间滚动统计。付款包含后续退款的订单。可疑信号仅供复核，不会自动暂停项目。
+      </p>
+      <div className="ops-monitor-signals" role="group" aria-label="按异常类型筛选">
+        {keys.map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={rule === key}
+            disabled={busy}
+            onClick={() => {
+              resetSelection();
+              setRule(rule === key ? 'all' : key);
+            }}
+          >
+            <span>{signals[key].title}</span>
+            <b>{items.filter((item) => item.flags[key]).length} 个项目</b>
+            <span className="sub">{signals[key].limit}</span>
+          </button>
+        ))}
+      </div>
+      <section className="card stack">
+        <div className="between">
+          <h2 aria-live="polite">
+            匹配 {rows.length} / {items.length} 个项目
+          </h2>
+          <button
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              resetSelection();
+              setRule('all');
+              setScope('all');
+              setQuery('');
+            }}
+          >
+            清除筛选
+          </button>
+        </div>
+        <div className="ops-monitor-controls">
+          <input
+            type="search"
+            aria-label="搜索监控项目"
+            placeholder="输入项目编号或尾号"
+            value={query}
+            disabled={busy}
+            onChange={(e) => {
+              resetSelection();
+              setQuery(e.target.value);
+            }}
+          />
+          <select
+            aria-label="监控项目状态"
+            value={scope}
+            disabled={busy}
+            onChange={(e) => {
+              resetSelection();
+              setScope(e.target.value);
+            }}
+          >
+            <option value="all">全部状态</option>
+            <option value="running">运行中</option>
+            <option value="paused">已暂停</option>
+          </select>
+        </div>
+        {rows.length === 0 && (
+          <p className="sub">
+            {items.length ? '没有匹配的项目，请调整筛选条件。' : '当前没有项目触发以上规则。'}
+          </p>
+        )}
+        {rows.slice(current * 10, current * 10 + 10).map((item) => {
+          const project = review?.id === item.id ? review : null;
+          const last = project?.audit.find((log) => log.action === 'pause' || log.action === 'resume');
+          const matches = keys.filter((key) => item.flags[key]);
+          return (
+            <article key={item.id} className="ops-monitor-item" data-project={item.id}>
+              <div className="between">
+                <div className="actions">
+                  <code>{item.id}</code>
+                  <span className="ops-state" data-state={item.enabled ? 'approved' : 'suspended'}>
+                    {state(project ?? item)}
+                  </span>
+                </div>
+                <button
+                  disabled={busy}
+                  onClick={() => inspect(project ? null : item.id)}
+                  aria-expanded={!!project}
+                >
+                  {project ? '收起复核' : '复核项目'}
+                </button>
+              </div>
+              <ul>
+                {matches.map((key) => (
+                  <li key={key}>
+                    <b>{signals[key].title}</b>
+                    {signals[key].detail(item)}
+                  </li>
+                ))}
+              </ul>
+              {project && (
+                <div className="ops-monitor-detail stack">
+                  <div className="between">
+                    <div>
+                      <h3>{project.name}</h3>
+                      <p className="sub">商户编号 {project.merchantId}</p>
+                    </div>
+                    <ProjectSwitch p={project} busy={busy} update={update} />
+                  </div>
+                  <p>{matches.map((key) => signals[key].guide).join('')}</p>
+                  {last && (
+                    <p className="sub">
+                      最近操作 · {auditNames[last.action]} · {time(last.at)}
+                    </p>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+        {rows.length > 10 && (
+          <div className="between">
+            <button
+              disabled={busy || !current}
+              onClick={() => {
+                inspect(null);
+                setPage(current - 1);
+              }}
+            >
+              上一页
+            </button>
+            <span>
+              第 {current + 1} / {Math.ceil(rows.length / 10)} 页
+            </span>
+            <button
+              disabled={busy || (current + 1) * 10 >= rows.length}
+              onClick={() => {
+                inspect(null);
+                setPage(current + 1);
+              }}
+            >
+              下一页
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function FeeLine({ p }: { p: Project }) {
   const { buckets } = p.fees;
   const requests = requestCount(p);
@@ -566,6 +836,154 @@ function Review({ p, busy, update }: { p: Project; busy: boolean; update: Update
         </>
       )}
     </section>
+  );
+}
+
+type DraftStep = { after: string; rate: string };
+const describeSteps = (steps: Step[]) =>
+  steps.length ? steps.map((x) => '满 ' + x.after + ' 笔后 ' + percent(x.bps)).join('，') : '固定费率';
+function VolumeControl({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
+  const [draft, setDraft] = useState<{ project: Project; items: DraftStep[] }>();
+  const base = p.feePlan?.base ?? p.feeBps;
+  const previous = p.feePlan?.steps ?? [];
+  const editing = draft?.project === p;
+  const items = editing ? draft.items : [];
+  const describe = (s: Step) => ({ after: String(s.after), rate: (s.bps / 100).toFixed(2) });
+  const steps = items.map((item) => ({
+    after: /^[1-9]\d{0,3}$/.test(item.after) ? Number(item.after) : 0,
+    bps: parseBps(item.rate) ?? -1,
+  }));
+  const valid = validSteps(base, steps);
+  const changed = valid && JSON.stringify(steps) !== JSON.stringify(previous);
+  function field(index: number, patch: Partial<DraftStep>) {
+    setDraft({
+      project: p,
+      items: items.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    });
+  }
+  const save = (next: Step[]) =>
+    update(
+      'steps',
+      { confirm: true, revision: p.feeRevision, steps: next },
+      '确认调整新订单费率？\n基础 ' +
+        percent(base) +
+        '，' +
+        describeSteps(next) +
+        '。仅对后续新订单生效，已有订单和退款沿用原费率。',
+      next.length ? '已保存阶梯费率。' : '已恢复固定费率 ' + percent(base) + '。',
+    );
+  return (
+    <div className="ops-rate ops-steps">
+      <div className="between">
+        <strong>阶梯费率 · {p.feePlan ? '已启用' : '未启用'}</strong>
+        <button
+          disabled={busy || !base}
+          aria-expanded={editing}
+          onClick={() =>
+            setDraft(
+              editing
+                ? undefined
+                : {
+                    project: p,
+                    items: previous.length
+                      ? previous.map(describe)
+                      : [describe({ after: 10, bps: Math.floor(base * 0.8) })],
+                  },
+            )
+          }
+        >
+          {editing ? '取消编辑' : '设置阶梯费率'}
+        </button>
+      </div>
+      <p className="sub">
+        本月已付未退款 {p.qualified} 笔 · 基础 {percent(base)} · {describeSteps(previous)}
+      </p>
+      <p className="sub">
+        按项目的 UTC 下单月份统计，跨币种累计笔数。达标后的新订单享受低费率，退款可能使下一单回到上档。
+      </p>
+      {!base && <p>请先设置高于 0% 的固定费率。</p>}
+      {editing && (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (changed && !busy) save(steps);
+          }}
+        >
+          {items.map((item, index) => (
+            <div className="between" key={index}>
+              <label>
+                第 {index + 1} 档门槛（笔）
+                <input
+                  inputMode="numeric"
+                  disabled={busy}
+                  value={item.after}
+                  onChange={(e) => field(index, { after: e.target.value })}
+                />
+              </label>
+              <label>
+                第 {index + 1} 档费率（%）
+                <input
+                  inputMode="decimal"
+                  disabled={busy}
+                  value={item.rate}
+                  onChange={(e) => field(index, { rate: e.target.value })}
+                />
+              </label>
+            </div>
+          ))}
+          {valid ? (
+            <p className="sub" aria-live="polite">
+              按原价试算下单服务费，当前进度适用 {percent(currentRate(base, steps, p.qualified).feeBps)}
+              。
+              {steps.map(({ bps }, i) => (
+                <span key={i}>
+                  第 {i + 1} 档 {money('CNY', fee(p.offer.cny, bps))} /{' '}
+                  {money('USD', fee(p.offer.usd, bps))}。{' '}
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p role="alert">
+              门槛为 1 至 1000 的整数，逐档递增。费率低于上一档，最低 0%，最多两位小数。
+            </p>
+          )}
+          <div className="actions">
+            <button
+              type="button"
+              disabled={
+                busy || (items.length === 1 && (!valid || steps[0].bps === 0 || steps[0].after === 1000))
+              }
+              onClick={() =>
+                setDraft({
+                  project: p,
+                  items:
+                    items.length === 2
+                      ? items.slice(0, 1)
+                      : [
+                          ...items,
+                          describe({
+                            after: Math.min(1000, steps[0].after * 2),
+                            bps: Math.floor(steps[0].bps * 0.75),
+                          }),
+                        ],
+                })
+              }
+            >
+              {items.length === 1 ? '添加第二档' : '移除第二档'}
+            </button>
+            <button className="primary" disabled={!changed || busy}>
+              保存阶梯费率
+            </button>
+          </div>
+        </form>
+      )}
+      {!!previous.length && (
+        <button disabled={busy} onClick={() => save([])}>
+          关闭阶梯费率
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -745,7 +1163,8 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
         <h2>佣金管理</h2>
         <span className="pill">{automatic ? '自动对账' : '手动对账'}</span>
       </div>
-      <RateControl p={p} busy={busy} update={update} />
+      {!p.feePlan && <RateControl p={p} busy={busy} update={update} />}
+      <VolumeControl p={p} busy={busy} update={update} />
       {revision ? (
         <div className="ops-post between">
           <div>
@@ -848,6 +1267,8 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
 export default function Operations() {
   const [page, setPage] = useState<Page | null>();
   const [report, setReport] = useState<DashboardData | null>(null);
+  const [signals, setSignals] = useState<MonitorData | null>(null);
+  const [reviewed, setReviewed] = useState<Project | null>(null);
   const [referrals, setReferrals] = useState(false);
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
@@ -879,6 +1300,8 @@ export default function Operations() {
   const active = visible.find((p) => p.id === selected) ?? visible[0];
   const reset = useCallback(() => {
     setReport(null);
+    setSignals(null);
+    setReviewed(null);
     setReferrals(false);
     setPage(null);
     select('');
@@ -908,6 +1331,19 @@ export default function Operations() {
       running.current = false;
       setBusy(false);
     }
+  }
+  async function loadMonitor() {
+    setReviewed(null);
+    setSignals(await request<MonitorData>('monitor'));
+  }
+  function inspect(id: string | null) {
+    setReviewed(null);
+    if (!id || !signals?.items.some((item) => item.id === id)) return;
+    void work(async () => {
+      const project = await request<Project>('projects/' + encodeURIComponent(id));
+      if (project.id !== id) throw Error('Project mismatch');
+      setReviewed(project);
+    });
   }
   async function loadDashboard() {
     setReport(await request<DashboardData>('dashboard'));
@@ -944,23 +1380,46 @@ export default function Operations() {
     return () => window.removeEventListener('pageshow', restore);
   }, []);
   function update(action: Action, data: object, confirmation: string, message: string) {
+    // A review may target an alert beyond the currently loaded project pages.
+    // Never fall back to an unrelated selected project in monitor mode.
+    const target = signals ? reviewed : active;
     if (
-      !active ||
+      !target ||
       busy ||
-      !window.confirm('商户 ' + active.merchantId + '\n项目「' + active.name + '」\n' + confirmation)
+      !window.confirm(
+        '商户 ' +
+          target.merchantId +
+          '\n项目「' +
+          target.name +
+          '」\n' +
+          target.id +
+          '\n' +
+          confirmation,
+      )
     )
       return;
     void work(async () => {
       const next = await request<Project>(
-        'projects/' + encodeURIComponent(active.id) + '/' + action,
+        'projects/' + encodeURIComponent(target.id) + '/' + action,
         data,
       );
+      if (next.id !== target.id) throw Error('Project mismatch');
       setPage(
         (current) =>
-          current && { ...current, items: current.items.map((p) => (p.id === active.id ? next : p)) },
+          current && { ...current, items: current.items.map((p) => (p.id === target.id ? next : p)) },
       );
-      select(next.id);
-      if (!filters[filter][1](next)) setFilter('all');
+      if (signals) {
+        setReviewed(next);
+        setSignals({
+          ...signals,
+          items: signals.items.map((item) =>
+            item.id === next.id ? { ...item, blocked: next.blocked, enabled: next.enabled } : item,
+          ),
+        });
+      } else {
+        select(next.id);
+        if (!filters[filter][1](next)) setFilter('all');
+      }
       setNote(message);
     });
   }
@@ -995,7 +1454,10 @@ export default function Operations() {
         {warning && (
           <div role="alert" className="alert between">
             {warning}
-            <button disabled={busy} onClick={() => work(report ? loadDashboard : () => load(), true)}>
+            <button
+              disabled={busy}
+              onClick={() => work(signals ? loadMonitor : report ? loadDashboard : () => load(), true)}
+            >
               重新加载
             </button>
           </div>
@@ -1044,6 +1506,21 @@ export default function Operations() {
               {busy ? '正在登录…' : '登录运营后台'}
             </button>
           </form>
+        ) : signals ? (
+          <Monitor
+            report={signals}
+            busy={busy}
+            review={reviewed}
+            inspect={inspect}
+            update={update}
+            refresh={() => work(loadMonitor)}
+            back={() => {
+              setSignals(null);
+              setReviewed(null);
+              setWarning('');
+              setNote('');
+            }}
+          />
         ) : report ? (
           <Dashboard
             report={report}
@@ -1072,6 +1549,9 @@ export default function Operations() {
               <div className="actions ops-main-actions">
                 <button className="primary" disabled={busy} onClick={() => work(loadDashboard)}>
                   全站大盘
+                </button>
+                <button disabled={busy} onClick={() => work(loadMonitor)}>
+                  异常监控
                 </button>
                 <button
                   disabled={busy}
@@ -1236,21 +1716,7 @@ export default function Operations() {
                         套餐 {active.offer.pack} 次 · {money('CNY', active.offer.cny)} /{' '}
                         {money('USD', active.offer.usd)}
                       </span>
-                      <button
-                        disabled={busy}
-                        onClick={() =>
-                          update(
-                            'status',
-                            { enabled: active.blocked },
-                            active.blocked
-                              ? '确认恢复项目？商户自行设置的暂停状态将保留。'
-                              : '确认暂停项目？',
-                            active.blocked ? '已解除平台暂停。' : '平台已暂停此项目。',
-                          )
-                        }
-                      >
-                        {active.blocked ? '恢复项目' : '暂停项目'}
-                      </button>
+                      <ProjectSwitch p={active} busy={busy} update={update} />
                     </div>
                   </section>
                   <Review p={active} busy={busy} update={update} />
@@ -1268,6 +1734,10 @@ export default function Operations() {
                                 ' · ' +
                                 log.requestId.slice(-8)
                               : auditNames[log.action] || '运营操作'}
+                            {log.action === 'steps' &&
+                              log.previous &&
+                              log.steps &&
+                              ' · ' + describeSteps(log.previous) + ' → ' + describeSteps(log.steps)}
                             {log.action === 'rate' &&
                               log.fromBps !== undefined &&
                               log.toBps !== undefined &&

@@ -16,7 +16,7 @@ try {
     serviceWorkers: 'block',
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(15000);
+  page.setDefaultTimeout(local ? 15000 : 30000);
   const verifyPreview = await watchPreview(page, base);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -62,6 +62,10 @@ try {
     'sdk',
     'webhook',
     'links',
+    'embed',
+    'workflow',
+    'python',
+    'operations',
     'subscriptions',
     'readiness',
     'troubleshooting',
@@ -91,6 +95,16 @@ try {
   const search = page.locator('#docs-search');
   await page.keyboard.press('/');
   assert.ok(await search.evaluate((input) => input === document.activeElement));
+  for (const [keyword, topic] of [
+    ['iframe', 'embed'],
+    ['FastAPI', 'python'],
+    ['onepay_repair', 'workflow'],
+    ['阶梯费率', 'operations'],
+  ]) {
+    await search.fill(keyword);
+    await page.locator('.docs-results a[href="#' + topic + '"]').click();
+    await checkTarget(topic);
+  }
   await search.fill('onepay_check_connect');
   await page.locator('.docs-results a[href="#mcp"]').click();
   await checkTarget('mcp');

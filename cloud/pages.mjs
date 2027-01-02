@@ -155,7 +155,46 @@ function monthlyNote(order, expired, superseded, endsAtPeriod) {
   return '模拟月订阅已开通。请返回原应用继续任务。到期不自动续费，未用次数不结转。';
 }
 
-export function checkoutPage({ projectName, order, token, nonce, expired, superseded, endsAtPeriod }) {
+// The same palette is used for the merchant preview and the two hosted
+// checkout flows. Never interpolate an arbitrary color or merchant HTML.
+export const themes = {
+  violet: { label: '紫罗兰', color: '#5943da' },
+  ocean: { label: '海蓝', color: '#1853bd' },
+  pine: { label: '松绿', color: '#087461' },
+  coral: { label: '珊瑚红', color: '#ba3450' },
+  ink: { label: '墨黑', color: '#212839' },
+};
+export function checkoutLook(brand) {
+  if (!brand || !Object.hasOwn(themes, brand.theme)) return '';
+  const color = themes[brand.theme].color;
+  return `
+  .receipt {border-top:4px solid ${color}}
+  .primary,.primary:hover,.shop i {background:${color};border-color:${color};box-shadow:none}
+  .primary:hover {filter:brightness(.9)}
+  .shop {display:grid;gap:5px;justify-items:center;margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid #e6e6f2}
+  .shop b {display:flex;align-items:center;gap:9px;font-size:18px}
+  .shop i {flex:none;width:34px;line-height:34px;color:white;border-radius:10px;font-style:normal}
+  .shop p {font-size:14px}
+  .project,.btn:not(.primary) {color:${color}}
+  .choices label:has(:checked){border-color:${color};background:${color}0e}
+  .choices input{accent-color:${color}}
+  `;
+}
+export function checkoutIdentity(brand) {
+  if (!brand || !Object.hasOwn(themes, brand.theme)) return '';
+  return `<div class="shop"><b><i aria-hidden="true">${escape(Array.from(brand.name)[0])}</i><bdi>${escape(brand.name)}</bdi></b>
+  ${brand.note ? `<p><bdi>${escape(brand.note)}</bdi></p>` : ''}</div>`;
+}
+export function checkoutPage({
+  projectName,
+  order,
+  token,
+  nonce,
+  expired,
+  superseded,
+  endsAtPeriod,
+  brand,
+}) {
   if (!Object.hasOwn(statuses, order.status)) return errorPage('请返回原应用查看当前订单状态。');
   const [title, message] = statuses[order.status];
   const monthly = order.billing === 'monthly';
@@ -182,10 +221,10 @@ export function checkoutPage({ projectName, order, token, nonce, expired, supers
       : '';
   return page(
     title,
-    checkoutStyles,
+    checkoutStyles + checkoutLook(brand),
     `
 <main>
-  <article class="card receipt">
+  <article class="card receipt">${checkoutIdentity(brand)}
     <div class="project"><bdi>${escape(projectName)}</bdi></div>
     <h1>${title}</h1>
     <div class="price">${escape(amount)}</div>

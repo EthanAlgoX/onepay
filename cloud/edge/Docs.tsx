@@ -169,6 +169,32 @@ const topics = [
     ),
   },
   {
+    id: 'workflow',
+    title: 'Agent 验证与修复',
+    keywords: 'MCP 检查 自动修复 onepay_plan onepay_apply onepay_verify onepay_repair 恢复 自动接入',
+    content: (
+      <>
+        <p>
+          本机项目使用 Next.js、Express 5 或 Hono 4 时，可以让助手先检查，再创建独立的模拟收费副本。按
+          <a href={source + '/blob/main/docs/agent-repair.md'}>工作流安装说明</a>
+          预设原项目、输出目录和可选的恢复目录。此功能使用仓库源码里的{' '}
+          <code>packages/mcp/workflow.js</code>，需要单独配置。
+        </p>
+        <Code
+          label="给 AI 的接入和修复指令"
+          value={
+            '用 onepay_plan 检查项目，缺少副本时用 onepay_apply 创建。用 onepay_verify 验证。如副本损坏，允许用 onepay_repair 在预设恢复目录重建再验证，保留原文件。' +
+            quote
+          }
+        />
+        <p>
+          验证包括文件检查、两种模拟渠道的付款、扣次和退款演练。看到 <code>verified: true</code>{' '}
+          后，仍需在本机运行副本做业务验收。工具不会执行你的应用或开启真实扣款。
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'api',
     group: '云端接入',
     title: 'REST API',
@@ -270,6 +296,34 @@ const topics = [
     ),
   },
   {
+    id: 'python',
+    title: 'Python SDK 与 Web 框架',
+    keywords: 'Flask FastAPI Python bill_task 验签 扣次',
+    content: (
+      <>
+        <p>
+          下载 <a href={source}>OnePay 源码</a>，在仓库根目录运行以下命令。示例推荐 Python 3.12 和
+          Node.js 22.13 以上。SDK 本身只依赖标准库。
+        </p>
+        <Code
+          label="终端 · 运行 Flask 和 FastAPI 示例"
+          value={
+            'python3 -m venv packages/python/.venv\n. packages/python/.venv/bin/activate\npython3 -m pip install ./packages/python -r packages/python/examples/requirements.txt\npython3 packages/python/examples/smoke.py'
+          }
+        />
+        <p>
+          两个服务分别用模拟支付宝和 Creem 跑完试用、购买和原任务重试。无需账号。购买 20
+          次并用掉一次，余额应为 19。
+        </p>
+        <p>
+          接入自有服务时，用 <code>bill_task</code> 包裹短时同步任务。多进程部署要为 <code>claim</code>{' '}
+          提供共享、持久化的原子认领逻辑。
+          <a href={source + '/tree/main/packages/python'}>扣次与验签示例</a>
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'webhook',
     title: 'Webhook 事件与验签',
     keywords: '通知 回调 转发器 签名 HMAC 重试',
@@ -358,6 +412,33 @@ const topics = [
     ),
   },
   {
+    id: 'embed',
+    title: '品牌与嵌入式收银台',
+    keywords: 'iframe 嵌入代码 品牌 主题色 网站 独立站 HTML 组件 预览',
+    content: (
+      <>
+        <ol>
+          <li>
+            进入 <ProductLink href="/merchant#brand">收银台品牌设置</ProductLink>
+            ，填写品牌名、简短说明和主题色，点「保存品牌」。同一项目的 API 订单和支付链接也会使用新样式。
+          </li>
+          <li>
+            打开 <ProductLink href="/merchant#links">支付链接与优惠码</ProductLink>
+            ，在有效链接旁点「复制嵌入代码」，将整段 iframe 粘贴到 HTTPS 网页的 HTML
+            中。若网站限制外部框架，请允许该代码中 src 所在的站点。
+          </li>
+          <li>
+            在自己网站选渠道和优惠码，点「预览实付金额」。核对折扣后，点「前往 OnePay
+            确认」打开独立收银页，10 分钟内确认模拟支付。
+          </li>
+        </ol>
+        <p>
+          组件内只展示报价，不读取买家身份。外层页面收不到支付凭据。按订单号在工作台核对记录，停用链接会同时关闭对应组件。请勿在页面中放入任何项目密钥。
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'subscriptions',
     title: '订阅与经营报表',
     keywords: '月订阅 续订 取消 经营分析 订单 用量统计 CSV',
@@ -376,6 +457,28 @@ const topics = [
           到 <ProductLink href="/analytics">经营分析</ProductLink>分币种查看模拟成交额和转化率，也可导出
           CSV。报表按 UTC 下单日归组，退款回计至原订单日期。要核对完成的任务次数，请看{' '}
           <ProductLink href="/usage">用量统计</ProductLink>。
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'operations',
+    title: '阶梯费率与异常监控',
+    keywords: '运营平台 佣金 手续费 告警 风控 高退款 暂停项目',
+    content: (
+      <>
+        <p>
+          项目默认模拟费率为 1%。运营员可按项目设置最多两档降费门槛。按 UTC
+          当月创建、已付款且未退款的订单笔数计算。跨币种合计笔数，金额分别对账。
+        </p>
+        <p>
+          例如满 10 笔后降至 0.80%，前 10 笔按原费率，第 11 笔新订单起按 0.80%
+          试算。退款可能影响下一单所属档位。已创建订单的费率保持不变。
+        </p>
+        <p>
+          运营员可到 <ProductLink href="/ops">运营后台</ProductLink>
+          查看「异常监控」并复核订单突增、重复购买和高退款率的项目。告警不会自动暂停商户。
+          <a href={source + '/blob/main/deploy/sites/public-beta.md'}>查看规则和运营流程</a>
         </p>
       </>
     ),

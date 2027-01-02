@@ -17,7 +17,22 @@ class _Plan(TypedDict, total=False):
     billing: Literal["monthly"]
 
 
-class Project(_Plan):
+class FeeStep(TypedDict):
+    after: int
+    bps: int
+
+
+class FeePlan(TypedDict):
+    base: int
+    count: int
+    steps: list[FeeStep]
+
+
+class _ProjectExtras(_Plan, total=False):
+    feePlan: FeePlan
+
+
+class Project(_ProjectExtras):
     id: str
     name: str
     offer: Offer
@@ -52,6 +67,10 @@ class Balance(_BalanceExtras):
 
 class _Period(_Plan, total=False):
     feeBps: int
+    linkId: str
+    couponId: str
+    listAmount: int
+    discount: int
     periodStart: Optional[str]
     periodEnd: Optional[str]
 

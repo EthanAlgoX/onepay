@@ -38,7 +38,25 @@ function fixture(url) {
       status: 307,
       headers: { location: (pathname === '/plans' ? origin : '') + '/login?next=' + pathname.slice(1) },
     });
-  if (['/console/referrals', '/ops-api/projects'].includes(pathname))
+  if (['/embed/invalid', '/pay/invalid'].includes(pathname))
+    return new Response('', {
+      status: 404,
+      headers: {
+        'content-type': 'text/html',
+        'content-security-policy':
+          "default-src 'none'; frame-ancestors " +
+          (pathname.startsWith('/embed/') ? 'https:' : "'none'"),
+      },
+    });
+  if (
+    [
+      '/console/referrals',
+      '/ops-api/projects',
+      '/ops-api/monitor',
+      '/ops-api/dashboard',
+      '/console/projects/prj_' + '0'.repeat(32) + '/brand',
+    ].includes(pathname)
+  )
     return Response.json({}, { status: 401, headers: { 'cache-control': 'private, no-store' } });
   throw Error('Unexpected request');
 }
@@ -55,7 +73,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 20);
+  assert.equal(new Set(calls).size, 30);
 });
 
 test('validates both domains before issuing any requests', async () => {
@@ -109,6 +127,8 @@ test('rejects a wrong site, unsafe login destination, and public or cacheable AP
     ['/plans', redirect(hosts[1] + '/login?next=plans'), /same-origin/],
     ['/referrals', redirect('/login?next=plans'), /same-origin/],
     ['/console/referrals', Response.json({}), /expected HTTP 401/],
+    ['/ops-api/monitor', Response.json({}), /expected HTTP 401/],
+    ['/pay/invalid', fixture(hosts[0] + '/embed/invalid'), /unexpected framing policy/],
     [
       '/ops-api/projects',
       Response.json({}, { status: 401, headers: { 'cache-control': 'x-no-store' } }),

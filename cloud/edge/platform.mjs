@@ -20,6 +20,9 @@ import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
+import { monitor } from './monitor.mjs';
+import { qualified, validSteps, currentRate } from './commission.mjs';
+import { merchantBrand } from './brand.mjs';
 import { dashboard } from './dashboard.mjs';
 import { subscriptions } from './subscriptions.mjs';
 import { merchantLinks, payLink } from './links.mjs';
@@ -112,7 +115,30 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
   return projectOp(db, origin, 'id=?', [id], async (book, project, row, state) => {
     let event,
       details = {};
-    if (action === 'rate') {
+    if (action === 'steps') {
+      if (row.owner === actor) fail(403, 'self_rate', '请使用独立运营员身份调整费率。');
+      fields(data, ['steps', 'revision', 'confirm']);
+      const base = state.feeBps ?? 100;
+      check(
+        data.confirm === true &&
+          Number.isSafeInteger(data.revision) &&
+          data.revision >= 0 &&
+          validSteps(base, data.steps),
+        '门槛必须递增，各档费率必须逐档降低。',
+      );
+      const steps = data.steps.map(({ after, bps }) => ({ after, bps }));
+      const previous = state.feeSteps ?? [];
+      if (
+        data.revision !== (state.feeRevision ?? 0) ||
+        JSON.stringify(previous) === JSON.stringify(steps)
+      )
+        stale();
+      if (steps.length) state.feeSteps = steps;
+      else delete state.feeSteps;
+      state.feeRevision = data.revision + 1;
+      event = 'steps';
+      details = { base, previous, steps };
+    } else if (action === 'rate') {
       if (row.owner === actor) fail(403, 'self_rate', '请使用独立运营员身份调整费率。');
       fields(data, ['feeBps', 'revision', 'confirm']);
       const { feeBps, revision, confirm } = data;
@@ -124,6 +150,7 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
           revision >= 0 &&
           confirm === true,
       );
+      if (state.feeSteps) fail(409, 'active_steps', '请先关闭阶梯费率，再修改固定费率。');
       if (revision !== (state.feeRevision ?? 0) || feeBps === project.feeBps) stale();
       const fromBps = project.feeBps;
       state.feeBps = feeBps;
@@ -170,13 +197,15 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
         { action: event, ...details, at: Date.now() },
         ...(state.operatorEvents || []),
       ].slice(0, 24);
+    const count = qualified(state.orders);
     return {
       id,
       name: project.name,
       merchantId: 'm_' + row.owner.slice(0, 16),
       offer: project.offer,
       tier: tier ?? (await quota(db, row.owner)).tier,
-      feeBps: project.feeBps,
+      ...currentRate(state.feeBps ?? 100, state.feeSteps, count),
+      qualified: count,
       feeRevision: state.feeRevision ?? 0,
       enabled: project.enabled,
       blocked: !!state.operatorBlocked,
@@ -192,6 +221,10 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  if (request.method === 'GET' && url.pathname === '/ops-api/monitor') return monitor(db);
+  const project = url.pathname.match(/^\/ops-api\/projects\/(prj_[a-f0-9]{32})$/);
+  if (request.method === 'GET' && project)
+    return operatorProject(db, url.origin, project[1], principal, actor);
   if (request.method === 'GET' && url.pathname === '/ops-api/dashboard') return dashboard(db);
   if (request.method === 'GET' && url.pathname === '/ops-api/referrals')
     return operatorReferrals(db, url, principal, actor);
@@ -226,7 +259,7 @@ async function operations(request, db, url, headers, secret, actor) {
     return { items, nextCursor: results.length > 10 ? items.at(-1).id : null };
   }
   const route = url.pathname.match(
-    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect|resolve|rate)$/,
+    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect|resolve|rate|steps)$/,
   );
   if (request.method !== 'POST' || !route) missing();
   return operatorProject(db, url.origin, route[1], principal, actor, route[2], await body(request));
@@ -244,7 +277,8 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
-    if (path.startsWith('/pay/')) return await payLink(request, db, url, headers);
+    if (path.startsWith('/pay/') || path.startsWith('/embed/'))
+      return await payLink(request, db, url, headers);
     if (path.startsWith('/v1/webhooks/')) return json(await relayRoute(request, db, url));
     if (path.startsWith('/account/')) return await emailRoute(request, db, { ...config, hostedId });
     if (!path.startsWith('/console/') && !path.startsWith('/ops-api/'))
@@ -276,10 +310,11 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await merchantAnalytics(db, owner));
     }
     const tools = path.match(
-      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions)$/,
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand)$/,
     );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'brand') return json(await merchantBrand(db, url.origin, owner, tools[1], data));
       if (tools[2] === 'links') return json(await merchantLinks(db, url.origin, owner, tools[1], data));
       if (tools[2] === 'subscriptions')
         return json(await subscriptions(db, url.origin, owner, tools[1], data));

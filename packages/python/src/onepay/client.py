@@ -25,7 +25,7 @@ _HOST = rf"(?:{_LABEL}(?:\.{_LABEL})*|\[[0-9a-f:.]+\])"
 _ORIGIN = re.compile(rf"https?://{_HOST}(?::[0-9]{{1,5}})?/?", re.ASCII | re.I)
 _SITE = re.compile(rf"https://{_LABEL}\.{_LABEL}\.chatgpt\.site/?", re.ASCII | re.I)
 _CREDENTIAL = re.compile(
-    r"op_(?:test|live|admin|direct|service|ops|recovery|invite)_[a-z0-9_-]{10,}"
+    r"(?:op_(?:test|live|admin|direct|service|ops|recovery|invite|hook)|whsec)_[a-z0-9_-]{10,}"
     r"|creem_(?:test|live|claim)_[a-z0-9_-]{10,}|oplocal_[a-z0-9_-]{10,}",
     re.ASCII | re.I,
 )

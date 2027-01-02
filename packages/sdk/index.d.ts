@@ -44,7 +44,9 @@ export interface Project {
   offer: { free: number; pack: number; cny: number; usd: number };
   channels: Channel[];
   billing?: 'monthly';
+  /** Rate for the next checkout, including any applicable volume tier. */
   feeBps: number;
+  feePlan?: { base: number; count: number; steps: { after: number; bps: number }[] };
   enabled: boolean;
   mode: 'test';
 }
@@ -74,6 +76,11 @@ export interface Order {
   id: string;
   customerId: string;
   channel: Channel;
+  /** Present on hosted payment-link orders. Amount is already discounted. */
+  linkId?: string;
+  listAmount?: number;
+  couponId?: string;
+  discount?: number;
   /** Amount, fee and net are denominated in the currency's minor units. */
   amount: number;
   currency: 'CNY' | 'USD';

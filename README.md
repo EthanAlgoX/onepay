@@ -42,7 +42,9 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
-| 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) |
+| 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) · [自动验证与恢复](docs/agent-repair.md) |
+| 在已有网站嵌入收银台 | [品牌与嵌入式收银台](#品牌与嵌入式收银台) |
+| 将 Python 接口接入按次收费 | [运行 Flask 与 FastAPI 示例](packages/python/README.md#flask-和-fastapi) |
 | 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
 | 检查接入、接收事件或分析订单转化 | [诊断、通知与报表](#诊断通知与报表) |
@@ -91,6 +93,12 @@ npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次�
 [AI 自动化指南](docs/cli.md)介绍如何用 `onepay inspect --json` 列出接口，用 `onepay init --prompt - --check --json` 从标准输入读取报价并只做预检，以及在生成的副本里用 `onepay verify --json` 核对文件。
 
 </details>
+
+**想让助手验证并修复接入？** v1.4 源码提供独立的 [MCP 工作流](docs/agent-repair.md)。预先指定原项目、输出和恢复目录后，把定价连同下面的指令发给助手。
+
+> 请先用 `onepay_plan` 检查，再用 `onepay_apply` 创建收费副本，用 `onepay_verify` 验证。如果副本损坏，允许用 `onepay_repair` 在恢复目录重建，保留旧文件。每人终身免费 1 次，每包 20 次，支付宝 19.90 元，Creem 4.99 美元。
+
+验证覆盖生成文件与双渠道内存演练。工具不会执行你的应用代码。原有 `cli.tgz` 保持 v1.2.0，使用该工作流请按文档配置单独的源码入口。
 
 ### 本机运行 CopyLab
 
@@ -145,7 +153,7 @@ npm run showcase
 
 ### 分享支付链接，试一次优惠购买
 
-公网测试站 v1.3 支持把同一收银页发给多位体验者。买家无需注册或登录支付平台。
+在公网测试站，你可以把同一收银页发给多位体验者。买家无需注册或登录支付平台。
 
 1. 在[商户工作台](https://onepay.runs-at.dev/merchant#links)选中项目，展开 **支付链接与优惠码**，点 **创建支付链接**，再点 **复制链接**。
 2. 切换到 **优惠码**，创建 `WELCOME20`，减免 **20%**，名额设为 **1**。
@@ -159,6 +167,21 @@ npm run showcase
 - **买家身份**　链接按浏览器 Cookie 区分匿名测试买家，无法给应用登录账号充值。需要指定用户时，请用[服务端 API 建单](https://onepay.runs-at.dev/docs#api)。
 - **优惠与退款**　仅成功订单占用名额，退款不返还。服务费按折后金额计算。[有效期、上限与停用](deploy/sites/public-beta.md#分享支付链接与设置优惠码)
 - **订阅和运营**　月订阅项目支持[按订单查找、期末取消和导出 CSV](https://onepay.runs-at.dev/docs#subscriptions)。运营员可在[全站大盘](deploy/sites/public-beta.md#全站运营大盘)按币种查看近 7 天或 30 天的付款和退款。
+
+### 品牌与嵌入式收银台
+
+**v1.4** 支持在自己的网站展示模拟收银台。试用这条路径无需改后端。
+
+1. 到[收银台品牌设置](https://onepay.runs-at.dev/merchant#brand)填写名称、说明，选择主题色并保存。
+2. 在[支付链接与优惠码](https://onepay.runs-at.dev/merchant#links)创建链接，点 **复制嵌入代码**，将整段 iframe 粘贴到 HTTPS 网页的 HTML 中。
+3. 在网页里选渠道、输入优惠码并预览。点 **前往 OnePay 确认**，在新页面确认模拟支付。回工作台点 **刷新订单** 核对结果。
+
+<table>
+<tr><th>商户在工作台设置品牌</th><th>买家在商户网页预览折后价</th></tr>
+<tr><td width="74%"><a href="docs/images/checkout-brand.png"><img src="docs/images/checkout-brand.png" alt="商户填写品牌名并实时预览松绿色收银台"></a></td><td><a href="docs/images/embed-preview.png"><img src="docs/images/embed-preview.png" alt="买家预览模拟 Creem 价格从 4.99 美元降至 3.99 美元"></a></td></tr>
+</table>
+
+组件面向匿名测试买家，预览不占名额。需要发放应用账号的测试额度，请使用上面的服务端 API。运营员可[复核异常订单](deploy/sites/public-beta.md#复核异常订单)，或为单个项目[设置阶梯费率](deploy/sites/public-beta.md#设置阶梯费率)。默认固定费率仍为 1%。
 
 ### 诊断、通知与报表
 
@@ -203,7 +226,7 @@ CLI 每次为一个静态 POST 接口加上模拟收费。默认使用演示 Coo
 
 | 场景 | 文档 |
 | --- | --- |
-| 自有后端 | [Node.js SDK](packages/sdk) · [Python SDK](packages/python) · [Fetch / Express](packages/sdk/README.md#express-和-fetch-路由接入) · [OpenAPI](cloud/openapi.json) |
+| 自有后端 | [Node.js SDK](packages/sdk) · [Python SDK](packages/python) · [Flask / FastAPI](packages/python/examples) · [Fetch / Express](packages/sdk/README.md#express-和-fetch-路由接入) · [OpenAPI](cloud/openapi.json) |
 | 开发工具 | [CLI 与自动化](docs/cli.md) · [MCP Server](packages/mcp) · [VS Code](packages/vscode) · [Agent 技能](.agents/skills/add-billing/SKILL.md) |
 | 自托管 | [本机 API](docs/cloud.md#先跑通一次) · [Docker](docs/cloud.md#自托管与数据持久化) · [开发者门户](docs/portal.md) · [邀请制部署](deploy/beta) · [私有工作台](deploy/sites) |
 | 商户运营 | [多商户指南](deploy/sites/public-beta.md) · [商户入驻演示](docs/merchant-setup.md#在本机模拟商户入驻和出账) · [对账](docs/settlements.md) · [服务费](docs/fees.md) |

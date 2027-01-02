@@ -42,7 +42,9 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 
 | Goal | Start here |
 | --- | --- |
-| Add billing with a coding assistant | [Configure your tool](#connect-an-ai-coding-tool) |
+| Add billing with a coding assistant | [Configure your tool](#connect-an-ai-coding-tool) · [Verify and recover a copy](docs/agent-repair.md) |
+| Embed a checkout on an existing website | [Brand and embed a checkout](#brand-and-embed-a-checkout) |
+| Meter a Python endpoint | [Flask and FastAPI examples](packages/python/README.md#flask-和-fastapi) |
 | Run CopyLab without an AI client | [Generate a demo](#run-copylab-locally) · [Full workbench](#try-the-nextjs-workbench) |
 | View hosted reports or try WeChat Pay and monthly plans | [Public beta](#try-the-public-beta) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
@@ -92,6 +94,8 @@ For frequent use, install once with `npm install -g https://onepay.runs-at.dev/c
 The [automation guide](docs/cli.md) covers listing routes with `onepay inspect --json`, checking a pricing prompt from stdin without writing files with `onepay init --prompt - --check --json`, and running `onepay verify --json` inside the generated copy.
 
 </details>
+
+**Verify and recover a generated app.** The v1.4 [MCP workflow](docs/agent-repair.md) runs from source with preconfigured input, output and recovery paths. Ask your assistant to use `onepay_plan`, create a copy with `onepay_apply` and check it with `onepay_verify`. If a copy is damaged, `onepay_repair` can rebuild it in a separate folder while preserving the original files. Verification inspects files and simulates both channels in memory without executing your application. The v1.2.0 CLI still uses its existing Connect tools.
 
 ### Run CopyLab locally
 
@@ -146,7 +150,7 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 
 ### Share a checkout and try a coupon
 
-The v1.3 public beta lets multiple testers use the same payment link. Buyers can try it without a OnePay account or payment credentials.
+The public beta lets multiple testers use the same payment link. Buyers can try it without a OnePay account or payment credentials.
 
 1. Pick a project in the [merchant console](https://onepay.runs-at.dev/merchant#links). Expand **支付链接与优惠码**, click **创建支付链接** and then **复制链接**.
 2. Select **优惠码** and create `WELCOME20` for **20% off**, limited to one redemption.
@@ -160,6 +164,21 @@ The v1.3 public beta lets multiple testers use the same payment link. Buyers can
 - **Guest identity** uses a browser cookie. To grant test credits to a signed-in app user, [create an order on your server](https://onepay.runs-at.dev/docs#api).
 - **Discounts** apply to the simulated amount used for fees. Only successful orders use a slot. Refunds leave that count unchanged.
 - **Monthly plans** support order lookup, CSV export and cancellation at period end. Renewals are manual. The platform operator can view payments and refunds by currency over 7 or 30 days. [Merchant and operator guide (中文)](deploy/sites/public-beta.md)
+
+### Brand and embed a checkout
+
+In v1.4 you can test a checkout on your own site without changing your backend.
+
+1. Open [brand settings](https://onepay.runs-at.dev/merchant#brand), enter a name and optional description, choose a color and click **保存品牌**.
+2. In [payment links](https://onepay.runs-at.dev/merchant#links), create a link. Click **复制嵌入代码** and paste the iframe into your HTTPS page.
+3. Choose a channel, apply a coupon and preview the price in the widget. Click **前往 OnePay 确认** to confirm the simulated purchase in a separate tab. Refresh the order list in the merchant console.
+
+<table>
+<tr><th>Merchant brand settings</th><th>Embedded price preview</th></tr>
+<tr><td width="74%"><a href="docs/images/checkout-brand.png"><img src="docs/images/checkout-brand.png" alt="Merchant previewing a green checkout theme"></a></td><td><a href="docs/images/embed-preview.png"><img src="docs/images/embed-preview.png" alt="Embedded simulated checkout showing a discount from $4.99 to $3.99"></a></td></tr>
+</table>
+
+The widget uses anonymous test buyers. Previewing a price consumes no slots. Use the server API to credit a specific app account. Operators can [review unusual orders](deploy/sites/public-beta.md#复核异常订单) and [configure volume discounts](deploy/sites/public-beta.md#设置阶梯费率). The default fixed rate remains 1%.
 
 ### Diagnostics, events and reports
 

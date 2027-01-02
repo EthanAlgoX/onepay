@@ -1,0 +1,130 @@
+.op-brand {
+  margin-bottom: 14px;
+  padding-block: 17px;
+  scroll-margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.op-brand > summary {
+  font-size: 1rem;
+}
+.op-brand > .between,
+.op-brand-grid {
+  margin-top: 16px;
+}
+.op-brand-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.op-brand-grid fieldset {
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+}
+.op-brand-grid legend {
+  padding: 0;
+  font-size: 0.94rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.op-brand-grid fieldset button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+}
+.op-brand-grid [aria-pressed='true'] {
+  border-color: var(--brand);
+  background: #f1eeff;
+}
+.op-brand-grid button i {
+  width: 17px;
+  height: 17px;
+  border-radius: 100%;
+}
+.op-brand-grid [role='status'] {
+  color: #107052;
+}
+.op-brand-grid aside {
+  background: #f4f5fb;
+  padding: 22px 15px 14px;
+  border-radius: 14px;
+  text-align: center;
+}
+.op-brand-grid aside p {
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.op-brand-mock {
+  margin: auto;
+  max-width: 328px;
+  background: white;
+  border: 1px solid var(--edge);
+  border-top: 4px solid;
+  border-radius: 16px;
+  padding: 16px 20px;
+  box-shadow: 0 4px 14px #29285006;
+}
+.op-brand-mock > b {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.08rem;
+}
+.op-brand-mock i {
+  flex: none;
+  width: 32px;
+  line-height: 32px;
+  border-radius: 10px;
+  color: white;
+  font-style: normal;
+}
+.op-brand-mock hr {
+  border: none;
+  border-top: 1px solid var(--edge);
+  margin: 13px 0;
+}
+.op-brand-mock strong {
+  font-size: 0.9rem;
+}
+.op-brand-mock h3 {
+  margin-top: 3px;
+  font-size: 1.1rem;
+}
+.op-brand-mock div,
+.op-brand-mock span {
+  display: flex;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.9rem;
+}
+.op-brand-mock div {
+  border: 1px solid var(--edge);
+}
+.op-brand-mock span {
+  justify-content: center;
+  color: white;
+  font-weight: 600;
+}
+@media (max-width: 770px) {
+  .op-brand-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .op-brand-grid fieldset .actions {
+    gap: 8px;
+  }
+  .op-brand-grid aside {
+    padding: 12px 9px;
+  }
+  .op-brand-mock {
+    padding: 13px;
+  }
+}
