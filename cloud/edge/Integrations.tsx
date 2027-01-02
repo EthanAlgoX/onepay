@@ -130,6 +130,7 @@ export default function Integrations() {
             选一个工具，<em>让 AI 接入收费</em>
           </h1>
           <p>给 Next.js、Express 或 Hono 副本接入支付宝和 Creem 模拟收费。原项目保持不变。</p>
+          <ProductLink href="/start">直接生成接入命令 →</ProductLink>
         </div>
         <div className="ai-select" role="group" aria-label="选择 AI 开发工具">
           {clients.map((item, i) => (
@@ -242,7 +243,7 @@ export default function Integrations() {
           <p>{tool.trust}</p>
           <p>
             临时使用时，取消勾选「已安装 CLI」即可复制 <code>npx</code> 命令。若经常使用，可先核对{' '}
-            <a href={repo + '/releases/tag/v1.2.0'}>GitHub v1.2.0 发布包</a>
+            <a href={repo + '/releases/tag/v2.1.0'}>GitHub v2.1.0 发布包</a>
             ，再全局安装 CLI。安装后勾选「已安装 CLI」即可使用短命令。npm 上的同名包属于其他项目。
           </p>
           <Snippet label="复制安装命令" value={'npm install -g ' + cliUrl} />

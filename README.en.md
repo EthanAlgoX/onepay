@@ -4,11 +4,11 @@
 
 <p align="center">
   <a href="https://ethanalgox.github.io/onepay/"><strong>Try the demo</strong></a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="https://onepay.runs-at.dev/en/start">Generate a command</a> ·
   <a href="https://onepay.runs-at.dev/en">Website</a> ·
   <a href="https://onepay.runs-at.dev/en/pricing">Pricing</a> ·
   <a href="https://onepay.runs-at.dev/en/marketplace">Marketplace</a> ·
-  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0">Downloads</a> ·
+  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0">Downloads</a> ·
   <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
   <a href="README.md">简体中文</a>
@@ -43,6 +43,22 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 
 ## Quick start
 
+**New in v2.1** · [Generate a command](https://onepay.runs-at.dev/en/start) from a pricing prompt or try the bundled CopyLab demo below in an empty directory. You need Node.js 22.13+ and npm.
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz integrate --demo --prompt "Give each user 3 free uses, then 20 credits for CNY 19.90 via Alipay or USD 4.99 via Creem." --json
+```
+
+[![OnePay quick start showing a pricing prompt, the generated command and the local JSON result checker](docs/images/quick-start.en.png)](https://onepay.runs-at.dev/en/start)
+
+- **Check the result.** Paste the JSON back into the wizard to compare the prices, route, source snapshot check and both simulations. The CLI leaves the app stopped. Review `copylab-onepay/paid/onepay/README.md` before starting it.
+- **Use your app.** Run the command without `--demo` in a trusted Next.js, Express or Hono project. For multiple endpoints, select one with `--route /api/rewrite`. Find the separate copy in `../<project>-onepay/paid`.
+- **Run it again.** Use `--check` for a preflight or `--verify` to verify an existing copy. Differences stop the command. Add `--name demo2` to create a fresh copy.
+
+[English guide](docs/guide.en.md) · [VS Code extension](packages/vscode/README.md) · [Download CLI, VSIX and checksums](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0)
+
+### Choose another path
+
 | Goal | Start here |
 | --- | --- |
 | Find an example or a package for your stack | [Browse the developer marketplace](https://onepay.runs-at.dev/en/marketplace) |
@@ -54,12 +70,12 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Review a merchant application or check refunds | [Onboarding](docs/enrollment.md) · [Refunds](docs/refunds.md) · [Reconciliation](docs/reconciliation.md) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
-### Connect a project in v2.0
+### Connect a project with an AI assistant
 
 With Git and Node.js 22.13 or newer, try the bundled CopyLab first.
 
 ```sh
-git clone --branch v2.0.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
+git clone --branch v2.1.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
 cd onepay
 npm run ai:install -- codex --deps
 ```
@@ -124,7 +140,7 @@ The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes 
 
 ### Install a package
 
-This release includes Node.js SDK 0.11.0, Python SDK 0.10.0 and checkout components 0.1.0. These [v2.0.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/SHA256SUMS)
+The v2.0.0 release includes Node.js SDK 0.11.0, Python SDK 0.10.0 and checkout components 0.1.0. These [v2.0.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v2.0.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout
@@ -145,7 +161,7 @@ python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v2
 npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> The short URL points to [GitHub v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0), where you can also download `cli.tgz`. You can omit `init`. Keep the full URL because the npm package named `onepay` belongs to a different project.
+> The short URL points to [GitHub v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0), where you can also download `cli.tgz`. You can omit `init`. Keep the full URL because the npm package named `onepay` belongs to a different project.
 
 Choose **Cursor, Claude Code, Codex CLI or Gemini CLI** and select a POST endpoint if prompted. You can also pass both choices directly, e.g. `--client codex --route /api/rewrite`. To skip the assistant, choose **直接生成副本** (generate a copy), press Enter for the sample prices and go to step 3.
 
@@ -187,7 +203,7 @@ The [automation guide](docs/cli.md) covers listing routes with `onepay inspect -
 
 > Use `onepay_integrate` to create a separate copy with simulated billing and verify it. Use this price rule exactly. 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 
-**Verify and recover a generated app.** You can also configure a separate recovery directory. Ask your assistant to use `onepay_plan`, create a copy with `onepay_apply` and check it with `onepay_verify`. If a copy is damaged, `onepay_repair` can rebuild it in a separate folder while preserving the original files. Verification inspects files and simulates both channels in memory without executing your application. The v1.2.0 CLI still uses its existing Connect tools.
+**Verify and recover a generated app.** You can also configure a separate recovery directory. Ask your assistant to use `onepay_plan`, create a copy with `onepay_apply` and check it with `onepay_verify`. If a copy is damaged, `onepay_repair` can rebuild it in a separate folder while preserving the original files. Verification inspects files and simulates both channels in memory without executing your application. Use the separate workflow MCP server for recovery tools. The CLI also offers standalone verification with `integrate --verify`.
 
 ### Run CopyLab locally
 
@@ -236,7 +252,7 @@ To test routing, create a project with **图像生成** (image generation). Open
 
 [![Three channels verified on an isolated ledger. The USD preview selects Creem at $5.99.](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
 
-**Try all four channels.** Select **双美元渠道** in the [demo](https://onepay.runs-at.dev/demo), click **免费创建项目**, then add **加微信支付** in the merchant console. Alipay and WeChat Pay use CNY. Creem and Stripe share a USD price. Existing projects keep their channels. Use [Connect from source](packages/mcp/README.md) for a Stripe project. The v1.2.0 CLI does not include Stripe.
+**Try all four channels.** Select **双美元渠道** in the [demo](https://onepay.runs-at.dev/demo), click **免费创建项目**, then add **加微信支付** in the merchant console. Alipay and WeChat Pay use CNY. Creem and Stripe share a USD price. Existing projects keep their channels. Use [Connect from source](packages/mcp/README.md) for a Stripe project. The `integrate` command simulates Alipay and Creem only.
 
 **Rehearse a fee settlement.** Click **生成对账单** to close the statement. At the default 1% rate, a $4.99 order adds a $0.05 fee. Click **申请模拟结算 USD** to submit it for operator review. Approval creates a simulated receipt. You can also enable **开启自动对账** to close a separate statement for each future payment or refund. No funds move. [View a pending request](docs/images/merchant-request.png)
 

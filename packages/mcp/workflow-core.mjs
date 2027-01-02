@@ -1,6 +1,6 @@
-// Deliberately separate from the two-tool Connect service bundled with the CLI.
-// The caller can submit one pricing sentence and can never select a directory.
-import { lstatSync, realpathSync } from 'node:fs';
+// Shared local workflow. MCP clients can submit one pricing sentence, never a
+// directory. The portable CLI pins its own sibling output before entering here.
+import { lstatSync, mkdirSync, realpathSync, rmdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -19,7 +19,8 @@ const messages = {
   source_blocked: '请先解决原项目的诊断问题，检查框架、静态 POST 入口和凭据。',
   incompatible_project: '请检查预选路由、身份模块及项目结构。仅支持本机模拟。',
   wrong_copy: '副本与当前路由、定价、身份或本机配置不符。请核对预设目录和定价。',
-  copy_diverged: '副本与当前原项目的预期生成结果不同。请保留原有文件，核对差异，并用新的输出路径重试。',
+  copy_diverged:
+    '副本与本次读取的源码快照的预期生成结果不同。请保留原有文件，核对差异，并用新的输出路径重试。',
   unsafe_copy: '无法确认副本，或发现凭据及配置问题。请人工检查，不会改写旧目录。',
   missing_copy: '副本不存在。可用 onepay_apply 从原项目生成。',
   damaged_copy: '接入文件或清单有变动。可用 onepay_repair 在独立恢复目录重建。',
@@ -37,7 +38,7 @@ class Issue extends Error {
 }
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
 const sensitive =
-  /(?:op_(?:test|live|hook|direct|admin|invite|ops|service|recovery)_|oplocal_|whsec_|creem_(?:live|test|claim)_|-----BEGIN|[A-Za-z0-9_-]{40,})/i;
+  /(?:op_(?:test|live|hook|direct|admin|invite|ops|service|recovery)_|oplocal_|whsec_|(?:sk|rk)_(?:test|live)_|creem_(?:live|test|claim)_|-----BEGIN|[A-Za-z0-9_-]{40,})/i;
 function inside(base, path) {
   const rel = relative(base, path);
   return !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep);
@@ -97,7 +98,7 @@ function preflight(settings, prompt) {
     throw new Issue('invalid_pricing');
   }
   const { project, route, userModule } = settings;
-  const report = assess({ project, route });
+  const report = assess({ project, route }, settings.env, settings.adapters);
   if (report.kind !== 'source' || !report.integrationReady)
     throw new Issue('source_blocked', failedChecks(report));
   try {
@@ -117,10 +118,10 @@ function preflight(settings, prompt) {
 
 // A directory is never a write target once it exists. Only integrity failures
 // qualify for rebuilding from the trusted original in a different directory.
-function inspectCopy(path, plan) {
+function inspectCopy(path, plan, settings) {
   const prefix = join(path, 'onepay');
-  if (!stat(prefix)?.isDirectory()) throw new Issue('unsafe_copy');
-  const report = assess({ project: path, route: plan.route });
+  if (!stat(path)?.isDirectory() || !stat(prefix)?.isDirectory()) throw new Issue('unsafe_copy');
+  const report = assess({ project: path, route: plan.route }, settings.env, settings.adapters);
   const failures = failedChecks(report);
   if (report.kind === 'copy' && failures.length === 1 && failures[0] === 'integrity')
     return { state: 'damaged' };
@@ -141,10 +142,10 @@ function inspectCopy(path, plan) {
 }
 function choose(settings, plan) {
   const { primary, recovery } = settings;
-  const first = stat(primary) ? inspectCopy(primary, plan) : { state: 'missing' };
+  const first = stat(primary) ? inspectCopy(primary, plan, settings) : { state: 'missing' };
   if (first.state === 'verified') return { ...first, copy: 'primary' };
   if (recovery && stat(recovery)) {
-    const restored = inspectCopy(recovery, plan);
+    const restored = inspectCopy(recovery, plan, settings);
     if (restored.state !== 'verified') throw new Issue('recovery_required');
     return { ...restored, copy: 'recovery' };
   }
@@ -170,6 +171,25 @@ function exercise(offer) {
   }
   return channels;
 }
+function failure(error, overrides = {}, writtenCopy) {
+  const issue = error instanceof Issue ? error : new Issue('operation_failed');
+  const message = overrides[issue.code] ?? issue.message;
+  return {
+    error: {
+      code: issue.code,
+      message: writtenCopy ? '已写入并保留新副本，验收未通过，请勿启动。' + message : message,
+      checks: issue.checks,
+    },
+    ...(writtenCopy && {
+      copy: writtenCopy,
+      written: true,
+      verified: false,
+      executedApplication: false,
+    }),
+    productionReady: false,
+  };
+}
+
 function workflow(settings, action, prompt) {
   recheck(settings);
   const { snapshot, plan, review } = preflight(settings, prompt);
@@ -186,6 +206,11 @@ function workflow(settings, action, prompt) {
   };
   const target = settings[copy];
   if (action === 'plan') {
+    if (settings.container) {
+      if (state === 'damaged') throw new Issue('damaged_copy');
+      if (state === 'verified' && !snapshot.compare(target)) throw new Issue('copy_diverged');
+      return { ...summary, state, ready: true, written: false, copy, review };
+    }
     const next =
       state === 'verified'
         ? 'onepay_verify'
@@ -205,33 +230,82 @@ function workflow(settings, action, prompt) {
     };
   }
   if (state !== 'verified') {
-    if (action === 'verify' || (state === 'damaged' && action !== 'repair'))
+    if (action === 'verify' || action === 'validate' || (state === 'damaged' && action !== 'repair'))
       throw new Issue(state === 'missing' ? 'missing_copy' : 'damaged_copy');
     if (!target) throw new Issue('recovery_required');
     recheck(settings);
     // Write exactly the inspected bytes. Never copy from or delete a damaged copy.
-    snapshot.write(target);
+    if (settings.container) {
+      mkdirSync(settings.container, { mode: 0o700 });
+      try {
+        recheck(settings);
+        snapshot.write(target);
+      } catch (error) {
+        // Never recursively delete an output directory when creation races.
+        try {
+          rmdirSync(settings.container);
+        } catch {
+          /* Preserve nonempty output. */
+        }
+        throw error;
+      }
+    } else snapshot.write(target);
   }
-  const result = state === 'verified' ? { state, verifiedFiles } : inspectCopy(target, plan);
-  if (result.state !== 'verified') throw new Issue('verification_failed');
-  let acceptance;
-  if (action === 'integrate') {
-    // A valid old manifest alone does not prove that a copy includes the
-    // current business code. Compare every included file on first use and reuse.
-    const files = snapshot.compare(target);
-    if (!files) throw new Issue('copy_diverged');
-    acceptance = { sourceMatched: true, files, review };
+  const written = state !== 'verified';
+  try {
+    const result = state === 'verified' ? { state, verifiedFiles } : inspectCopy(target, plan, settings);
+    if (result.state !== 'verified') throw new Issue('verification_failed');
+    let acceptance;
+    if (action === 'integrate' || action === 'validate') {
+      // The source is a per-invocation snapshot. Its directory is never locked.
+      const files = snapshot.compare(target);
+      if (!files) throw new Issue('copy_diverged');
+      acceptance = { sourceMatched: true, source: 'snapshot', files, review };
+    }
+    return {
+      ...summary,
+      copy,
+      written,
+      verified: true,
+      verifiedFiles: result.verifiedFiles,
+      ...(acceptance && { acceptance }),
+      simulations: exercise(plan.offer),
+      nextStep: '请审阅副本、依赖和业务入口。已在内存中验证计费流程，未执行业务应用，禁止用于真实收费。',
+    };
+  } catch (error) {
+    // The write completed before inspection. Never imply no copy was created,
+    // and never remove a copy on a failed verification or rehearsal.
+    if (!written) throw error;
+    return failure(error, {}, copy);
   }
-  return {
-    ...summary,
-    copy,
-    written: state !== 'verified',
-    verified: true,
-    verifiedFiles: result.verifiedFiles,
-    ...(acceptance && { acceptance }),
-    simulations: exercise(plan.offer),
-    nextStep: '请审阅副本、依赖和业务入口。已在内存中验证计费流程，未执行业务应用，禁止用于真实收费。',
-  };
+}
+
+// No MCP server is started here. Pin the trusted adapter directory explicitly,
+// because npx relocates the JS chunks separately from the template files.
+export function portableIntegration({ project, folder, route, prompt, check, verify, adapters }) {
+  try {
+    const settings = config({
+      ONEPAY_CONNECT_PROJECT: project,
+      ONEPAY_CONNECT_OUT: folder,
+      ONEPAY_CONNECT_ROUTE: route,
+    });
+    const container = settings.primary;
+    const primary = join(container, 'paid');
+    if (stat(container) && !stat(primary)) throw new Issue('unsafe_copy');
+    return workflow(
+      { ...settings, container, primary, adapters, env: {} },
+      check ? 'plan' : verify ? 'validate' : 'integrate',
+      prompt,
+    );
+  } catch (error) {
+    return failure(error, {
+      missing_copy: '副本不存在。请在原项目中去掉 --verify 后生成。',
+      damaged_copy: '接入文件或清单有变动。请保留旧副本，加 --name second 生成独立副本。',
+      source_blocked:
+        '请用 onepay inspect --json 检查原项目和静态 POST 入口。多个入口需用 --route 指定。',
+      operation_failed: '操作未完成。请检查目录、读写权限和安装包。',
+    });
+  }
 }
 
 const tools = {
@@ -275,11 +349,7 @@ export async function start() {
         try {
           result = workflow(settings, action, prompt);
         } catch (error) {
-          const issue = error instanceof Issue ? error : new Issue('operation_failed');
-          result = {
-            error: { code: issue.code, message: issue.message, checks: issue.checks },
-            productionReady: false,
-          };
+          result = failure(error);
         }
         return {
           structuredContent: result,

@@ -6,15 +6,28 @@
 
 [![选择开发工具，复制接入命令与中文指令](images/ai-integrations.png)](https://onepay.runs-at.dev/integrations)
 
+## 先选你需要的工具
+
+| 目标 | 入口 | 结果 |
+| --- | --- | --- |
+| 直接给项目加模拟收费 | [中文接入页](https://onepay.runs-at.dev/start) · [English setup](https://onepay.runs-at.dev/en/start) | 复制 `integrate` 命令，在本机生成并验收副本。可把 JSON 回执贴回页面核对 |
+| 在编程助手中确认后生成 | 下方的 `init --client` | 本机工作区保留 `onepay_check_connect` 和 `onepay_connect` 两个工具 |
+| 用 MCP 一次完成接入和验收，按需修复 | [配置源码版 workflow.js](agent-repair.md) | 使用 `onepay_integrate`，需要修复时另行调用 `onepay_repair` |
+| 希望直接在 VS Code 中操作 | [安装 OnePay Connect 0.2.0](../packages/vscode/README.md) | 发现 POST 路由、确认生成、按清单验证副本 |
+
+**VS Code** 用户可从 [v2.1.0 发布页](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) 下载 `onepay-connect-0.2.0.vsix`，按[校验步骤](cli.md#安装一次重复使用)核对文件，在桌面版 VS Code 1.85+ 选择 **从 VSIX 安装**。插件需要可信的本机 OnePay 源码仓库，先在仓库根目录运行 `npm ci`。
+
+打开自己的应用目录，运行 **OnePay: 检查项目与 POST 路由** 和 **OnePay: 一句话接入模拟收费**，首次使用按提示指定 OnePay 仓库和 Node 程序。Next.js、Express 5 和 Hono 4 均支持本地模拟，只有 Next.js 可选云端测试。打开生成的副本可运行 **OnePay: 验证已有副本** 核验清单。要比对原项目并演练两个渠道，请从原项目使用 `integrate` 命令或 `onepay_integrate` 工具生成并验收独立副本。
+
 ## 用发布包接入
 
-在自己可信的 Next.js、Express 或 Hono 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
+在自己可信的 Next.js、Express 或 Hono 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
 
 ```sh
 npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-1. 选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI，也可以选 **5**，在终端输入一句中文定价指令直接生成副本。
+1. 选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI，也可以选 **5**，在终端输入一句[中文或英文报价](quotes.md)直接生成副本。
 2. 若检测到多个可用的静态 POST 接口，按序号选择一个。若预检失败，请检查[项目要求](../README.md#我的项目能用吗)。
 3. 使用 AI 客户端时，打开新建的 `workspace`，按下文第 2、3 步核对服务并发出指令。选择直接生成时，可以立即检查 `paid/onepay/README.md`。
 

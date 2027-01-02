@@ -116,6 +116,38 @@ const topics = [
     ),
   },
   {
+    id: 'one-command',
+    group: '开始使用',
+    title: '一句话接入与验收',
+    keywords: 'integrate 生成命令 验收 CLI 中英文 报价 副本 复验',
+    content: (
+      <>
+        <p>
+          在 <ProductLink href="/start">一句话接入</ProductLink>{' '}
+          输入报价，核对两地价格和次数。在空目录运行下方命令即可试用 CopyLab。需要 Node.js 22.13+ 和
+          npm。
+        </p>
+        <Code
+          label="生成并验收"
+          value={
+            cli +
+            'integrate --demo --prompt "每人终身免费 3 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。" --json'
+          }
+        />
+        <p>
+          接入已有的 Next.js、Express 或 Hono 项目时，请在项目根目录去掉 <code>--demo</code>。多个 POST
+          接口可用 <code>--route /api/rewrite</code> 选择。加 <code>--check</code> 只预检，加{' '}
+          <code>--verify</code> 只复验。
+        </p>
+        <p>
+          工具将副本与本次读取的源码快照比对，并在内存中演练支付宝和 Creem。把 JSON
+          粘回向导查看结果。遇到差异会保留旧副本，用 <code>--name demo2</code>{' '}
+          生成另一份。验收不会运行应用，也不会真实扣款。
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'first-sale',
     title: '首单演练与 AI 接入任务',
     keywords: '新商户 模拟首单 免费额度 邀请注册 任务单 回执',

@@ -2,7 +2,18 @@
 
 const { basename, delimiter, isAbsolute, join } = require('node:path');
 const { existsSync } = require('node:fs');
-const { Issue, valid, checkedTools, locations, run } = require('./runner.cjs');
+const { isDeepStrictEqual } = require('node:util');
+const {
+  Issue,
+  valid,
+  frameworks,
+  checkedTools,
+  checkedProject,
+  locations,
+  inspect,
+  verify,
+  run,
+} = require('./runner.cjs');
 
 const localPrompt = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 const cloudSlot = 'onepay.testProject';
@@ -23,7 +34,7 @@ function summaryText(info) {
   const cny = (info.cny / 100).toFixed(2);
   const usd = (info.usd / 100).toFixed(2);
   return [
-    'POST ' + info.route,
+    frameworks[info.framework] + ' · POST ' + info.route,
     '每人终身免费 ' + info.free + ' 次　·　' + (info.billing ? '每月 ' : '每包 ') + info.pack + ' 次',
     '支付宝' +
       (info.wechat ? '和微信支付' : '') +
@@ -51,7 +62,7 @@ function register(vscode, context) {
       !list?.length ||
       list.some((f) => f.uri.scheme !== 'file')
     )
-      throw new Issue('请先打开并信任本机的 Next.js 项目。');
+      throw new Issue('请先打开并信任本机的 Next.js、Express 或 Hono 项目。');
     return list.map((f) => f.uri.fsPath);
   }
   const confirm = async (message, detail, action) =>
@@ -131,21 +142,115 @@ function register(vscode, context) {
     return record;
   }
 
-  async function connect() {
+  async function selectProject() {
     const project =
       folders().length === 1
         ? workspace.workspaceFolders[0]
-        : await window.showWorkspaceFolderPick({ placeHolder: '选择要加模拟收费的 Next.js 项目' });
+        : await window.showWorkspaceFolderPick({ placeHolder: '选择本机应用根目录' });
     if (!project) return;
+    const original = project.uri.fsPath;
+    const input = checkedProject(original);
     const tools = await getTools();
     if (!tools) return;
-    const mode = await window.showQuickPick(
-      [
-        { label: '本地模拟', description: '离线 · 支付宝和 Creem 次数包', cloud: false },
-        { label: '云端测试项目', description: '核对已创建的项目，可用微信支付和月订阅', cloud: true },
-      ],
-      { title: '选择接入方式' },
-    );
+    // Check trust and workspace membership after every interactive pause.
+    return {
+      input,
+      tools,
+      progress: (title, action) =>
+        window.withProgress(
+          {
+            location: vscode.ProgressLocation.Notification,
+            title: 'OnePay 正在' + title + '…',
+          },
+          () => {
+            const roots = folders();
+            if (!roots.includes(original) || checkedProject(original) !== input)
+              throw new Issue('项目目录已变更，请重新检查。');
+            return action({ tools, roots, input });
+          },
+        ),
+    };
+  }
+
+  const status = ({ route, verifiedFiles, bridge }) =>
+    'POST ' +
+    route +
+    ' · 静态验证通过 ' +
+    verifiedFiles +
+    ' 个接入文件\n' +
+    (bridge ? '已接入购买弹窗。' : '请按 onepay/README.md 手动接入同源购买弹窗。') +
+    '\n未运行应用或发起付款。';
+
+  async function verifyCopy() {
+    const project = await selectProject();
+    if (!project) return;
+    const result = await project.progress('只读验证副本', verify);
+    await window.showInformationMessage('OnePay 副本已通过静态验证', {
+      modal: true,
+      detail: status(result) + '\n\n' + project.input,
+    });
+  }
+
+  async function discover(readOnly) {
+    const project = await selectProject();
+    if (!project) return;
+    const info = await project.progress('静态检查项目与 POST 路由', inspect);
+    const { framework, routes, problem, warnings, skipped } = info;
+    const notes = [
+      ...(framework !== 'next' ? ['仅支持本地模拟。'] : []),
+      ...(framework === 'next' && readOnly ? ['可选本地模拟或云端测试项目。'] : []),
+      ...(skipped ? ['已跳过 ' + skipped + ' 个不支持的路由文件。'] : []),
+      ...(warnings ? ['有 ' + warnings + ' 条提醒，请审阅安装脚本和中间件。'] : []),
+    ].join('\n');
+    if (readOnly) {
+      const detail = [
+        ...(problem ? [problem] : [frameworks[framework] + ' · ' + notes]),
+        ...routes.slice(0, 12).map((route) => 'POST ' + route),
+        ...(routes.length > 12 ? ['其余路径可在接入时查看。'] : []),
+        ...(!problem ? ['运行「OnePay: 一句话接入模拟收费」继续。'] : []),
+        '本次检查未创建副本或访问云端。',
+      ].join('\n');
+      await window.showInformationMessage(
+        problem ? 'OnePay 暂不能自动接入' : 'OnePay 发现 ' + routes.length + ' 个可选入口',
+        { modal: true, detail },
+      );
+      return;
+    }
+    if (problem) throw new Issue(problem);
+    const route =
+      routes.length === 1
+        ? routes[0]
+        : (
+            await window.showQuickPick(
+              routes.map((route) => ({ label: 'POST ' + route, route })),
+              {
+                title: frameworks[framework] + ' · 选择一个需要收费的 POST 入口',
+                placeHolder: '仅改造选中的静态路由',
+              },
+            )
+          )?.route;
+    if (!routes.includes(route)) return;
+    return { ...project, framework, route, notes };
+  }
+
+  async function connect() {
+    const selected = await discover(false);
+    if (!selected) return;
+    const { input, tools, progress, framework, route, notes } = selected;
+    const mode =
+      framework === 'next'
+        ? await window.showQuickPick(
+            [
+              { label: '本地模拟', description: '离线 · 支付宝和 Creem 次数包', cloud: false },
+              {
+                label: '云端测试项目',
+                description: '核对已创建的项目，可选微信支付、Stripe 和月订阅',
+                cloud: true,
+              },
+            ],
+            { title: '选择接入方式' },
+          )
+        : { cloud: false };
     if (!mode) return;
 
     let cloud;
@@ -163,26 +268,18 @@ function register(vscode, context) {
         throw new Issue('工具已变更或配置已失效，请重新保存云端测试项目。');
     }
     const prompt = await window.showInputBox({
-      title: '一句话定价 · 1/3',
+      title: frameworks[framework] + ' · POST ' + route + ' · 一句话定价 (1/2)',
       value: cloud ? '' : localPrompt,
       placeHolder: localPrompt,
       prompt: cloud
         ? '粘贴该测试项目的接入指令。不要填写密钥。'
-        : '修改报价或直接使用示例。不要填写密钥。',
+        : '本地模拟 · 修改报价或直接使用示例。不要填写密钥。',
       validateInput: (v) => (valid.prompt(v) ? undefined : '请仅填写 1000 字以内的定价指令。'),
     });
     if (!prompt) return;
-    const route = await window.showInputBox({
-      title: '选择 POST 路由 · 2/3',
-      placeHolder: '/api/rewrite',
-      prompt: '只有一个可用入口可留空。多个入口时填写其中一个静态路径。',
-      validateInput: (v) => (valid.route(v) ? undefined : '请填写以 /api/ 开头的静态路由。'),
-    });
-    if (route === undefined) return;
-    const original = project.uri.fsPath;
-    const suggested = basename(original) + '-onepay';
+    const suggested = basename(input) + '-onepay';
     const name = await window.showInputBox({
-      title: '命名新副本 · 3/3',
+      title: '命名新副本 (2/2)',
       value: valid.folder(suggested) ? suggested : 'app-onepay',
       prompt: '新目录将位于原项目旁边，预检不会创建目录。',
       validateInput: (v) =>
@@ -190,7 +287,7 @@ function register(vscode, context) {
     });
     if (!name) return;
 
-    const { project: input, output } = locations(original, name);
+    const { output } = locations(input, name);
     const destination = cloud ? cloud.origin + '\n' + cloud.id : '本地模拟 · 不联网';
     if (
       cloud &&
@@ -202,22 +299,15 @@ function register(vscode, context) {
       ))
     )
       return;
-    async function execute(check, selected) {
-      const roots = folders();
-      if (!roots.includes(original)) throw new Issue('项目目录已变更，请重新预检。');
-      return window.withProgress(
-        {
-          location: vscode.ProgressLocation.Notification,
-          title: check ? 'OnePay 正在只读预检…' : 'OnePay 正在生成并验证副本…',
-        },
-        () => run({ tools, roots, input, name, prompt, route: selected, cloud }, check),
+    const execute = (check) =>
+      progress(check ? '只读预检' : '生成并验证副本', (options) =>
+        run({ ...options, name, prompt, route, framework, cloud }, check),
       );
-    }
-    const summary = await execute(true, route);
+    const summary = await execute(true);
     if (
       !(await confirm(
         '预检通过，生成独立副本？',
-        summaryText(summary) +
+        [summaryText(summary), notes].filter(Boolean).join('\n') +
           '\n\n' +
           destination +
           '\n\n原项目　' +
@@ -229,12 +319,14 @@ function register(vscode, context) {
       ))
     )
       return;
-    const result = await execute(false, summary.route);
-    if (JSON.stringify(result) !== JSON.stringify(summary))
+    const { verifiedFiles, ...actual } = await execute(false);
+    if (!isDeepStrictEqual(actual, summary))
       throw new Issue('生成结果与预检不一致，使用前请核对新目录。');
     await window.showInformationMessage('OnePay 副本已通过静态验证', {
       modal: true,
       detail:
+        status({ ...actual, verifiedFiles }) +
+        '\n\n' +
         output +
         '\n\n先审阅 onepay/README.md 和业务脚本。依赖安装时不要注入密钥。' +
         (cloud ? '仅在审阅后启动时向后端提供 ONEPAY_CLOUD_URL 和 ONEPAY_CLOUD_KEY。' : ''),
@@ -263,6 +355,8 @@ function register(vscode, context) {
   }
 
   command('connect', connect);
+  command('inspect', () => discover(true));
+  command('verify', verifyCopy);
   command('configure', async () => {
     if (await configure()) await window.showInformationMessage('已保存 OnePay 工具配置。');
   });

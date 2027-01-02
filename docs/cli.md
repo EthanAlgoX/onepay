@@ -2,11 +2,35 @@
 
 在可信的 Next.js、Express 或 Hono 项目根目录中打开终端。需要 Node.js 22.13+ 和 npm。CLI 处理本地模拟，不会启动应用、运行安装脚本、登录支付平台或修改原项目。
 
+可先在[中文接入页](https://onepay.runs-at.dev/start)或[English setup](https://onepay.runs-at.dev/en/start)选择示例或自己的项目，输入[中文或英文报价](quotes.md)，再复制命令到终端。将 `--json` 的完整输出粘回同一页面，可核对报价、接口和模拟结果。页面只检查回执内容，不能验证其来源。
+
+## 一条命令生成并验收
+
+还没有项目？在空目录运行下面的命令。CLI 会使用自带的 CopyLab 示例，生成 `./copylab-onepay/paid`，然后比对文件并分别模拟支付宝和 Creem。首次运行由 npx 下载 CLI，验收过程在本机完成，无需支付账号。
+
 ```sh
-npx https://onepay.runs-at.dev/cli.tgz init
+npx https://onepay.runs-at.dev/cli.tgz integrate --demo
 ```
 
-选 **1–4** 创建[编程助手工作区](ai-tools.md)，或选 **5** 直接输入定价。没有现成项目时，在空目录给命令加 `--demo` 生成 CopyLab。已存在的目录不会覆盖，加 `--name second` 可以重试。
+**已有项目**时，在原项目根目录运行下方命令。将接口和价格换成自己的值。假设项目目录是 `my-app`，生成的副本会放在 `../my-app-onepay/paid`。
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz integrate --route /api/rewrite --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+```
+
+| 你想做什么 | 如何运行 |
+| --- | --- |
+| 先看报价和接入条件 | 追加 `--check`，只读预检 |
+| 只复验，不生成文件 | 在原目录追加 `--verify`，目标不存在时会报错 |
+| 核实旧副本仍与当前源码一致 | 重复同一命令。已有副本只复验，报价、接口或纳入比对的文件变化都会停止 |
+| 保留旧副本并生成新版 | 去掉 `--verify`，追加 `--name second`，新路径为 `../my-app-onepay-second/paid` |
+| 查看机器可读的验收回执 | 追加 `--json`，只在命令成功且包含 `verified: true` 时使用 |
+
+回执里的 `acceptance.source: "snapshot"` 表示副本与本次读取的源码快照比对通过。若生成后验收失败，`written: true`、`verified: false` 表示新副本已保留，请勿启动。先看终端错误并检查文件。
+
+**接下来**请审阅副本中的 `onepay/README.md`、应用代码和安装脚本。演练只验证独立内存账本的计费流程，实际业务接口和前端交互仍需自行运行验证。若用 CopyLab，可在确认后进入副本目录运行 `npm install` 和 `npm run dev`，打开 [演示应用](http://127.0.0.1:3192/)。
+
+需要交互式菜单时运行 `npx https://onepay.runs-at.dev/cli.tgz init`。选 **1–4** 创建[编程助手工作区](ai-tools.md)，或选 **5** 输入定价并生成独立副本。后续可在原项目用相同报价运行 `integrate --verify`。
 
 ## 安装一次，重复使用
 
@@ -18,7 +42,18 @@ onepay --version
 onepay init
 ```
 
-短地址会跟随官网发布更新。自动化任务可使用 [v1.2.0 固定版本](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0) 中的 `cli.tgz` 和 `SHA256SUMS`，在同一空目录下载两者后，在 macOS 上运行 `shasum -a 256 -c SHA256SUMS` 或在 Linux 上运行 `sha256sum -c SHA256SUMS`。核对无误后可运行 `npm install -g ./cli.tgz`。需要卸载时执行 `npm uninstall -g @ethanalgox/onepay-cli`。已生成的项目、工作区和本地数据会保留。
+短地址随官网发布更新。`integrate` 需要 CLI 2.1.0 或更新版本。要锁定本版并先校验文件，请从 [GitHub v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) 下载 `cli.tgz`、`onepay-connect-0.2.0.vsix` 和 `SHA256SUMS` 到同一空目录。在该目录运行适合自己系统的一条命令。
+
+```sh
+# macOS
+shasum -a 256 -c SHA256SUMS
+# Linux
+sha256sum -c SHA256SUMS
+```
+
+确认两个文件均为 `OK` 后，使用 `npm install -g ./cli.tgz` 安装 CLI，或按 [VS Code 指南](ai-tools.md)安装扩展。组件和 SDK 请使用 [v2.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) 的安装包与校验清单。
+
+要卸载 CLI，运行 `npm uninstall -g @ethanalgox/onepay-cli`。已生成的项目、工作区和本地数据会保留。
 
 ## 接入诊断与事件通知
 
@@ -35,7 +70,7 @@ onepay init
 ```sh
 onepay inspect --json
 quote='每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
-printf '%s' "$quote" | onepay init --route /api/rewrite --prompt - --check --json
+printf '%s' "$quote" | onepay integrate --route /api/rewrite --prompt - --check --json
 ```
 
 检查返回的 `routes` 是否包含目标接口。若有多个候选，选择业务对应的接口，不能确定时先核实。检查报价时核对 `ready`、`framework`、`route`、`mode`、`offer`、`identity` 和 `bridge`。人民币和美元以分、美分表示。下面是 Express 示例的预检结果节选。
@@ -52,15 +87,20 @@ printf '%s' "$quote" | onepay init --route /api/rewrite --prompt - --check --jso
 }
 ```
 
-**确认后生成并核验**
+**生成并读取验收结果**
 
 ```sh
-printf '%s' "$quote" | onepay init --route /api/rewrite --prompt - --json
-cd ../my-app-onepay/paid
-onepay verify --json
+printf '%s' "$quote" | onepay integrate --route /api/rewrite --prompt - --json
 ```
 
-预检不会保留目录或锁定源码。生成时重新扫描，再核对报价、接口和 `verified: true`。失败时检查进程退出码和 JSON 结果，不要继续启动程序。静态核验只覆盖接入清单中的文件。运行前仍需审查依赖、业务逻辑和安装脚本。API 密钥、账号和订单信息不应放入定价指令。
+预检不会锁定源码，生成时会重新扫描。在同一目录将上述命令追加 `--verify` 可独立复验。验收成功后，可将完整 JSON 粘贴到商户工作台中相同项目、框架和报价的本机验收页。回执与 MCP 的 `onepay_integrate` 返回的 `structuredContent` 兼容。
+
+- `verified: true` 表示接入清单验证通过，`verifiedFiles` 为清单核验的文件数。
+- `acceptance.sourceMatched: true` 表示按当前原项目生成的预期文件和副本一致。详见 `acceptance.files`，统计只包含生成器纳入的文件，不含环境文件、依赖目录等。
+- `simulations.alipay` 和 `simulations.creem` 应均为 `passed`。确认 `mode: "local"`、`productionReady: false`、`executedApplication: false`。若 `bridge: false`，还需手动处理前端支付入口。
+- 若进程退出码非零，检查 `error.code` 和 `error.message`。遇到 `copy_diverged` 时，先核对原项目和旧副本的改动。不要删除旧副本或自动覆盖。API 密钥、账号和订单信息不应放入定价指令。
+
+在副本内使用独立的 `onepay verify --json` 可单独核验接入清单。要同时比对原项目并演练两个渠道，请回到原目录运行 `onepay integrate --verify` 并提供原报价和接口。
 
 ## 运行 Express 示例
 
@@ -70,7 +110,7 @@ onepay verify --json
 work="$(mktemp -d)"
 cp -R example/express "$work/my-app"
 cd "$work/my-app"
-onepay init --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
+onepay integrate --prompt '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'
 cd ../my-app-onepay/paid
 onepay verify --json
 npm install

@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://ethanalgox.github.io/onepay/"><strong>免登录体验</strong></a> ·
-  <a href="#快速开始">快速开始</a> ·
+  <a href="https://onepay.runs-at.dev/start">生成接入命令</a> ·
   <a href="https://onepay.runs-at.dev/">官网</a> ·
   <a href="https://onepay.runs-at.dev/marketplace">应用市场</a> ·
   <a href="https://onepay.runs-at.dev/docs">开发者文档</a> ·
@@ -43,6 +43,22 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 ## 快速开始
 
+**v2.1 一条命令，生成并验收独立副本。** 打开[一句话接入](https://onepay.runs-at.dev/start)，写下免费次数、次数包和两地价格。也可以直接在空目录运行下面的 CopyLab 示例。需要 Node.js 22.13+ 和 npm。
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz integrate --demo --prompt "每人终身免费 3 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。" --json
+```
+
+[![OnePay 一句话接入向导，左侧填写定价，右侧核对报价并复制命令，下方粘贴 JSON 核对验收结果](docs/images/quick-start.png)](https://onepay.runs-at.dev/start)
+
+- **确认结果**　把终端输出的 JSON 粘回向导，核对报价、接口、源码快照和双渠道模拟结果。示例副本在 `copylab-onepay/paid`。CLI 不会启动应用。请先审阅副本里的 `onepay/README.md`。
+- **换成自己的项目**　在可信的 Next.js、Express 或 Hono 项目根目录去掉 `--demo`。多个 POST 接口时加 `--route /api/rewrite`，换成实际路径。副本位于原项目旁的 `<项目名>-onepay/paid`。
+- **再次运行**　加 `--check` 只预检，或加 `--verify` 只复验。遇到差异会停止并保留旧文件，可以用 `--name demo2` 另建副本。
+
+[中英文报价示例](docs/quotes.md) · [CLI 完整用法](docs/cli.md) · [VS Code 选接口](packages/vscode/README.md) · [下载 CLI、VSIX 和校验文件](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0)
+
+### 选择其他接入方式
+
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 按项目框架查找示例和接入命令 | [浏览应用市场](https://onepay.runs-at.dev/marketplace) · [选择合适的示例](docs/marketplace.md) |
@@ -58,12 +74,12 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
-### v2.0 让 AI 接入自己的项目
+### 让 AI 接入自己的项目
 
 先准备 Node.js 22.13+ 和 Git。在空目录执行下方命令，先以自带的 CopyLab 为例。安装器会按锁文件补齐缺少的依赖，启动 MCP 预检，创建独立工作区。
 
 ```sh
-git clone --branch v2.0.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
+git clone --branch v2.1.0 --depth 1 https://github.com/EthanAlgoX/onepay.git
 cd onepay
 npm run ai:install -- codex --deps
 ```
@@ -179,7 +195,7 @@ python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v2
 npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> 官方短地址指向 [GitHub v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0)，也可从该页下载 `cli.tgz`。`init` 可省略，请保留完整网址。npm 上的 `onepay` 属于其他项目。
+> 官方短地址指向 [GitHub v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0)，也可从该页下载 `cli.tgz`。`init` 可省略，请保留完整网址。npm 上的 `onepay` 属于其他项目。
 
 选择 **Cursor、Claude Code、Codex CLI 或 Gemini CLI**，再按提示选择一个 POST 接口。已知工具和接口时，可追加 `--client codex --route /api/rewrite`。不用助手时，选 **直接生成副本**，输入报价后跳到第 3 步。
 
@@ -223,7 +239,7 @@ npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次�
 
 > 请先用 `onepay_plan` 检查，再用 `onepay_apply` 创建收费副本，用 `onepay_verify` 验证。如果副本损坏，允许用 `onepay_repair` 在恢复目录重建，保留旧文件。每人终身免费 1 次，每包 20 次，支付宝 19.90 元，Creem 4.99 美元。
 
-验证覆盖生成文件与双渠道内存演练。工具不会执行你的应用代码。原有 `cli.tgz` 保持 v1.2.0，使用该工作流请按文档配置单独的源码入口。
+验证覆盖生成文件与双渠道内存演练。工具不会执行你的应用代码。命令行可直接使用 `integrate`。如需让 AI 调用恢复工具，请按文档配置独立的 MCP 工作流入口。
 
 ### 本机运行 CopyLab
 
@@ -272,7 +288,7 @@ npm run showcase
 
 [![图像生成模板已通过三个渠道验收，预览美元价格为 5.99 美元，模拟首单待完成](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
 
-**试用四种模拟渠道**　在[收银台预览](https://onepay.runs-at.dev/demo)选择 **双美元渠道**，再点 **免费创建项目**。进入工作台后点 **加微信支付**。支付宝、微信支付使用人民币，Creem、Stripe 共用美元报价。两种美元渠道同时启用时，助手默认等待买家选择。已有项目保留原渠道。绑定四渠道项目请用[源码版 Connect](packages/mcp/README.md#一句话改造已有项目)，现有 CLI v1.2.0 不支持 Stripe。
+**试用四种模拟渠道**　在[收银台预览](https://onepay.runs-at.dev/demo)选择 **双美元渠道**，再点 **免费创建项目**。进入工作台后点 **加微信支付**。支付宝、微信支付使用人民币，Creem、Stripe 共用美元报价。两种美元渠道同时启用时，助手默认等待买家选择。已有项目保留原渠道。绑定四渠道项目请用[源码版 Connect](packages/mcp/README.md#一句话改造已有项目)。`integrate` 仅演练支付宝和 Creem。
 
 **试一次模拟结算**　进入 **模拟对账**，点 **生成对账单**。按默认 1% 费率，一笔 $4.99 的订单产生 $0.05 服务费。在 **服务费账单** 点 **申请模拟结算 USD**，运营员通过后即可查看模拟收据。也可以开启自动对账，让后续每笔付款和退款分别出账。全程不划款。[查看申请、撤回与退款抵扣](deploy/sites/public-beta.md#自动对账与模拟结算)
 

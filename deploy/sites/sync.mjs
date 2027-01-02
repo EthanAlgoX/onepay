@@ -24,12 +24,25 @@ const publicPages = [
   '/en/pricing',
   '/marketplace',
   '/en/marketplace',
+  '/start',
+  '/en/start',
 ];
 function indexing(slug) {
   const data = { robots: { index: true, follow: true } };
   if (canonical) {
     data.alternates = { canonical: canonical + slug };
-    if (['/', '/pricing', '/en', '/en/pricing', '/marketplace', '/en/marketplace'].includes(slug)) {
+    if (
+      [
+        '/',
+        '/pricing',
+        '/en',
+        '/en/pricing',
+        '/marketplace',
+        '/en/marketplace',
+        '/start',
+        '/en/start',
+      ].includes(slug)
+    ) {
       const suffix = slug.replace(/^\/en(?=\/|$)/, '').replace(/^\/$/, '');
       data.alternates.languages = {
         'zh-CN': canonical + (suffix || '/'),
@@ -121,6 +134,8 @@ for (const file of [
         'cloud/edge/Growth.tsx',
         'cloud/edge/payment-lab.mjs',
         'cloud/edge/SelfDeploy.tsx',
+        'cloud/edge/QuickStart.tsx',
+        'cloud/edge/quick-start.mjs',
         'cloud/edge/commercial.mjs',
         'cloud/edge/analytics.mjs',
         'cloud/edge/Plans.tsx',
@@ -188,6 +203,7 @@ const styles = [
         'analytics.css',
         'commercial.css',
         'self-deploy.css',
+        'quick-start.css',
         'payment-lab.css',
         'handoff.css',
       ]
@@ -340,6 +356,20 @@ export default async function Pricing(){return <Marketing english pricing rates=
 `,
   );
   await emit(
+    'app/start/page.tsx',
+    `import QuickStart from '../../onepay/cloud/edge/QuickStart';
+export const metadata={title:'一句话接入 · OnePay',description:'从中英文报价生成命令，在本机验收支付宝与 Creem 模拟收费。',...${indexing('/start')}};
+export default function Start(){return <QuickStart/>;}
+`,
+  );
+  await emit(
+    'app/en/start/page.tsx',
+    `import QuickStart from '../../../onepay/cloud/edge/QuickStart';
+export const metadata={title:'Quick start · OnePay',description:'Generate one command to add and verify mock billing locally.',...${indexing('/en/start')}};
+export default function Start(){return <QuickStart english/>;}
+`,
+  );
+  await emit(
     'app/deploy/page.tsx',
     `import SelfDeploy from '../../onepay/cloud/edge/SelfDeploy';
 export const metadata={title:'自助部署 · OnePay',description:'本机运行或使用 Docker 自助部署 OnePay 模拟支付服务。',...${indexing('/deploy')}};
@@ -458,7 +488,7 @@ const discovery = canonical
 // One immutable release target per deployment. Never forward query parameters,
 // headers or authentication from the Site to the download host.
 const cliRedirect = publicBeta
-  ? `  if(path==='/cli.tgz' && (req.method==='GET'||req.method==='HEAD'))return new Response(null,{status:302,headers:{Location:'https://github.com/EthanAlgoX/onepay/releases/download/v1.2.0/cli.tgz','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});\n`
+  ? `  if(path==='/cli.tgz' && (req.method==='GET'||req.method==='HEAD'))return new Response(null,{status:302,headers:{Location:'https://github.com/EthanAlgoX/onepay/releases/download/v2.1.0/cli.tgz','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});\n`
   : '';
 const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"

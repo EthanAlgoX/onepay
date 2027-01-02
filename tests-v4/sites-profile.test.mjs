@@ -50,6 +50,8 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
     'en/pricing',
     'marketplace',
     'en/marketplace',
+    'start',
+    'en/start',
     'integrations',
     'deploy',
     'docs',
@@ -145,6 +147,8 @@ test('canonical links and sitemap use only the configured public origin and mark
     origin + '/en/pricing',
     origin + '/marketplace',
     origin + '/en/marketplace',
+    origin + '/start',
+    origin + '/en/start',
   ]);
   for (const url of urls) {
     const path = new URL(url).pathname;
@@ -160,14 +164,18 @@ test('canonical links and sitemap use only the configured public origin and mark
               ? '/pricing'
               : path.endsWith('marketplace')
                 ? '/marketplace'
-                : '/') +
+                : path.endsWith('start')
+                  ? '/start'
+                  : '/') +
             '","en":"' +
             origin +
             (path.endsWith('pricing')
               ? '/en/pricing'
               : path.endsWith('marketplace')
                 ? '/en/marketplace'
-                : '/en') +
+                : path.endsWith('start')
+                  ? '/en/start'
+                  : '/en') +
             '"}',
         ),
       );

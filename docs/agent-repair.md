@@ -2,7 +2,11 @@
 
 适用于 **Next.js App Router、Express 5、Hono 4** 的本机模拟收费。助手只能提供定价。你在 MCP 客户端预设原项目、收费副本和可选的恢复目录。工具不会安装依赖、启动用户应用、登录支付宝或发起真实交易。
 
-已有云端测试项目时，使用 [Connect](../packages/mcp/README.md#一句话改造已有项目)。本页的 `onepay_integrate` 需要 v1.6 **源码版**的独立入口。已发布的 CLI v1.2.0 工作区只有原来的两个 Connect 工具。
+## 先选接入方式
+
+- **直接生成并复验**。打开[中文接入页](https://onepay.runs-at.dev/start)或[英文接入页](https://onepay.runs-at.dev/en/start)，复制 [CLI 2.1.0](cli.md) 的 `integrate` 命令，在本机运行。只复验用 `--verify`。发现差异会停止，保留旧副本后可用 `--name second` 生成新副本。
+- **让助手检查、接入或修复**。按下文配置源码仓库的 `workflow.js`，获得 `onepay_integrate` 等五个 MCP 工具。只有显式调用 `onepay_repair` 才会尝试恢复。
+- **沿用 Connect**。[CLI 的 `init --client` 工作区](ai-tools.md)仍提供 `onepay_check_connect` 和 `onepay_connect` 两个工具。已有云端测试项目时请按[源码版 Connect 指南](../packages/mcp/README.md#一句话改造已有项目)配置。
 
 ## 1. 配置本机服务
 

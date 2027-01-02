@@ -46,7 +46,7 @@ async function bundle() {
         '"/>',
       '<DisplayName>' + esc(p.displayName) + '</DisplayName>',
       '<Description xml:space="preserve">' + esc(p.description) + '</Description>',
-      '<Tags>onepay,nextjs</Tags><Categories>Other</Categories>',
+      '<Tags>onepay,nextjs,express,hono</Tags><Categories>Other</Categories>',
       '<Properties>',
       '<Property Id="Microsoft.VisualStudio.Code.Engine" Value="' + esc(p.engines.vscode) + '"/>',
       '<Property Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="ui"/>',

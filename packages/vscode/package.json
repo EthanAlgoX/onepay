@@ -1,9 +1,9 @@
 {
   "name": "onepay-connect",
   "displayName": "OnePay Connect",
-  "description": "用一句话为本地 Next.js 项目生成带模拟付费墙的独立副本。",
+  "description": "发现 Next.js、Express 和 Hono 的 POST 路由，用一句话生成并验证模拟收费副本。",
   "publisher": "EthanAlgoX",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "repository": {
@@ -35,6 +35,16 @@
         "command": "onepay.connect",
         "category": "OnePay",
         "title": "一句话接入模拟收费"
+      },
+      {
+        "command": "onepay.inspect",
+        "category": "OnePay",
+        "title": "检查项目与 POST 路由"
+      },
+      {
+        "command": "onepay.verify",
+        "category": "OnePay",
+        "title": "验证已有副本"
       },
       {
         "command": "onepay.configure",

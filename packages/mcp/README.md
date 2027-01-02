@@ -10,7 +10,9 @@
 | [本机或云端接入](#一句话改造已有项目) | `connect.js` | 核对项目与报价，生成一次收费副本，支持绑定已有测试项目 |
 | [测试账本](#测试账本服务) | `index.js` | 查账，按需开放模拟结账和额度管理 |
 
-要一次完成本机接入和验收，请按[配置教程](../../docs/agent-repair.md)启用 v1.6 源码版的 `workflow.js`。已发布的 CLI v1.2.0 工作区继续使用 Connect。
+想先在终端试用？打开[中文接入页](https://onepay.runs-at.dev/start)或[English setup](https://onepay.runs-at.dev/en/start)，生成 [CLI 2.1.0](../../docs/cli.md) 的 `integrate` 命令。它复用本机工作流，无需启动 MCP 服务。`--json` 输出直接对应 `onepay_integrate` 的 `structuredContent`。命令 `init --client codex` 等生成的工作区仍使用 Connect 的两个工具。
+
+要让助手一次完成接入和验收，请按[配置教程](../../docs/agent-repair.md)启用源码仓库的 `workflow.js`。
 
 > 调用 onepay_integrate，为现有项目生成独立副本并验收。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。请核对文件比对结果和模拟渠道，不要启动应用。
 
@@ -68,7 +70,7 @@ npm --prefix packages/mcp ci --ignore-scripts
 
 ### 用 Sites 云端项目测试月订阅、微信支付和 Stripe
 
-本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅、微信支付或 Stripe 需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。Stripe 使用 v1.6 源码版 `connect.js`。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
+本地副本和 Node.js 自托管测试项目使用支付宝、Creem 双渠道次数包。**月订阅、微信支付或 Stripe 需要支持这些选项的 OnePay Sites 项目和 `ONEPAY_CONNECT_CLOUD=1`**。这些云端选项请使用源码仓库的 `connect.js`。在[接入向导](https://onepay.runs-at.dev/developer)选中项目，进入 **接入应用 → AI 助手**，选择工具，按[对应的格式与文件位置](../../docs/connect.md#用向导配置-ai-助手)合并 MCP 配置。多个可收费接口请指定一个静态 POST 路径。只把生成的定价指令发给助手。
 
 > 请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 和 Stripe 4.99 美元。
 

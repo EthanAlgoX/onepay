@@ -4,6 +4,8 @@
 
 想先看到一次完整的付款和扣次，打开 [CopyLab](https://onepay.runs-at.dev/marketplace#copylab)。如果已有应用，直接搜索项目使用的框架或工具，比如 `React`、`Python SDK` 或 `Codex`。市场里的示例、组件和工具都来自 OnePay 开源仓库，浏览和复制命令无需注册。
 
+想直接生成可运行的副本？打开[中文接入页](https://onepay.runs-at.dev/start)或[英文接入页](https://onepay.runs-at.dev/en/start)，选择 CopyLab 或自己的项目，输入定价，再复制命令到本机运行。把终端输出的 JSON 粘回页面，可核对接口、报价和两条模拟支付流程。
+
 ## 从哪里开始
 
 | 目标                             | 打开接入步骤                                                                                                             | 需要准备                                                                                                   |
@@ -27,6 +29,12 @@
 
 ## 版本和源码
 
-[CLI 快速入门](cli.md) 使用官网短地址，当前对应 [v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0)。组件和 SDK 安装命令使用 [v2.0.0 的 GitHub Release 文件](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0)。需要固定版本时请核对对应发布页的 `SHA256SUMS`。从源码开发可继续阅读[组件示例](../packages/checkout/README.md)、[Node.js SDK](../packages/sdk/README.md) 和 [Python SDK](../packages/python/README.md)。
+| 需要的文件 | 对应发布页 | 使用说明 |
+| --- | --- | --- |
+| CLI 2.1.0 的 `cli.tgz` | [v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) | [CLI 快速入门与校验](cli.md) |
+| VS Code 扩展 `onepay-connect-0.2.0.vsix` | [v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) | [插件与本机仓库配置](../packages/vscode/README.md) |
+| 收银台组件和 SDK | [v2.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) | [React 与 Vue](../packages/checkout/README.md) · [Node.js SDK](../packages/sdk/README.md) · [Python SDK](../packages/python/README.md) |
+
+官网的 `/cli.tgz` 短地址随版本更新。需要固定版本时，请从上表对应发布页下载并使用同一版本的 `SHA256SUMS` 核对文件。
 
 维护目录时，编辑 [Marketplace.tsx](../cloud/edge/Marketplace.tsx)，同步更新[浏览器测试](../tests-v4/marketplace-browser.mjs)，按[静态站验收说明](../deploy/marketing/README.md#本地构建与验收)核对中英文链接和命令。公开目录由代码维护，不接受第三方上传或远程脚本。

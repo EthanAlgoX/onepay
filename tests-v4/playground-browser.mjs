@@ -164,6 +164,14 @@ async function verify(browser, site, viewport) {
       );
     assert.equal(await instruction.innerText(), initial);
     await click('apply');
+    await page.locator('#error').filter({ hasText: '请移除密钥' }).waitFor();
+    assert.doesNotMatch(await page.locator('#error').innerText(), /private\.example|op_test/);
+    await remaining(1);
+    assert.equal(await instruction.innerText(), initial);
+    await page
+      .locator('#prompt')
+      .fill('Give each user 3 free uses, then 5 credits for CNY 9.90 via Alipay or USD 1.99 via Creem.');
+    await click('apply');
     await remaining(3);
     const expected =
       '请先调用 onepay_check_connect，仅在检查通过后调用 onepay_connect，给现有 Next.js 项目的新副本接入模拟收费，保留原项目。按以下报价接入，每人终身免费 3 次，每包 5 次，国内支付宝 9.90 元，海外 Creem 1.99 美元。';

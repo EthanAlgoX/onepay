@@ -24,7 +24,7 @@ const outputs = Object.keys(result.metafile.outputs);
 const script = basename(outputs.find((name) => name.endsWith('.js'))!);
 const styles = await build({
   stdin: {
-    contents: ['workspace', 'public-home', 'marketing', 'marketplace', 'integrations']
+    contents: ['workspace', 'public-home', 'marketing', 'marketplace', 'integrations', 'quick-start']
       .map((name) => '@import "./' + name + '.css";')
       .join('\n'),
     resolveDir: 'cloud/edge',
@@ -41,6 +41,8 @@ await copyFile('LICENSE', join(outdir, 'LICENSE'));
 for (const [path, title, description] of [
   ['/', 'OnePay · 一句话给 AI 应用接入收费'],
   ['/pricing', '公开定价 · OnePay'],
+  ['/start', '一句话接入 · OnePay', '从中英文报价生成命令，在本机验收支付宝与 Creem 模拟收费。'],
+  ['/en/start', 'Quick start · OnePay', 'Generate one command to add and verify mock billing locally.'],
   [
     '/marketplace',
     '开发者应用市场 · OnePay',
@@ -95,4 +97,4 @@ ${alternates}
 for (const name of await readdir(outdir)) {
   if (name !== script && /^site-[A-Z0-9]{8}\.js$/.test(name)) await unlink(join(outdir, name));
 }
-console.log('Built the seven public pages in ' + outdir);
+console.log('Built the nine public pages in ' + outdir);

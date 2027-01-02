@@ -83,8 +83,8 @@ try {
   await extra.locator('summary').click();
   assert.equal(await copy('复制安装命令'), 'npm install -g ' + cli);
   assert.equal(
-    await extra.getByRole('link', { name: 'GitHub v1.2.0 发布包' }).getAttribute('href'),
-    'https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0',
+    await extra.getByRole('link', { name: 'GitHub v2.1.0 发布包' }).getAttribute('href'),
+    'https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0',
   );
   assert.match(await extra.innerText(), /不改动原项目.*全局配置/);
   assert.match(await extra.innerText(), /将需要保留的副本移到其他目录/);

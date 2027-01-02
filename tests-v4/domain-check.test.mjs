@@ -26,6 +26,8 @@ const titles = {
   '/en/pricing': 'Pricing · OnePay',
   '/marketplace': '开发者应用市场 · OnePay',
   '/en/marketplace': 'Developer marketplace · OnePay',
+  '/start': '一句话接入 · OnePay',
+  '/en/start': 'Quick start · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
   '/deploy': '自助部署 · OnePay',
@@ -89,7 +91,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 62);
+  assert.equal(new Set(calls).size, 66);
 });
 
 test('validates both domains before issuing any requests', async () => {

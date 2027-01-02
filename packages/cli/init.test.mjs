@@ -51,21 +51,170 @@ function fixture(t) {
     }),
   );
 
-  function run(args, { cwd = app, input = '', fail = false } = {}) {
-    const result = spawnSync(process.execPath, [join(cache, 'bin/onepay.mjs'), 'init', ...args], {
+  function run(args, { cwd = app, input = '', fail = false, command = 'init' } = {}) {
+    const result = spawnSync(process.execPath, [join(cache, 'bin/onepay.mjs'), command, ...args], {
       cwd,
       input,
       encoding: 'utf8',
       timeout: 30000,
-      env: { PATH: process.env.PATH, ONEPAY_CONNECT_CLOUD: '1', ONEPAY_CONNECT_PROJECT_ID: 'ignored' },
+      env: {
+        PATH: process.env.PATH,
+        ONEPAY_CONNECT_CLOUD: '1',
+        ONEPAY_CONNECT_PROJECT_ID: 'ignored',
+        ONEPAY_ALLOW_SANDBOX: '1',
+        ONEPAY_CLOUD_KEY: 'ignored',
+      },
     });
     assert.ifError(result.error);
     const log = result.stdout + result.stderr;
     assert.equal(result.status, fail ? 1 : 0, log);
-    assert.ok(!existsSync(marker), 'init must not run app code or installation scripts');
+    assert.ok(!existsSync(marker), 'CLI must not run app code or installation scripts');
+    return result;
   }
-  return { root, cache, app, target, run };
+  function integrate(args, options = {}) {
+    const result = run([...args, '--json'], { command: 'integrate', input: prompt + '\n', ...options });
+    assert.equal(result.stderr, '');
+    for (const redacted of [root, prompt, 'ignored', 'creem_live_', 'onepay.invalid'])
+      assert.ok(!result.stdout.includes(redacted));
+    return JSON.parse(result.stdout);
+  }
+  return { root, cache, app, target, run, integrate };
 }
+
+function assertReceipt(result, framework, pricing, written) {
+  assert.equal(result.framework, framework);
+  assert.equal(result.route, '/api/rewrite');
+  assert.equal(result.mode, 'local');
+  assert.deepEqual(result.offer, pricing);
+  assert.equal(result.identity, 'browser');
+  assert.equal(result.productionReady, false);
+  assert.equal(result.executedApplication, false);
+  assert.equal(result.written, written);
+  assert.equal(result.verified, true);
+  assert.ok(result.verifiedFiles > 0);
+  assert.equal(result.acceptance.sourceMatched, true);
+  assert.equal(result.acceptance.source, 'snapshot');
+  assert.ok(result.acceptance.files.compared >= result.verifiedFiles);
+  assert.deepEqual(result.simulations, { alipay: 'passed', creem: 'passed' });
+}
+
+test('integrate --demo supports read-only preview, fresh installation and repeatable acceptance', (t) => {
+  const { root, run, integrate } = fixture(t);
+  const cwd = join(root, 'blank');
+  mkdirSync(cwd);
+  const args = ['--demo'];
+  const plan = integrate([...args, '--check'], { cwd });
+  assert.equal(plan.state, 'missing');
+  assert.equal(plan.ready, true);
+  assert.equal(plan.written, false);
+  assert.equal(plan.verified, undefined);
+  assert.equal(integrate([...args, '--verify'], { cwd, fail: true }).error.code, 'missing_copy');
+  assert.deepEqual(readdirSync(cwd), []);
+  const created = integrate(args, { cwd });
+  assertReceipt(created, 'next', sample, true);
+  assert.equal(created.bridge, true);
+  assert.deepEqual(manifest(join(cwd, 'copylab-onepay')).offer, sample);
+  assertReceipt(integrate(args, { cwd }), 'next', sample, false);
+  assertReceipt(integrate([...args, '--verify'], { cwd }), 'next', sample, false);
+  const summary = run([...args, '--verify'], { cwd, command: 'integrate' }).stdout;
+  assert.match(summary, /支付宝与 Creem 离线模拟均通过/);
+  assert.match(summary, /本次读取的源码快照/);
+  assert.match(summary, /\d+ 个文件/);
+});
+
+test('integrate compares current source, retains changed copies and accepts only explicit routes', (t) => {
+  const { app, target, integrate } = fixture(t);
+  mkdirSync(join(app, 'app/api/other'));
+  writeFileSync(join(app, 'app/api/other/route.ts'), 'export const POST = () => Response.json({});');
+  assert.equal(integrate(['--prompt', '-'], { fail: true }).error.code, 'source_blocked');
+  assert.ok(!existsSync(target));
+  const args = ['--prompt', '-', '--route', '/api/rewrite'];
+  const before = readdirSync(app, { recursive: true });
+  assertReceipt(integrate(args), 'next', offer, true);
+  assert.deepEqual(readdirSync(app, { recursive: true }), before);
+  assert.ok(!existsSync(join(target, 'paid/.env.local')));
+  assert.equal(
+    integrate(args, { input: prompt.replace('29.90', '35.00'), fail: true }).error.code,
+    'wrong_copy',
+  );
+  const business = join(app, 'business.ts');
+  writeFileSync(business, 'export const changed = true;');
+  for (const extra of [[], ['--check'], ['--verify']])
+    assert.equal(integrate([...args, ...extra], { fail: true }).error.code, 'copy_diverged');
+  assert.ok(!existsSync(join(target, 'paid/business.ts')));
+  const second = [...args, '--name', 'second'];
+  assertReceipt(integrate(second), 'next', offer, true);
+  const copied = join(target + '-second', 'paid/business.ts');
+  assert.equal(read(copied), read(business));
+  writeFileSync(copied, '// user edits');
+  assert.equal(integrate(second, { fail: true }).error.code, 'copy_diverged');
+  assert.equal(read(copied), '// user edits');
+});
+
+test('integrate rejects ambiguous flags, credentials and symlink destinations', (t) => {
+  const { app, target, integrate } = fixture(t);
+  for (const args of [
+    [],
+    ['--demo', '--client', 'cursor'],
+    ['--demo', '--check', '--verify'],
+    ['--prompt', prompt + ' creem_live_12345678901234567890'],
+  ])
+    assert.ok(integrate(args, { fail: true }).error);
+  assert.ok(!existsSync(target));
+  mkdirSync(target);
+  const args = ['--prompt', prompt];
+  assert.equal(integrate(args, { fail: true }).error.code, 'unsafe_copy');
+  symlinkSync(app, join(target, 'paid'), 'dir');
+  assert.equal(integrate(args, { fail: true }).error.code, 'unsafe_copy');
+  assert.ok(!existsSync(join(app, 'onepay')));
+});
+
+test('integrate reports and preserves a copy that fails after writing', (t) => {
+  const { app, cache, target, integrate } = fixture(t);
+  // A public key reference in the bundled template is caught during copy
+  // inspection only. No real credential or external payment system is involved.
+  const template = join(cache, 'runtime/adapter/runtime.ts');
+  writeFileSync(template, read(template) + '\n// NEXT_PUBLIC_ONEPAY_KEY\n');
+  const result = integrate(['--prompt', '-'], { fail: true });
+  assert.equal(result.error.code, 'unsafe_copy');
+  assert.ok(result.error.checks.includes('source-secrets'));
+  assert.match(result.error.message, /保留新副本/);
+  assert.equal(result.copy, 'primary');
+  assert.equal(result.written, true);
+  assert.equal(result.verified, false);
+  assert.equal(result.productionReady, false);
+  assert.equal(result.executedApplication, false);
+  assert.equal(result.acceptance, undefined);
+  assert.equal(result.simulations, undefined);
+  assert.ok(!existsSync(join(app, 'onepay')));
+  assert.deepEqual(manifest(target).offer, offer);
+  const retry = integrate(['--prompt', '-'], { fail: true });
+  assert.notEqual(retry.written, true);
+  assert.deepEqual(manifest(target).offer, offer);
+});
+
+test('stdin is bounded before trimming and credential-like routes stay private', (t) => {
+  const { app, target, integrate, run } = fixture(t);
+  for (const input of [
+    ' '.repeat(4096) + prompt,
+    Buffer.concat([Buffer.from(prompt), Buffer.from([0xff])]),
+  ]) {
+    assert.ok(integrate(['--prompt', '-'], { input, fail: true }).error);
+  }
+  const segments = ['whsec_', 'rk_live_', 'rk_test_', 'op_hook_'].map((p) => p + 'fakeexample');
+  for (const segment of segments) {
+    const path = join(app, 'app/api', segment);
+    mkdirSync(path);
+    writeFileSync(join(path, 'route.ts'), 'export const POST = () => Response.json({});');
+    const rejected = integrate(['--route', '/api/' + segment, '--prompt', '-'], { fail: true });
+    assert.ok(rejected.error);
+    assert.ok(!JSON.stringify(rejected).includes(segment));
+  }
+  const { stdout } = run(['--json'], { command: 'inspect' });
+  for (const segment of segments) assert.ok(!stdout.includes(segment));
+  assert.deepEqual(JSON.parse(stdout).routes, ['/api/rewrite']);
+  assert.ok(!existsSync(target));
+});
 
 test('a fresh demo needs no existing app or payment configuration', (t) => {
   const { root, run } = fixture(t);
@@ -164,7 +313,7 @@ for (const framework of ['express', 'hono']) {
     framework +
       ' portable CLI supports discovery, read-only quotes, creation and verification from JSON',
     (t) => {
-      const { root, cache } = fixture(t);
+      const { root, cache, integrate } = fixture(t);
       const project = join(root, framework);
       const target = project + '-onepay';
       cpSync(new URL('../../example/' + framework + '/', import.meta.url), project, {
@@ -200,12 +349,19 @@ for (const framework of ['express', 'hono']) {
       assert.equal(created.mode, 'local');
       assert.deepEqual(created.offer, preflight.offer);
       assert.equal(call(['verify'], paid).verifiedFiles, created.verifiedFiles);
+      const integration = ['--prompt', '-'];
+      assertReceipt(integrate(integration, { cwd: project }), framework, offer, false);
+      const fresh = integrate([...integration, '--name', 'second'], { cwd: project });
+      assertReceipt(fresh, framework, offer, true);
+      assert.equal(fresh.bridge, framework === 'express');
       assert.match(read(join(paid, 'server.mjs')), /onePayGuard\(/);
       assert.ok(!read(join(project, 'server.mjs')).includes('onePayGuard'));
       assert.ok(!existsSync(join(paid, 'onepay/lib/sandbox')));
       if (created.bridge)
         assert.match(read(join(paid, 'public/index.html')), /bridge\.js" data-route="\/api\/rewrite"/);
       writeFileSync(join(paid, 'onepay/runtime.mjs'), '// changed');
+      assert.ok(integrate(integration, { cwd: project, fail: true }).error);
+      assert.equal(read(join(paid, 'onepay/runtime.mjs')), '// changed');
       assert.ok(call(['verify'], paid, true).error);
       assert.ok(call(args, project, true).error);
     },

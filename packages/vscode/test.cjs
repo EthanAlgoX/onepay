@@ -46,7 +46,15 @@ function fixture(t) {
   const commands = new Map(),
     state = new Map(),
     secret = new Map();
-  const ui = { inputs: [], denied: new Set(), dialogs: [], errors: [], cloud: false };
+  const ui = {
+    inputs: [],
+    denied: new Set(),
+    dialogs: [],
+    errors: [],
+    picks: [],
+    secretReads: 0,
+    cloud: false,
+  };
   const host = {
     commands: { registerCommand: (id, action) => commands.set(id, action) },
     env: {},
@@ -60,7 +68,10 @@ function fixture(t) {
         assert.equal(options.validateInput(answer), undefined);
         return answer;
       },
-      showQuickPick: async (items) => items.find((i) => i.cloud === ui.cloud),
+      showQuickPick: async (items) => {
+        ui.picks.push(items.map((item) => item.label));
+        return items.find((i) => ('route' in i ? i.route === ui.route : i.cloud === ui.cloud));
+      },
       withProgress: async (options, run) => run(),
       showWarningMessage: async (title, options, action) => {
         ui.dialogs.push([title, options.detail]);
@@ -74,7 +85,10 @@ function fixture(t) {
   register(host, {
     globalState: { get: (k) => state.get(k), update: async (k, v) => state.set(k, v) },
     secrets: {
-      get: async (k) => secret.get(k),
+      get: async (k) => {
+        ui.secretReads++;
+        return secret.get(k);
+      },
       store: async (k, v) => secret.set(k, v),
       delete: async (k) => secret.delete(k),
     },
@@ -89,7 +103,7 @@ function fixture(t) {
     try {
       assert.ok(!existsSync(marker));
       assert.deepEqual(readFileSync(join(input, 'app/api/rewrite/route.ts')), original);
-      assert.ok(!JSON.stringify([ui.dialogs, ui.errors, Array.from(state)]).includes(apiKey));
+      assert.ok(!JSON.stringify([ui.picks, ui.dialogs, ui.errors, Array.from(state)]).includes(apiKey));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -115,7 +129,8 @@ test('VSIX contains only the allowlisted runtime and metadata and rebuilds byte-
     ].sort(),
   );
   assert.deepEqual(JSON.parse(await archive.file('extension/package.json').async('string')), manifest);
-  assert.match(await archive.file('extension.vsixmanifest').async('string'), /Id="onepay-connect"/);
+  const vsix = await archive.file('extension.vsixmanifest').async('string');
+  assert.ok(vsix.includes('Id="onepay-connect" Version="' + manifest.version + '"'));
 });
 
 test('rejects remote HTTP, non-origin URLs, credentials, routes and workspace executables', () => {
@@ -133,19 +148,31 @@ test('rejects remote HTTP, non-origin URLs, credentials, routes and workspace ex
     assert.equal(valid.origin(u), true);
   assert.ok(!valid.prompt(local + apiKey));
   assert.ok(!valid.key('op_live_' + randomBytes(32).toString('hex')));
-  assert.ok(!valid.route('/api/../test'));
+  for (const path of [
+    '/api/../test',
+    null,
+    ['x'],
+    '',
+    '/api/' + apiKey,
+    '/api/ghp_' + 'a'.repeat(16),
+    '/api/sk_live_' + 'x'.repeat(14),
+    '/api/' + 'x'.repeat(40),
+    '/api/x?key=123',
+  ])
+    assert.equal(valid.route(path), false);
   assert.ok(!valid.folder('../app'));
   assert.throws(() => checkedTools({ repo, node: binary }, [repo]), /工作区外/);
 });
 
-test('allows long application names and CopyLab but isolates all CLI code from multi-root workspaces', () => {
+test('allows long application names and bundled apps but isolates all CLI code from multi-root workspaces', () => {
   const tools = { repo, node: binary };
   assert.ok(valid.folder('onepay-' + 'a'.repeat(40)));
   assert.ok(valid.folder('simple-app-nextjs-saas-subscription-demo-web'));
   assert.ok(!valid.folder('app-' + apiKey));
   assert.ok(!valid.prompt('a'.repeat(40)));
   const demo = join(repo, 'example', 'copylab');
-  assert.equal(checkedTools(tools, [demo]).repo, repo);
+  for (const name of ['copylab', 'express', 'hono'])
+    assert.equal(checkedTools(tools, [join(repo, 'example', name)]).repo, repo);
   assert.throws(() => checkedTools(tools, [demo, join(repo, 'lib')]), /工作区外/);
 });
 
@@ -169,21 +196,28 @@ test('trust, local workspace and tool confirmation are all required', async (t) 
 });
 
 test('actual CLI shows preflight before writing, pins route, refuses overwrite and never loads app scripts', async (t) => {
-  const { dir, invoke, ui } = fixture(t);
+  const { dir, host, invoke, ui } = fixture(t);
   const output = join(dir, 'Demo');
   ui.denied.add('生成新副本');
-  await invoke('connect', binary, local, '', 'Demo');
+  await invoke('connect', binary, local, 'Demo');
   assert.deepEqual(ui.errors, []);
   assert.ok(!existsSync(output));
   assert.match(ui.dialogs.at(-1)[1], /POST \/api\/rewrite.*每包 20 次.*19\.90.*4\.99/s);
   ui.denied.clear();
-  await invoke('connect', local, '/api/rewrite', 'Demo');
+  await invoke('connect', local, 'Demo');
   assert.deepEqual(ui.errors, []);
   const file = join(output, 'onepay/manifest.json');
   const result = JSON.parse(readFileSync(file, 'utf8'));
   assert.equal(result.binding, 'local');
-  await invoke('connect', local, '', 'Demo');
-  assert.match(ui.errors[0], /目录/);
+  assert.match(ui.dialogs.at(-1)[1].detail, /静态验证通过 [1-9]\d* 个接入文件/);
+  await invoke('connect', local, 'Demo');
+  assert.match(ui.errors.pop(), /目录/);
+  host.workspace.workspaceFolders[0].uri.fsPath = output;
+  await invoke('connect');
+  assert.match(ui.errors.pop(), /验证已有副本/);
+  await invoke('verify');
+  assert.deepEqual(ui.errors, []);
+  assert.match(ui.dialogs.at(-1)[1].detail, /POST \/api\/rewrite.*验证通过/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), result);
 });
 
@@ -223,18 +257,18 @@ test('loopback cloud confirmation, SecretStorage, monthly plan matching and key 
   assert.equal(reads, 0);
   ui.cloud = true;
   ui.denied.add('开始预检');
-  await invoke('connect', monthly, '', 'Cloud');
+  await invoke('connect', monthly, 'Cloud');
   assert.equal(reads, 0);
   assert.ok(ui.dialogs.at(-1)[1].includes(origin));
   ui.denied.clear();
   remoteId = 'prj_default';
-  await invoke('connect', monthly, '', 'Cloud');
+  await invoke('connect', monthly, 'Cloud');
   assert.match(ui.errors.pop(), /编号/);
   remoteId = id;
-  await invoke('connect', local, '', 'Cloud');
+  await invoke('connect', local, 'Cloud');
   assert.match(ui.errors.pop(), /计费周期/);
   assert.ok(!existsSync(join(dir, 'Cloud')));
-  await invoke('connect', monthly, '', 'Cloud');
+  await invoke('connect', monthly, 'Cloud');
   assert.deepEqual(ui.errors, []);
   assert.equal(reads, 4);
   assert.match(ui.dialogs.at(-2)[1], /每月 20 次.*微信支付/s);
@@ -248,4 +282,98 @@ test('loopback cloud confirmation, SecretStorage, monthly plan matching and key 
   }
   await invoke('clearProject');
   assert.equal(secret.size, 0);
+});
+
+test('read-only discovery, cancellation and explicit selection among multiple static POST routes', async (t) => {
+  const { dir, input, ui, invoke } = fixture(t);
+  cpSync(join(input, 'app/api/rewrite'), join(input, 'app/api/other'), { recursive: true });
+  await invoke('inspect', binary);
+  assert.deepEqual(ui.errors, []);
+  assert.match(ui.dialogs.at(-1)[1].detail, /Next\.js.*POST \/api\/other.*POST \/api\/rewrite/s);
+  assert.equal(ui.picks.length, 0);
+  await invoke('connect');
+  assert.deepEqual(ui.picks, [['POST /api/other', 'POST /api/rewrite']]);
+  assert.deepEqual(readdirSync(dir), ['Copy Lab']);
+  assert.deepEqual(ui.errors, []);
+  ui.route = '/api/other';
+  await invoke('connect', local, 'Multi');
+  assert.deepEqual(ui.errors, []);
+  const manifest = JSON.parse(readFileSync(join(dir, 'Multi/onepay/manifest.json'), 'utf8'));
+  assert.equal(manifest.route, ui.route);
+  assert.equal(ui.secretReads, 0);
+});
+
+test('unsafe paths never reach prompts, and a project with no eligible entry gets a recovery hint', async (t) => {
+  const { dir: parent, input, ui, host, invoke } = fixture(t);
+  const copy = join(parent, 'Unsafe');
+  cpSync(input, copy, { recursive: true });
+  host.workspace.workspaceFolders[0].uri.fsPath = copy;
+  const dir = join(copy, 'app/api');
+  const dangerous = join(dir, apiKey);
+  cpSync(join(dir, 'rewrite'), dangerous, { recursive: true });
+  await invoke('inspect', binary);
+  assert.match(ui.errors.pop(), /疑似凭据/);
+  rmSync(dangerous, { recursive: true });
+  writeFileSync(join(dir, 'rewrite/route.ts'), 'export async function GET() {}');
+  await invoke('connect');
+  assert.match(ui.errors.pop(), /POST.*route\.ts/);
+  assert.deepEqual(ui.picks, []);
+  assert.equal(ui.secretReads, 0);
+});
+
+for (const name of ['express', 'hono']) {
+  test(
+    name + ' is local only and verified statically, including a later check for changes',
+    async (t) => {
+      const { dir, host, ui, invoke } = fixture(t);
+      const root = host.workspace.workspaceFolders[0].uri;
+      root.fsPath = join(dir, name);
+      cpSync(join(repo, 'example', name), root.fsPath, {
+        recursive: true,
+        filter: (p) => !p.includes('node_modules'),
+      });
+      const main = join(root.fsPath, 'server.mjs');
+      const sentinel =
+        "\nimport {writeFileSync} from 'node:fs'; writeFileSync(" +
+        JSON.stringify(join(dir, 'executed')) +
+        ",'x');";
+      const original = readFileSync(main, 'utf8') + sentinel;
+      writeFileSync(main, original);
+      ui.cloud = true;
+      await invoke('connect', binary, local, 'Local');
+      assert.deepEqual(ui.errors, []);
+      assert.match(ui.dialogs.at(-2)[1], /仅支持本地模拟/);
+      assert.match(ui.dialogs.at(-2)[1], new RegExp(name + ' · POST /api/rewrite', 'i'));
+      assert.deepEqual(ui.picks, []);
+      assert.equal(readFileSync(main, 'utf8'), original);
+      root.fsPath = join(dir, 'Local');
+      const manifest = JSON.parse(readFileSync(join(root.fsPath, 'onepay/manifest.json'), 'utf8'));
+      assert.equal(manifest.binding, 'local');
+      assert.equal(manifest.framework, name);
+      await invoke('verify');
+      assert.deepEqual(ui.errors, []);
+      assert.match(
+        ui.dialogs.at(-1)[1].detail,
+        new RegExp('静态验证通过 ' + Object.keys(manifest.checks).length + ' 个接入文件'),
+      );
+      const config = join(root.fsPath, 'onepay/config.mjs');
+      writeFileSync(config, '// changed');
+      await invoke('verify');
+      assert.match(ui.errors.pop(), /验证失败.*manifest\.json/);
+      assert.equal(readFileSync(config, 'utf8'), '// changed');
+      assert.equal(ui.secretReads, 0);
+    },
+  );
+}
+
+test('workspace change after preflight prevents the approved write', async (t) => {
+  const { dir, host, ui, invoke } = fixture(t);
+  const confirm = host.window.showWarningMessage;
+  host.window.showWarningMessage = async (...args) => {
+    if (args[2] === '生成新副本') host.workspace.workspaceFolders[0].uri.fsPath = dir;
+    return confirm(...args);
+  };
+  await invoke('connect', binary, local, 'Cancelled');
+  assert.match(ui.errors.pop(), /目录已变更/);
+  assert.ok(!existsSync(join(dir, 'Cancelled')));
 });

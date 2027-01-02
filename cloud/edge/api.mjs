@@ -433,7 +433,7 @@ export async function handle(
       return json({
         ok: true,
         version: '0.8.0',
-        release: '2.0.0',
+        release: '2.1.0',
         mode: 'test',
         planMode: 'mock',
         storage: 'd1',

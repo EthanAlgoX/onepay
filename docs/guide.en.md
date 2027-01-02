@@ -1,12 +1,12 @@
 # OnePay developer guide
 
-[Quick start](../README.en.md#quick-start) · [简体中文](../README.md) · [Interactive tutorial](https://ethanalgox.github.io/onepay/)
+[Set up in English](https://onepay.runs-at.dev/en/start) · [中文接入页](https://onepay.runs-at.dev/start) · [Quick start](../README.en.md#quick-start) · [简体中文](../README.md) · [Interactive tutorial](https://ethanalgox.github.io/onepay/)
 
 Use the public beta or the local workbench to test billing without charging anyone. The provider sandbox and live Creem integration are separate, opt-in workflows. Examples use Node.js 22.13+ and npm. Run commands from the OnePay repository root unless the steps say otherwise.
 
 | Task | Jump to |
 | --- | --- |
-| Add billing to an existing app | [Coding assistant](../README.en.md#connect-an-ai-coding-tool) · [Cloud project](#connect-an-existing-app-with-one-prompt) · [Command line](#command-line) |
+| Add billing to an existing app | [One-command setup](#generate-a-local-copy) · [VS Code](#use-vs-code-or-python) · [Coding assistant](../README.en.md#connect-an-ai-coding-tool) · [Cloud project](#bind-a-public-beta-project) |
 | Try a purchase | [Phone demo](#try-it-on-your-phone) · [Next.js workbench](#try-the-nextjs-workbench) · [Checkout behavior](#what-happens-at-checkout) |
 | Manage a hosted project | [Public beta](#try-the-public-beta) · [Monthly subscriptions](#try-a-monthly-subscription-with-wechat-pay) · [Usage](#see-which-credits-customers-use) · [Referrals](#refer-a-merchant) |
 | Run your own service | [Portal](#start-the-portal) · [API demo](#run-the-api-demo) · [Docker](#self-host-the-simulator) · [Operator demo](#watch-a-developer-and-an-operator-work-together) |
@@ -18,7 +18,7 @@ Use the public beta or the local workbench to test billing without charging anyo
 
 Sign in again when switching domains. Bookmarks to a project in the setup guide, usage report or console reopen that project after sign-in. If your account has no access, choose one of your projects or create your first one. You can also start on [developer plans](https://onepay.runs-at.dev/plans), choose **免费注册** and return to plans after registration.
 
-The static mirror `onepay.sitey.my` serves only the home page, pricing calculator and AI tool guides. Its initial term ends **February 1, 2027**. Only this mirror requires monthly renewal.
+The static mirror `onepay.sitey.my` serves public pages. For project management and API calls, use the test service. Its initial term ends **February 1, 2027**. Only this mirror requires monthly renewal.
 
 Run `npm run site:build` to export the same public components to `build/marketing/`. See [hosting and domain setup](../deploy/marketing/README.md) for local checks and renewal details.
 
@@ -96,8 +96,14 @@ Use **API 调试** to inspect your project's settings, a customer balance or rec
 
 ### Use VS Code or Python
 
-- **VS Code**. [Build and install the extension](../packages/vscode) from this repository. Open a trusted TypeScript Next.js App Router project and run **OnePay: 一句话接入模拟收费**. Review the endpoint and offer before generating a separate project copy. Local mode needs no account. Cloud mode keeps the project credential in the editor's SecretStorage.
-- **Python 3.9+**. Run `python3 -m pip install ./packages/python` from the repository root. Open **接入应用 → Python SDK** in the [guide](https://onepay.runs-at.dev/developer). Run the read-only sample on your server before trying [reservations, checkout and refunds](../packages/python).
+**VS Code 1.85+ on desktop**
+
+1. Download `onepay-connect-0.2.0.vsix` from [v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0). [Verify the files](#verify-the-downloads), then choose **Install from VSIX** in the Extensions view. The extension also needs a trusted local checkout of OnePay. Run `npm ci` in that repository with Node.js 22.13+.
+2. Open a trusted app folder on your computer. Run **OnePay: 检查项目与 POST 路由** to inspect eligible routes. Select the OnePay repository and Node executable when prompted.
+3. Run **OnePay: 一句话接入模拟收费**, choose the endpoint and enter the offer. Review the destination, prices and route before confirming. Next.js App Router with TypeScript, Express 5 and Hono 4 support local simulation. Next.js also supports cloud testing, with project credentials stored in VS Code SecretStorage.
+4. Open the new copy and run **OnePay: 验证已有副本** to check the integration manifest. For a source comparison and two offline payment simulations, use the [portable CLI](#generate-a-local-copy) to generate and verify its own copy. See [extension setup](../packages/vscode) for supported layouts.
+
+**Python 3.9+** Run `python3 -m pip install ./packages/python` from the repository root. Open **接入应用 → Python SDK** in the [guide](https://onepay.runs-at.dev/developer). Run the read-only sample on your server before trying [reservations, checkout and refunds](../packages/python).
 
 [![A server-side Python example for project, credit and usage checks](images/developer-python.png)](../packages/python)
 
@@ -142,7 +148,34 @@ Changing or resetting your password signs this email account out on every device
 
 ### Generate a local copy
 
-[Configure the dedicated MCP server](../packages/mcp/README.md#一句话改造已有项目) with a trusted Next.js project and a new output path. Ask your assistant to run `onepay_check_connect` first. If it reports `ready: true`, call `onepay_connect` with the same pricing prompt to generate a separate copy. Both tools take only the prompt. The guide sets `ONEPAY_CONNECT_PROJECT_ID` so that a key belonging to a different project is rejected even if prices match. You can also run the same workflow from the OnePay repository.
+Open [English setup](https://onepay.runs-at.dev/en/start) or [中文接入页](https://onepay.runs-at.dev/start). Choose **Try CopyLab** or **My project**, enter a [one-time offer](quotes.md#english-quick-reference) and copy the command. You need Node.js 22.13+ and npm. No account, API key or payment login is required.
+
+For a first run, open an empty directory and try this command.
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz integrate --demo --prompt "Give each user 3 free uses, then 20 credits for CNY 19.90 via Alipay or USD 4.99 via Creem." --json
+```
+
+Review `copylab-onepay/paid/onepay/README.md` and the app's code and scripts. For your own Next.js, Express 5 or Hono 4 app, run the command at the app root. Remove `--demo` and add `--route /api/rewrite` with your POST path if several routes qualify. An app named `my-app` gets a sibling copy in `../my-app-onepay/paid`.
+
+| Action | What to expect |
+| --- | --- |
+| Append `--check` | Preview prices and route without creating files. |
+| Run `integrate` | Create a copy, compare its files against the expected output from the source and simulate both channels in memory. |
+| Append `--verify` | Recheck an existing copy from the original directory without writing. |
+| Repeat after a change | Existing copies are preserved. Review differences, then add `--name second` to create a new copy. |
+
+Paste the JSON output back into **Check your result** with the same settings. The page checks the fields you paste. It cannot authenticate their origin. Look for `acceptance.sourceMatched: true` and `passed` for both Alipay and Creem. If `bridge` is false, add your own checkout UI for HTTP 402. The CLI never starts your app or charges anyone. Test the app separately before relying on its behavior.
+
+### Verify the downloads
+
+The short URL tracks the current CLI. For a fixed release, download `cli.tgz`, `onepay-connect-0.2.0.vsix` and `SHA256SUMS` from [v2.1.0](https://github.com/EthanAlgoX/onepay/releases/tag/v2.1.0) into one empty folder. Run `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux. Confirm both files report `OK`. To install CLI 2.1.0, run `npm install -g ./cli.tgz` and replace `npx https://onepay.runs-at.dev/cli.tgz` above with `onepay`. Checkout components and SDKs use the [v2.0.0 release](https://github.com/EthanAlgoX/onepay/releases/tag/v2.0.0) and its own checksums.
+
+### Use an assistant or the source checkout
+
+The portable CLI's `init --client codex` and other client workspaces keep the two [Connect tools](../packages/mcp/README.md#一句话改造已有项目). Ask your assistant to run `onepay_check_connect` first. If it reports `ready: true`, call `onepay_connect` with the same pricing prompt to generate a separate copy. For one-step acceptance and optional recovery, configure the [source workflow server](agent-repair.md) and use `onepay_integrate`. Its `structuredContent` has the same receipt format as the CLI's `integrate --json`.
+
+You can also run Connect from the OnePay repository.
 
 ```sh
 npm ci
@@ -152,9 +185,9 @@ npm run onepay -- connect '每人终身免费 1 次，每包 20 次，国内支�
 
 This command creates a local-only copy. It grants one free use, then offers 20 credits for CNY 19.90 or USD 4.99. Review the generated copy before starting it.
 
-**For monthly plans or WeChat Pay**, use [`connect --cloud`](connect.md) with a matching Sites project. Copy the project's pricing prompt and configure `ONEPAY_CLOUD_URL` and `ONEPAY_CLOUD_KEY` on your server. Connect checks the billing period, enabled channels, trial, allowance and both prices. It pins the generated copy to that project and service origin.
+**For monthly plans, WeChat Pay or Stripe**, use [`connect --cloud`](connect.md) with a matching Sites project. Copy the project's pricing prompt and configure `ONEPAY_CLOUD_URL` and `ONEPAY_CLOUD_KEY` on your server. Connect checks the billing period, enabled channels, trial, allowance and both prices. It pins the generated copy to that project and service origin.
 
-| What you can do in 0.8 | How to try it |
+| Operator and test merchant workflows | How to try it |
 | --- | --- |
 | Host an invite-only beta | [Run the HTTPS gateway and initialize an independent operator account](../deploy/beta/README.md) |
 | Pay a test invoice online | [Configure a dedicated Creem test catalog and verify receipts](fee-checkout.md) |
@@ -375,7 +408,7 @@ Use a private browser window for a fresh demo identity.
 
 ## Add billing to a Next.js app
 
-Pick one of the three methods below. The example grants one free use per user, then offers 20 credits for ¥19.90 or US$4.99. Keep the Chinese wording and change the numbers to experiment.
+Pick one of the three methods below. The example grants one free use per user, then offers 20 credits for ¥19.90 or US$4.99. Change the numbers to experiment, or try an [English pricing sentence](quotes.md#english-quick-reference).
 
 ### Coding agent
 

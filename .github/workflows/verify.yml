@@ -34,6 +34,10 @@ jobs:
           cd "$(mktemp -d)"
           npx --offline --yes --package="$GITHUB_WORKSPACE/build/$archive" onepay init --demo
           test -f copylab-onepay/paid/onepay/manifest.json
+          cd "$(mktemp -d)"
+          quote="Give each user 3 free uses, then 20 credits for CNY 19.90 via Alipay or USD 4.99 via Creem."
+          npx --offline --yes --package="$GITHUB_WORKSPACE/build/$archive" onepay integrate --demo --prompt "$quote" --json
+          npx --offline --yes --package="$GITHUB_WORKSPACE/build/$archive" onepay integrate --demo --prompt "$quote" --verify --json
       - name: Python client, offline WeChat fixtures and VS Code extension
         run: |
           npm run test:python
@@ -119,6 +123,7 @@ jobs:
           node tests-v4/marketing-static.mjs http://127.0.0.1:5197
           node tests-v4/english-browser.mjs http://127.0.0.1:5197 --static
           node tests-v4/marketplace-browser.mjs http://127.0.0.1:5197 --static
+          node tests-v4/quick-start-browser.mjs http://127.0.0.1:5197 --static
       - name: Next.js workbench and generated application
         run: |
           npm run check

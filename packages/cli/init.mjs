@@ -1,13 +1,5 @@
 #!/usr/bin/env node
-import {
-  cpSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, lstatSync, mkdirSync, readSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
@@ -28,12 +20,16 @@ import {
 import { version } from './package.json';
 import { runReadiness } from '../../bin/readiness-core.mjs';
 import { runRelay } from '../../bin/webhook-relay.mjs';
+import { portableIntegration } from '../mcp/workflow-core.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runtime = join(root, 'runtime');
 const jsonMode = process.argv.slice(2).includes('--json');
 const outputJSON = (data) => console.log(JSON.stringify(data));
 const usage = `OnePay ${version} · 仅本地模拟 · 不会扣款
+onepay integrate --demo             生成 CopyLab 副本、比对源码并演练双渠道
+onepay integrate --prompt '${prompt}'    在原项目运行，一步生成并验收
+onepay integrate --prompt - --json  从标准输入读取报价。加 --check 只预检，--verify 仅复验
 onepay init                         在 Next.js、Express 或 Hono 项目根目录选择接入方式
 onepay init --client codex          为 cursor / claude / codex / gemini 创建工作区
 onepay init --prompt '${prompt}'    直接生成副本
@@ -45,6 +41,27 @@ onepay readiness [--production] [--json]  只读检查原项目或副本
 onepay webhook [--demo] [--once]   运行商户 Webhook 转发器
 可加 --route /api/rewrite 选定接口，--name demo2 为输出目录加后缀。
 已有项目的输出位于项目同级的 <项目名>-onepay 目录。不会运行原项目脚本。`;
+
+function readQuote() {
+  // Bound stdin before decoding, including leading whitespace and trailing newlines.
+  const bytes = Buffer.alloc(4097);
+  let length = 0;
+  while (length < bytes.length) {
+    const count = readSync(0, bytes, length, bytes.length - length, null);
+    if (!count) break;
+    length += count;
+  }
+  const hint = '请通过标准输入提供一条 1000 字符以内的 UTF-8 定价指令。';
+  requireThat(length < bytes.length, hint);
+  let raw;
+  try {
+    raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, length)).trim();
+  } catch {
+    throw new SetupError(hint);
+  }
+  requireThat(raw && raw.length <= 1000, hint);
+  return raw;
+}
 
 function options() {
   let parsed;
@@ -59,6 +76,7 @@ function options() {
         prompt: { type: 'string' },
         demo: { type: 'boolean' },
         check: { type: 'boolean' },
+        verify: { type: 'boolean' },
         json: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -72,15 +90,22 @@ function options() {
   requireThat(keys.length === new Set(keys).size, usage);
   if (flags.help || flags.version) return flags;
   const [command = 'init'] = positionals;
-  requireThat(positionals.length <= 1 && ['init', 'inspect', 'verify'].includes(command), usage);
+  requireThat(
+    positionals.length <= 1 && ['init', 'integrate', 'inspect', 'verify'].includes(command),
+    usage,
+  );
   flags.command = command;
-  if (command !== 'init') {
+  if (command !== 'init' && command !== 'integrate') {
     requireThat(
       keys.every((k) => k === 'json'),
       usage,
     );
     return flags;
   }
+  requireThat(
+    command === 'integrate' ? !flags.client && !(flags.check && flags.verify) : !flags.verify,
+    usage,
+  );
   requireThat(flags.client === undefined || Object.hasOwn(clients, flags.client), usage);
   requireThat(
     flags.name === undefined || /^[a-z0-9][a-z0-9-]{0,31}$/.test(flags.name),
@@ -90,16 +115,17 @@ function options() {
     flags.route === undefined || validRoute(flags.route),
     '请指定静态 POST 接口，例如 --route /api/rewrite。',
   );
-  requireThat(flags.prompt === undefined || flags.prompt.trim().length > 0, usage);
+  requireThat(
+    flags.prompt === undefined || (flags.prompt.trim().length > 0 && flags.prompt.length <= 1000),
+    usage,
+  );
   requireThat(!flags.client || !(flags.prompt || flags.check || flags.json), usage);
   requireThat(
-    !(flags.check || flags.json) || flags.prompt || flags.demo,
+    !(flags.check || flags.json || command === 'integrate') || flags.prompt || flags.demo,
     '请明确提供 --prompt 或 --demo，智能体可用 --prompt - 从标准输入读取。',
   );
   if (flags.prompt === '-') {
-    const raw = readFileSync(0, 'utf8').trim();
-    requireThat(raw && raw.length <= 1000, '请通过标准输入提供一条定价指令。');
-    flags.prompt = raw;
+    flags.prompt = readQuote();
     flags.stdin = true;
   }
   return flags;
@@ -195,6 +221,41 @@ async function configure(tool, folder, { project, output, route }, demo) {
   console.log('确认生成后请审阅副本 ' + output);
 }
 
+function integrate(flags, project, folder) {
+  process.chdir(runtime);
+  const result = portableIntegration({
+    project,
+    folder,
+    route: flags.route,
+    prompt: flags.prompt || prompt,
+    check: flags.check,
+    verify: flags.verify,
+    adapters: join(runtime, 'adapter'),
+  });
+  if (result.error) {
+    process.exitCode = 1;
+    if (flags.json) return outputJSON(result);
+    return console.error(result.error.message);
+  }
+  if (flags.json) return outputJSON(result);
+  const { free, pack, cny, usd } = result.offer;
+  console.log('OnePay ' + version + ' · 本地模拟 · ' + result.framework + ' · POST ' + result.route);
+  console.log(
+    `免费 ${free} 次 · 每包 ${pack} 次 · 支付宝 ¥${(cny / 100).toFixed(2)} · Creem US$${(usd / 100).toFixed(2)}`,
+  );
+  if (!result.bridge) console.log('请手动接入前端付费入口。');
+  console.log('副本路径 · ' + join(folder, 'paid'));
+  if (flags.check) return console.log('预检通过，未写入。去掉 --check 运行完整验收。');
+  console.log(
+    (result.written ? '已生成副本' : '已复验已有副本，未写入') +
+      ' · 与本次读取的源码快照比对通过（' +
+      result.acceptance.files.compared +
+      ' 个文件）',
+  );
+  console.log('支付宝与 Creem 离线模拟均通过。请先阅读副本中的 onepay/README.md。');
+  console.log(result.nextStep);
+}
+
 async function main() {
   if (process.argv[2] === 'readiness')
     return runReadiness(process.argv.slice(3), join(runtime, 'adapter'));
@@ -236,6 +297,7 @@ async function main() {
     basename(cwd) && [project, folder, process.execPath].every(safeAgentPath),
     '请选择不含变量或疑似凭据的项目目录。',
   );
+  if (flags.command === 'integrate') return integrate(flags, project, folder);
   requireThat(
     !lstatSync(folder, { throwIfNoEntry: false }),
     '输出目录已存在，未覆盖。请用 --name demo2 指定新名称。',

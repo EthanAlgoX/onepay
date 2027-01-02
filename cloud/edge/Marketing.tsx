@@ -57,7 +57,9 @@ export function ProductLink({ href, ...props }: ComponentProps<'a'> & { href: st
   const url =
     !origin || href === '/'
       ? href
-      : /^\/(pricing|marketplace|integrations|en(?:\/(?:pricing|marketplace))?)(#|$)/.test(href)
+      : /^\/(pricing|marketplace|start|integrations|en(?:\/(?:pricing|marketplace|start))?)(#|$)/.test(
+            href,
+          )
         ? href.replace(/^\/[^#]+/, '$&/')
         : origin + href;
   return <a {...props} href={url} />;
@@ -75,11 +77,12 @@ function Logo() {
 export function Header({
   current,
 }: {
-  current: 'home' | 'pricing' | 'marketplace' | 'integrations' | 'docs';
+  current: 'home' | 'pricing' | 'marketplace' | 'start' | 'integrations' | 'docs';
 }) {
   const [open, setOpen] = useState(false);
   const en = useContext(English);
-  const slug = current === 'pricing' || current === 'marketplace' ? '/' + current : '';
+  const slug =
+    current === 'pricing' || current === 'marketplace' || current === 'start' ? '/' + current : '';
   const alternate = en ? slug || '/' : '/en' + slug;
   return (
     <header
@@ -135,7 +138,10 @@ export function Header({
           </a>
         </nav>
         <div className="mk-sign">
-          {(current === 'home' || current === 'pricing' || current === 'marketplace') && (
+          {(current === 'home' ||
+            current === 'pricing' ||
+            current === 'marketplace' ||
+            current === 'start') && (
             <ProductLink
               className="mk-lang"
               lang={en ? 'zh-CN' : 'en'}
@@ -299,11 +305,12 @@ function Landing() {
                 : '告诉 AI 免费次数和售价，给现有项目加上付费墙。用户购买次数包或月订阅后，就能继续刚才的任务。'}
             </p>
             <div className="mk-buttons">
-              <ProductLink className="mk-action" href={en ? '/en#checkout' : '/demo'}>
-                <Icon name="play" /> {en ? 'Try checkout' : '体验模拟收银台'}
+              <ProductLink className="mk-action" href={en ? '/en/start' : '/start'}>
+                <Icon name="prompt" />
+                {en ? 'Get started' : '生成接入命令'}
               </ProductLink>
-              <ProductLink className="mk-action mk-light" href={en ? '/en/pricing' : '/pricing'}>
-                {en ? 'See pricing' : '查看定价'}
+              <ProductLink className="mk-action mk-light" href={en ? '/en#checkout' : '/demo'}>
+                <Icon name="play" /> {en ? 'Try checkout' : '体验模拟收银台'}
               </ProductLink>
             </div>
             <div className="mk-safe">
@@ -741,7 +748,7 @@ export function ProductPage({
   children,
 }: {
   english: boolean;
-  current: 'home' | 'pricing' | 'marketplace';
+  current: 'home' | 'pricing' | 'marketplace' | 'start';
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -764,6 +771,9 @@ export function ProductPage({
             </ProductLink>
             <ProductLink href={english ? '/en/pricing' : '/pricing'}>
               {english ? 'Pricing' : '公开定价'}
+            </ProductLink>
+            <ProductLink href={english ? '/en/start' : '/start'}>
+              {english ? 'Quick start' : '一句话接入'}
             </ProductLink>
             <ProductLink href="/developer">{english ? 'Setup wizard' : '接入向导'}</ProductLink>
             <ProductLink href="/deploy">{english ? 'Self-host' : '自助部署'}</ProductLink>
