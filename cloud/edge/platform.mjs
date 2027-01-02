@@ -21,6 +21,8 @@ import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
 import { explore } from './explorer.mjs';
+import { diagnose } from './diagnostics.mjs';
+import { merchantHooks, relayRoute } from './webhooks.mjs';
 import { emailRoute, emailUser } from './email.mjs';
 import { getStore, bindStore, removeStore, reviewStore } from './store.mjs';
 
@@ -238,6 +240,7 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
+    if (path.startsWith('/v1/webhooks/')) return json(await relayRoute(request, db, url));
     if (path.startsWith('/account/')) return await emailRoute(request, db, { ...config, hostedId });
     if (!path.startsWith('/console/') && !path.startsWith('/ops-api/'))
       return await handle(request, db, undefined, parsePrompt, rewrite, config.serviceGrants);
@@ -266,6 +269,15 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
     if (path === '/console/analytics') {
       if (post) fail(405, 'method_not_allowed', '经营分析仅支持查询。');
       return json(await merchantAnalytics(db, owner));
+    }
+    const tools = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks)$/);
+    if (tools) {
+      const data = post ? await body(request) : undefined;
+      if (tools[2] === 'webhooks')
+        return json(await merchantHooks(db, url.origin, owner, tools[1], data));
+      if (!post) fail(405, 'method_not_allowed', '请使用 POST 请求。');
+      fields(data, []);
+      return json(await diagnose(db, url.origin, owner, tools[1]));
     }
     const explorer = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/explore$/);
     if (explorer) {

@@ -90,7 +90,22 @@ async function body(request, form = false) {
     fail(400, 'invalid_json', '无效的 JSON。');
   }
 }
-async function projectOp(db, origin, where, params, operation, authByKey = false) {
+function projectOp(db, origin, where, params, operation, authByKey = false) {
+  return stateOp(
+    db,
+    where,
+    params,
+    (state, row) => {
+      const project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
+      return operation(createBook(project, state, origin), project, row, state);
+    },
+    authByKey,
+  );
+}
+
+// Relay leases use this primitive directly. They cannot expire reservations
+// or perform any other business operation as a side effect of polling.
+export async function stateOp(db, where, params, operation, authByKey = false) {
   // Authenticate again after each lost race, including changes to the key or project status.
   for (let attempt = 0; attempt < 8; attempt++) {
     const row = await db
@@ -101,10 +116,8 @@ async function projectOp(db, origin, where, params, operation, authByKey = false
       if (authByKey) denied();
       missing();
     }
-    const state = JSON.parse(row.state),
-      project = dto({ ...row, blocked: state.operatorBlocked, feeBps: state.feeBps });
-    const book = createBook(project, state, origin);
-    const result = await operation(book, project, row, state);
+    const state = JSON.parse(row.state);
+    const result = await operation(state, row);
     const updated = JSON.stringify(state);
     if (row.state === updated && !row.changed) return result;
     if (encoder.encode(updated).length > 1_000_000)

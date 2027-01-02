@@ -1094,3 +1094,144 @@ test('approval racing a merchant withdrawal finalizes the application exactly on
   assert.equal(fees.buckets.USD.due, approved ? 0 : 5);
   assert.deepEqual((await merchant()).data.settlement, settlement);
 });
+
+function relayApi(db, token) {
+  return async (action, data = {}, source) => {
+    const request = new Request(origin + '/v1/webhooks/' + action, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        ...(source ? { origin: source } : {}),
+      },
+      body: JSON.stringify(data),
+    });
+    const response = await publicApi(request, db, undefined, parsePrompt, (s) => s);
+    const result = await response.json();
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.ok(!JSON.stringify(result).includes(token));
+    return { status: response.status, ...result };
+  };
+}
+test('merchant diagnostics are read only, scoped and explicitly block live mode', async (t) => {
+  const { pid, merchant, api, pay, sql } = await fixture(t);
+  const path = '/diagnostics';
+  await merchant('/webhooks', { action: 'enable', revision: 0 });
+  await pay('alipay');
+  const before = sql.prepare('SELECT * FROM projects').get();
+  const info = await merchant(path, {});
+  assert.equal(info.status, 200);
+  assert.equal(info.data.testReady, true);
+  assert.equal(info.data.productionReady, false);
+  assert.ok(info.data.checks.find((c) => c.id === 'statement' && c.status === 'warning'));
+  assert.ok(info.data.checks.find((c) => c.id === 'webhooks' && c.status === 'warning'));
+  assert.equal((await merchant(path, {}, 'other')).status, 404);
+  assert.equal((await merchant(path)).status, 405);
+  assert.equal((await merchant(path, { url: origin })).status, 400);
+  assert.equal((await api(consolePath + '/' + pid + path, {})).status, 401);
+  assert.deepEqual(sql.prepare('SELECT * FROM projects').get(), before);
+});
+
+test('webhooks are opt-in, tenant scoped and never give relay or customer access to secrets', async (t) => {
+  const { pid, merchant, api, db, pay, sql, apiKey } = await fixture(t);
+  await pay('alipay');
+  const path = '/webhooks';
+  assert.deepEqual((await merchant(path)).data, { active: false, revision: 0, events: [], dropped: 0 });
+  const enable = { action: 'enable', revision: 0 };
+  assert.equal((await merchant(path, enable, 'other')).status, 404);
+  assert.equal((await merchant(path, undefined, 'other')).status, 404);
+  assert.equal(
+    (await api(consolePath + '/' + pid + path, enable, { who: owner, source: 'null' })).status,
+    403,
+  );
+  assert.equal((await merchant(path, { ...enable, url: origin })).status, 400);
+  const pair = await Promise.all([merchant(path, enable), merchant(path, enable)]);
+  assert.deepEqual(pair.map((r) => r.status).sort(), [200, 409]);
+  const { token, events } = pair.find((r) => r.status === 200).data;
+  assert.match(token, /^op_hook_[0-9a-f]{32}_[0-9a-f]{64}$/);
+  assert.equal(events.length, 0);
+  assert.ok(!sql.prepare('SELECT state FROM projects').get().state.includes(token));
+  assert.equal((await relayApi(db, apiKey)('claim')).status, 401);
+  assert.equal((await relayApi(db, token)('claim', {}, origin)).status, 403);
+  assert.equal((await relayApi(db, token)('claim', { target: origin })).status, 400);
+  assert.equal(
+    (await api('/v1/project', undefined, { headers: { authorization: 'Bearer ' + token } })).status,
+    401,
+  );
+  assert.equal((await merchant('/run', { text: token, taskId: randomUUID() })).status, 400);
+  assert.equal((await merchant(path, { action: 'test', revision: 1 })).status, 200);
+  const first = (await relayApi(db, token)('claim')).data;
+  assert.equal(first.event.type, 'webhook.test');
+  const publicView = JSON.stringify((await merchant(path)).data);
+  for (const secret of [token, digest(token), first.lease, apiKey])
+    assert.ok(!publicView.includes(secret));
+  const rotated = await merchant(path, { action: 'rotate', revision: 2 });
+  assert.equal((await relayApi(db, token)('claim')).status, 401);
+  const next = relayApi(db, rotated.data.token);
+  const second = (await next('claim')).data;
+  assert.equal(second.event.id, first.event.id);
+  assert.notEqual(second.lease, first.lease);
+  assert.equal(
+    (await next('result', { eventId: first.event.id, lease: first.lease, statusCode: 204 })).status,
+    409,
+  );
+  assert.equal((await merchant(path, { action: 'disable', revision: 3 })).status, 200);
+  assert.equal((await next('claim')).status, 401);
+  await pay('creem');
+  assert.equal((await merchant(path)).data.events.length, 1);
+});
+
+test('concurrent payments, approvals and refunds emit once in ledger order, diagnostics stay isolated', async (t) => {
+  const { db, merchant, ops, summary, pay, apiKey } = await fixture(t);
+  const path = '/webhooks';
+  const { token } = (await merchant(path, { action: 'enable', revision: 0 })).data;
+  await merchant('/reconcile', enableAutomatic);
+  const payload = { channel: 'creem', requestId: hex() };
+  const created = await Promise.all([merchant('/checkout', payload), merchant('/checkout', payload)]);
+  const id = created[0].data.selectedId;
+  assert.equal(created[1].data.selectedId, id);
+  await Promise.all([merchant('/pay', { id }), merchant('/pay', { id })]);
+  const req = (await merchant('/request', feeRequest(await summary()))).data.settlement.requests.USD;
+  await Promise.all([ops('resolve', decision(req)), ops('resolve', decision(req))]);
+  await Promise.all([merchant('/refund', { id }), merchant('/refund', { id })]);
+  await merchant('/diagnostics', {});
+  await merchant('/explore', { action: 'flow', channel: 'creem' });
+  const output = (await merchant(path)).data;
+  assert.deepEqual(output.events.map((r) => r.event.type).reverse(), [
+    'order.created',
+    'order.paid',
+    'statement.closed',
+    'settlement.requested',
+    'fee.received',
+    'settlement.approved',
+    'order.refunded',
+    'statement.closed',
+  ]);
+  assert.equal(output.events[0].event.data.totals.USD.fee, -5);
+  assert.equal(output.events[1].event.data.amount, 499);
+  assert.equal(output.events[1].event.data.orderId, id);
+  for (const secret of [
+    'demo-buyer',
+    'checkoutUrl',
+    'customerId',
+    'nonce',
+    payload.requestId,
+    apiKey,
+    token,
+  ])
+    assert.ok(!JSON.stringify(output).includes(secret));
+  const relay = relayApi(db, token);
+  const claims = await Promise.all([relay('claim'), relay('claim')]);
+  assert.equal(claims.filter((r) => r.data.event).length, 1);
+  const { event, lease } = claims.find((r) => r.data.event).data;
+  const ack = { eventId: event.id, lease, statusCode: 204 };
+  assert.equal((await relay('result', { ...ack, statusCode: 999 })).status, 400);
+  const acks = await Promise.all([relay('result', ack), relay('result', ack)]);
+  assert.deepEqual(acks.map((r) => r.status).sort(), [200, 409]);
+  const again = await merchant(path, { action: 'retry', eventId: event.id, revision: output.revision });
+  assert.equal(again.status, 200);
+  assert.equal((await relay('claim')).data.event.id, event.id);
+  assert.equal((await merchant()).data.orders.length, 1);
+  assert.equal((await summary()).fees.receipts.length, 1);
+  assert.equal((await summary()).fees.buckets.USD.credit, 5);
+});

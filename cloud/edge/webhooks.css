@@ -1,0 +1,55 @@
+.op-hooks {
+  margin-bottom: 14px;
+  padding-block: 17px;
+  scroll-margin-top: 16px;
+}
+.op-hooks > summary {
+  font-size: 1rem;
+}
+.op-hooks > .stack {
+  margin-top: 16px;
+}
+.op-hooks .secure {
+  margin: 0;
+}
+.op-hook-start {
+  background: #f5f4ff;
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.94rem;
+}
+.op-hook-start code {
+  color: #412fb4;
+  font-weight: 600;
+}
+.op-hook-row {
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  min-width: 0;
+}
+.op-hook-row summary {
+  overflow-wrap: anywhere;
+}
+.op-hook-row summary span {
+  display: inline-block;
+  margin-right: 12px;
+}
+.op-hook-row summary span:last-child {
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 400;
+}
+.op-hook-row [data-status] {
+  color: var(--brand);
+}
+.op-hook-row [data-status='failed'] {
+  color: #a63545;
+}
+.op-hook-row [data-status='delivered'] {
+  color: #057551;
+}
+.op-hook-row .between {
+  margin-block: 10px;
+}

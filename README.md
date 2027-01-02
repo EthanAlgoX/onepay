@@ -44,6 +44,7 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) |
 | 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
+| 检查接入、接收事件或分析订单转化 | [诊断、通知与报表](#诊断通知与报表) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
 ### 用 AI 助手接入已有项目
@@ -54,7 +55,7 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> 官方短地址指向 [GitHub v1.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0)，也可从该页下载 `cli.tgz`。`init` 可省略，请保留完整网址。npm 上的 `onepay` 属于其他项目。
+> 官方短地址指向 [GitHub v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0)，也可从该页下载 `cli.tgz`。`init` 可省略，请保留完整网址。npm 上的 `onepay` 属于其他项目。
 
 选择 **Cursor、Claude Code、Codex CLI 或 Gemini CLI**，再按提示选择一个 POST 接口。已知工具和接口时，可追加 `--client codex --route /api/rewrite`。不用助手时，选 **直接生成副本**，输入报价后跳到第 3 步。
 
@@ -140,6 +141,32 @@ npm run showcase
 | [![为 Cursor 生成本机工作区命令和收费指令](docs/images/ai-integrations.png)](docs/images/ai-integrations.png) | [![云端接入向导展示从余额不足到重试扣次的七步记录](docs/images/developer-flow.png)](docs/images/developer-flow.png) |
 
 [商户工作台](https://onepay.runs-at.dev/merchant) · [公开定价](https://onepay.runs-at.dev/pricing) · [开发者套餐](https://onepay.runs-at.dev/plans) · [用量统计](https://onepay.runs-at.dev/usage) · [经营分析](https://onepay.runs-at.dev/analytics) · [邀请返佣](https://onepay.runs-at.dev/referrals)
+
+### 诊断、通知与报表
+
+在已有项目或生成副本的根目录运行。诊断只读取项目和当前进程环境。首次使用 `npx` 需要下载安装包。
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz readiness --json
+```
+
+| 要验证什么 | 怎么操作 |
+| --- | --- |
+| 应用能否接入 | 查看 `integrationReady`。多个入口可加 `--route /api/rewrite`。对已生成的副本还会核对清单和运行时文件 |
+| 模拟付款、扣次和退款能否跑通 | 进入[商户工作台](https://onepay.runs-at.dev/merchant)，点 **运行接入诊断**，可导出脱敏 JSON。检查期间不写入订单或发送通知 |
+| 应用能否收到事件 | 开启 **Webhook 事件通知**，运行 `npx https://onepay.runs-at.dev/cli.tgz webhook --demo`，按提示输入转发令牌并发送测试事件。[配置签名接收端](docs/webhooks.md) |
+| 有多少订单转化为付款 | 打开[经营分析](https://onepay.runs-at.dev/analytics)，选择项目、日期和币种，查看付款率、退款率和环比，导出转化明细 CSV |
+
+**上线前检查**　在诊断命令中加 `--production`。模拟项目会返回非零退出码和 `productionReady: false`，不会开启真实收款。[检查范围与退出码](docs/readiness.md)
+
+<details>
+<summary>查看诊断、事件投递和转化报表截图</summary>
+
+[![三渠道接入诊断与上线限制](docs/images/merchant-diagnostics.png)](docs/images/merchant-diagnostics.png)
+[![本机转发器已投递测试、订单和退款事件](docs/images/merchant-webhooks.png)](docs/images/merchant-webhooks.png)
+[![按项目和币种查看订单转化、净额与环比](docs/images/merchant-analytics.png)](docs/images/merchant-analytics.png)
+
+</details>
 
 ## 我的项目能用吗？
 

@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
 import MerchantSetup from './MerchantSetup';
+import Diagnostics from './Diagnostics';
+import Webhooks from './Webhooks';
 import { agentPrompt, hasCredential, offerText, type Project as TestProject } from './onboarding';
 import { readOffer } from './quote';
 
@@ -1010,6 +1012,8 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               {shared && !monthly && (
                 <StoreCard key={'store-' + p.id} id={p.id} usd={p.offer.usd} enabled={p.enabled} />
               )}
+              {shared && <Diagnostics key={'diag-' + p.id} id={p.id} busy={busy} />}
+              {shared && <Webhooks key={'hooks-' + p.id} id={p.id} busy={busy} />}
               {shared && <PublicSdkGuide />}
               <Guide detail={detail} shared={shared} />
               <div className="grid">

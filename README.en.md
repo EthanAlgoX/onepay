@@ -54,7 +54,7 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 npx https://onepay.runs-at.dev/cli.tgz init
 ```
 
-> The short URL points to [GitHub v1.0.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0), where you can also download `cli.tgz`. You can omit `init`. Keep the full URL because the npm package named `onepay` belongs to a different project.
+> The short URL points to [GitHub v1.2.0](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0), where you can also download `cli.tgz`. You can omit `init`. Keep the full URL because the npm package named `onepay` belongs to a different project.
 
 Choose **Cursor, Claude Code, Codex CLI or Gemini CLI** and select a POST endpoint if prompted. You can also pass both choices directly, e.g. `--client codex --route /api/rewrite`. To skip the assistant, choose **直接生成副本** (generate a copy), press Enter for the sample prices and go to step 3.
 
@@ -142,6 +142,25 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 | [![Local Cursor setup command and a copyable pricing prompt](docs/images/ai-integrations.png)](docs/images/ai-integrations.png) | [![The hosted wizard shows the seven steps from insufficient credits to a successful retry](docs/images/developer-flow.png)](docs/images/developer-flow.png) |
 
 [Merchant console](https://onepay.runs-at.dev/merchant) · [Pricing](https://onepay.runs-at.dev/pricing) · [Plans](https://onepay.runs-at.dev/plans) · [Usage](https://onepay.runs-at.dev/usage) · [Sales](https://onepay.runs-at.dev/analytics) · [Referrals](https://onepay.runs-at.dev/referrals)
+
+### Diagnostics, events and reports
+
+Run a read-only check from your original app or a generated copy. The first `npx` run downloads the CLI.
+
+```sh
+npx https://onepay.runs-at.dev/cli.tgz readiness --json
+```
+
+| Task | What to look for |
+| --- | --- |
+| Check integration | Inspect `integrationReady`. Use `--route /api/rewrite` to select an endpoint. Generated copies also get manifest and runtime checks. |
+| Test payments and refunds | In the [merchant console](https://onepay.runs-at.dev/merchant), click **运行接入诊断**. Download a redacted JSON report. The check uses temporary ledgers and sends no events. |
+| Verify notifications | Enable **Webhook 事件通知**, run `npx https://onepay.runs-at.dev/cli.tgz webhook --demo`, enter your relay token and send a test event. [Configure a signed receiver](docs/webhooks.md) for business events. |
+| Analyze conversion | Filter [reports](https://onepay.runs-at.dev/analytics) by project, currency and date. Compare payment and refund rates with the previous period or download the CSV. |
+
+**Production check.** Add `--production` to the readiness command. Simulated projects return a nonzero exit code and `productionReady: false`. No check can enable live payments. [Readiness guide](docs/readiness.md)
+
+[Diagnostic report](docs/images/merchant-diagnostics.png) · [Webhook delivery](docs/images/merchant-webhooks.png) · [Conversion report](docs/images/merchant-analytics.png)
 
 ## Supported projects
 

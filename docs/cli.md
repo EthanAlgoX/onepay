@@ -18,7 +18,13 @@ onepay --version
 onepay init
 ```
 
-短地址会跟随官网发布更新。自动化任务可使用 [v1.0.0 固定版本](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0) 中的 `cli.tgz` 和 `SHA256SUMS`，在同一空目录下载两者后，在 macOS 上运行 `shasum -a 256 -c SHA256SUMS` 或在 Linux 上运行 `sha256sum -c SHA256SUMS`。核对无误后可运行 `npm install -g ./cli.tgz`。需要卸载时执行 `npm uninstall -g @ethanalgox/onepay-cli`。已生成的项目、工作区和本地数据会保留。
+短地址会跟随官网发布更新。自动化任务可使用 [v1.2.0 固定版本](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0) 中的 `cli.tgz` 和 `SHA256SUMS`，在同一空目录下载两者后，在 macOS 上运行 `shasum -a 256 -c SHA256SUMS` 或在 Linux 上运行 `sha256sum -c SHA256SUMS`。核对无误后可运行 `npm install -g ./cli.tgz`。需要卸载时执行 `npm uninstall -g @ethanalgox/onepay-cli`。已生成的项目、工作区和本地数据会保留。
+
+## 接入诊断与事件通知
+
+在原应用或副本目录运行 `onepay readiness --json`。加 `--production` 单独检查投产限制，模拟副本会被阻止。详见[检查结果与退出码](readiness.md)。
+
+在工作台开启项目通知，运行 `onepay webhook --demo` 并按提示输入转发令牌。收到测试事件后按照 [Webhook 指南](webhooks.md)配置独立的签名密钥和应用地址，用 `onepay webhook` 持续转发模拟订单与退款。请勿将令牌作为命令参数或贴到 Agent 对话中。
 
 ## 让 Agent 自动接入
 

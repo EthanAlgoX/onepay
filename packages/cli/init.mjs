@@ -26,6 +26,8 @@ import {
   showInstructions,
 } from '../mcp/setup.js';
 import { version } from './package.json';
+import { runReadiness } from '../../bin/readiness-core.mjs';
+import { runRelay } from '../../bin/webhook-relay.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const runtime = join(root, 'runtime');
@@ -39,6 +41,8 @@ onepay init --demo                  在当前目录生成 copylab-onepay/paid
 onepay inspect --json               列出可用的静态 POST 接口
 onepay init --prompt - --check --json   从标准输入读取报价，只预检。去掉 --check 生成副本
 onepay verify --json                在生成的副本目录核对清单
+onepay readiness [--production] [--json]  只读检查原项目或副本
+onepay webhook [--demo] [--once]   运行商户 Webhook 转发器
 可加 --route /api/rewrite 选定接口，--name demo2 为输出目录加后缀。
 已有项目的输出位于项目同级的 <项目名>-onepay 目录。不会运行原项目脚本。`;
 
@@ -192,6 +196,15 @@ async function configure(tool, folder, { project, output, route }, demo) {
 }
 
 async function main() {
+  if (process.argv[2] === 'readiness')
+    return runReadiness(process.argv.slice(3), join(runtime, 'adapter'));
+  if (process.argv[2] === 'webhook') {
+    try {
+      return await runRelay(process.argv.slice(3));
+    } catch {
+      throw new SetupError('转发器未完成。请核对通知开关、令牌、地址、签名密钥和连接。');
+    }
+  }
   const flags = options();
   if (flags.help || flags.version) return console.log(flags.version ? version : usage);
   const [major, minor] = process.versions.node.split('.').map(Number);

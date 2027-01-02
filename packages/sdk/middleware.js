@@ -7,7 +7,7 @@ const claims = new Set();
 const validId = (id) =>
   typeof id === 'string' &&
   /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(id) &&
-  !/(?:op_(?:test|admin|direct|live|service|ops|invite|recovery)|oplocal|creem_(?:test|live|claim))_[a-z0-9_-]{10,}/i.test(
+  !/(?:op_(?:test|admin|direct|live|service|ops|invite|recovery|hook)|whsec|oplocal|creem_(?:test|live|claim))_[a-z0-9_-]{10,}/i.test(
     id,
   );
 const headers = {

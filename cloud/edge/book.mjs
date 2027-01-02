@@ -1,3 +1,4 @@
+import { enqueue } from './events.mjs';
 import { movements, makeBatch, sealOrders, statementCSV } from '../settlements.mjs';
 // Only intentionally public errors may be serialized by the HTTP adapter.
 export class EdgeError extends Error {
@@ -26,7 +27,7 @@ function fields(value, names) {
 }
 export const containsCredential = (value) =>
   typeof value === 'string' &&
-  /(?:op_(?:test|admin|direct|live|service|ops|recovery)|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(
+  /(?:op_(?:test|admin|direct|live|service|ops|recovery|hook)|whsec|creem_(?:test|live))_[a-z0-9_-]{16,}/i.test(
     value,
   );
 function identifier(value, name) {
@@ -167,7 +168,10 @@ export function createBook(project, state, origin, now = Date.now()) {
       fail(404, 'not_found', '找不到该客户的月订阅。');
     if (row.status !== 'paid' || expired(row))
       fail(409, 'subscription_inactive', '本期订阅已失效，请刷新后核对。');
-    row.cancelledAt ??= now;
+    if (row.cancelledAt === undefined) {
+      row.cancelledAt = now;
+      orderEvent('subscription.cancelled', row);
+    }
     return subscription(customerId);
   }
   function requireNewPeriod(customerId) {
@@ -235,6 +239,18 @@ export function createBook(project, state, origin, now = Date.now()) {
       checkoutUrl: origin + '/checkout/' + row.token,
     };
   }
+  function orderEvent(type, row) {
+    if (!state.webhooks?.active) return;
+    // Allowlist immutable public identifiers and amounts only. Neither
+    // customer inputs nor the bearer checkout URL belong in an event.
+    const { id: orderId, channel, currency, amount, pack, status, periodEnd } = orderJson(row);
+    enqueue(
+      state,
+      type,
+      { orderId, channel, currency, amount, pack, status, ...(periodEnd ? { periodEnd } : {}) },
+      now,
+    );
+  }
   function checkout(data, key) {
     fields(data, ['customerId', 'channel']);
     identifier(key, 'Idempotency-Key');
@@ -268,6 +284,7 @@ export function createBook(project, state, origin, now = Date.now()) {
     remember(customerId);
     orders.push(row);
     byId.set(row.id, row);
+    orderEvent('order.created', row);
     return orderJson(row);
   }
   function page(token, action, nonce) {
@@ -293,11 +310,13 @@ export function createBook(project, state, origin, now = Date.now()) {
             ) {
               other.status = 'cancelled';
               other.superseded = true;
+              orderEvent('order.cancelled', other);
             }
           }
         }
         row.status = action === 'pay' ? 'paid' : 'cancelled';
         row.remaining = action === 'pay' ? row.pack : 0;
+        orderEvent(action === 'pay' ? 'order.paid' : 'order.cancelled', row);
         if (action === 'pay') postMovement();
       }
     }
@@ -342,6 +361,7 @@ export function createBook(project, state, origin, now = Date.now()) {
       fail(409, 'active_reservation', 'Settle active reservations before refund');
     row.status = 'refunded';
     row.remaining = 0;
+    orderEvent('order.refunded', row);
     postMovement();
     return orderJson(row);
   }
@@ -437,6 +457,7 @@ export function createBook(project, state, origin, now = Date.now()) {
     const batch = makeBatch(totals, now);
     sealOrders(orders, batch.id);
     (state.batches ??= []).push(batch);
+    enqueue(state, 'statement.closed', { batchId: batch.id, totals: batch.totals }, now);
     return batch;
   }
   function fees() {
@@ -476,6 +497,18 @@ export function createBook(project, state, origin, now = Date.now()) {
       ...flow.history,
     ].slice(0, 24);
     updateFlow(flow);
+    enqueue(
+      state,
+      'settlement.' + status,
+      {
+        requestId: request.id,
+        currency: request.currency,
+        amount: request.amount,
+        batchId: request.batchId,
+        ...(receiptId ? { receiptId } : {}),
+      },
+      now,
+    );
   }
   function postMovement() {
     const flow = settlement();
@@ -522,6 +555,12 @@ export function createBook(project, state, origin, now = Date.now()) {
       status: 'pending',
     };
     updateFlow(flow);
+    enqueue(
+      state,
+      'settlement.requested',
+      { requestId: flow.requests[currency].id, currency, amount, batchId },
+      now,
+    );
   }
   function pendingRequest(data) {
     const { currency, requestId, confirm } = data;
@@ -567,6 +606,7 @@ export function createBook(project, state, origin, now = Date.now()) {
       batchId,
       createdAt: iso(now),
     });
+    enqueue(state, 'fee.received', { receiptId: id, currency, amount, batchId }, now);
     return id;
   }
   function csv(batchId) {

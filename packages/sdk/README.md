@@ -9,6 +9,10 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 
 `OnePay` 的模拟交易不会扣款。商户直连默认关闭，开启后取决于运营者绑定的店铺环境。**正式环境的结账链接可产生真实扣款。**
 
+## 公测站 Webhook 验签
+
+从本仓库打包的 SDK 可通过 `import { verifyWebhook } from '@onepay-dev/sdk/webhook'` 加载验签函数。传入原始请求字节、签名头、时间戳、商户自管签名密钥和期望项目编号。失败返回 `null`，成功返回 `mode: 'test'` 事件。请按事件编号持久化去重。[查看可运行的接收端和转发器说明](../../docs/webhooks.md)
+
 ## 使用本地包
 
 从 OnePay 仓库根目录打包，在应用目录安装生成的文件。以下命令不依赖 npm 公共仓库已经发布此包。

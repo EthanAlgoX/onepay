@@ -41,7 +41,7 @@ export function agentPrompt(offer: Project['offer'], plan?: Pick<Project, 'billi
 
 export const projectId = /^prj_[a-f0-9]{32}$/;
 export const hasCredential =
-  /(?:op_(?:test|admin|live|direct|service|ops|invite|recovery)|creem_(?:test|live|claim)|oplocal)_[a-z0-9_-]{10,}|prj_[a-f0-9]{32}\.[a-f0-9-]{36}/i;
+  /(?:op_(?:test|admin|live|direct|service|ops|invite|recovery|hook)|whsec|creem_(?:test|live|claim)|oplocal)_[a-z0-9_-]{10,}|prj_[a-f0-9]{32}\.[a-f0-9-]{36}/i;
 export const validBuyer = (value: string) =>
   /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/.test(value) && !hasCredential.test(value);
 export const initialPaths = {

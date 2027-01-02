@@ -47,6 +47,9 @@ for (const file of [
   'cloud/edge/quote.ts',
   'cloud/edge/usage.mjs',
   'cloud/edge/book.mjs',
+  'cloud/edge/events.mjs',
+  'cloud/edge/Diagnostics.tsx',
+  'cloud/edge/Webhooks.tsx',
   'cloud/edge/Workspace.tsx',
   'cloud/edge/MerchantSetup.tsx',
   'cloud/edge/onboarding.ts',
@@ -65,6 +68,8 @@ for (const file of [
         'cloud/edge/Plans.tsx',
         'cloud/edge/plan-orders.mjs',
         'cloud/edge/explorer.mjs',
+        'cloud/edge/diagnostics.mjs',
+        'cloud/edge/webhooks.mjs',
         'cloud/edge/Access.tsx',
         'cloud/edge/access-paths.ts',
         'cloud/edge/Security.tsx',
@@ -99,6 +104,8 @@ const styles = [
     ? [
         'public-home.css',
         'merchant-setup.css',
+        'diagnostics.css',
+        'webhooks.css',
         'marketing.css',
         'integrations.css',
         'referrals.css',
@@ -315,7 +322,7 @@ const discovery = canonical
 // One immutable release target per deployment. Never forward query parameters,
 // headers or authentication from the Site to the download host.
 const cliRedirect = publicBeta
-  ? `  if(path==='/cli.tgz' && (req.method==='GET'||req.method==='HEAD'))return new Response(null,{status:302,headers:{Location:'https://github.com/EthanAlgoX/onepay/releases/download/v1.0.0/cli.tgz','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});\n`
+  ? `  if(path==='/cli.tgz' && (req.method==='GET'||req.method==='HEAD'))return new Response(null,{status:302,headers:{Location:'https://github.com/EthanAlgoX/onepay/releases/download/v1.2.0/cli.tgz','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});\n`
   : '';
 const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"

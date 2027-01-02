@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createBook } from './book.mjs';
-import { merchantAnalytics, analyticsView, analyticsCSV } from './analytics.mjs';
+import {
+  merchantAnalytics,
+  analyticsView,
+  analyticsBounds,
+  analyticsPeriod,
+  analyticsCSV,
+  conversionCSV,
+  rate,
+} from './analytics.mjs';
 
 const owner = 'a'.repeat(64),
   outsider = 'b'.repeat(64);
@@ -208,4 +216,137 @@ test('30 near-capacity projects produce bounded projections and no cross-project
   assert.equal(report.rows.length, 30);
   assert.ok(JSON.stringify(report).length < 15000);
   assert.equal(analyticsView(report, 30).totals.USD.gross, 30 * 499);
+});
+
+test('funnel includes unpaid checkouts, counts refunded as paid and scopes projects and currencies independently', async (t) => {
+  const { db, insert, queries } = fixture(t);
+  const state = {};
+  for (const status of ['paid', 'refunded', 'cancelled', 'pending'])
+    order(state, id(1), 'alipay', status);
+  order(state, id(1), 'wechat', 'cancelled');
+  order(state, id(1), 'creem', 'pending');
+  insert(state);
+  const other = {};
+  order(other, id(2), 'wechat', 'paid');
+  insert(other);
+  const hidden = {};
+  order(hidden, id(3), 'creem', 'pending');
+  order(hidden, id(3), 'alipay', 'cancelled', start - 42 * day);
+  insert(hidden, outsider);
+
+  const report = await merchantAnalytics(db, owner, now);
+  assert.equal(report.rows.length, 2);
+  assert.equal(report.unpaid.length, 3);
+  assert.ok(!JSON.stringify(report).includes(id(3)));
+  const all = analyticsView(report, 30);
+  assert.equal(all.conversion.CNY.placed, 6);
+  assert.equal(all.conversion.CNY.paid, 3);
+  assert.equal(all.totals.CNY.net, 3940);
+  const filtered = analyticsView(report, 7, id(1));
+  assert.deepEqual(filtered.conversion.CNY, {
+    placed: 5,
+    paid: 2,
+    refunds: 1,
+    cancelled: 2,
+    pending: 1,
+  });
+  assert.deepEqual(filtered.conversion.USD, {
+    placed: 1,
+    paid: 0,
+    refunds: 0,
+    cancelled: 0,
+    pending: 1,
+  });
+  assert.equal(filtered.totals.USD.gross, 0);
+  assert.equal(filtered.totals.CNY.net, 1970);
+  assert.equal(filtered.byChannel.wechat.placed, 1);
+  assert.equal(filtered.byChannel.alipay.placed, 4);
+  assert.deepEqual(filtered.projects[0].conversion, filtered.conversion);
+  assert.deepEqual(analyticsView(report, 7, id(3)).details, []);
+  assert.equal(queries(), 1);
+});
+
+test('custom periods compare adjacent UTC windows, including the oldest selectable day and prior 31 days', async (t) => {
+  const { db, insert } = fixture(t);
+  const state = {};
+  for (const age of [0, 29, 30, 58, 59, 89, 90, 120, 121])
+    order(state, id(1), 'creem', 'paid', start - age * day);
+  order(state, id(1), 'creem', 'cancelled', start - 89 * day);
+  order(state, id(1), 'creem', 'pending', start - 90 * day);
+  insert(state);
+  const report = await merchantAnalytics(db, owner, now);
+  const past = (age) => new Date(start - age * day).toISOString().slice(0, 10);
+  assert.deepEqual(analyticsBounds(report), { min: past(89), max: past(0), maxRange: 31 });
+  assert.equal(report.rows.length, 2);
+  assert.equal(report.earlier.length, 6);
+  const span = analyticsView(report, { from: past(89), to: past(59) });
+  assert.equal(span.days.length, 31);
+  assert.equal(span.period.priorFrom, past(120));
+  assert.equal(span.period.priorTo, past(90));
+  assert.equal(span.conversion.USD.placed, 3);
+  assert.equal(span.conversion.USD.cancelled, 1);
+  assert.equal(span.previous.conversion.USD.pending, 1);
+  assert.equal(span.totals.USD.gross, 998);
+  assert.equal(span.previous.totals.USD.net, 988);
+  const single = analyticsView(report, { from: past(29), to: past(29) });
+  assert.equal(single.days.length, 1);
+  assert.equal(single.previous.totals.USD.orders, 1);
+  assert.equal(single.totals.USD.orders, 1);
+  const month = analyticsView(report, 30);
+  assert.equal(month.previous.totals.USD.orders, 3);
+  assert.equal(month.previous.conversion.USD.placed, 3);
+});
+
+test('date filters reject gaps, invalid calendar days, oversized selections and out-of-window values', () => {
+  const report = { asOf: new Date(now).toISOString() };
+  const to = '2028-03-01';
+  for (const value of [
+    null,
+    {},
+    '30',
+    1,
+    31,
+    90,
+    { from: '2028-01-30', to },
+    { from: '2028-02-30', to },
+    { from: '2028-02-29T00:00Z', to },
+    { from: '2028-03-02', to },
+    { from: '2028-02-27', to: '2028-03-02' },
+    { from: '2027-12-01', to: '2027-12-03' },
+    { from: '2028-02-29', to: '2028-02-28' },
+  ])
+    assert.throws(() => analyticsPeriod(report, value));
+  assert.equal(analyticsPeriod(report, { from: '2028-02-29', to }).length, 2);
+});
+
+test('conversion CSV is lossless for unpaid-only groups, omits the baseline and rejects injected fields', async (t) => {
+  const { db, insert } = fixture(t);
+  const state = {};
+  for (const status of ['paid', 'paid', 'refunded', 'pending', 'cancelled'])
+    order(state, id(1), 'creem', status);
+  order(state, id(1), 'wechat', 'pending');
+  order(state, id(1), 'alipay', 'paid', start - day);
+  insert(state, owner, '=unsafe()');
+  const report = await merchantAnalytics(db, owner, now);
+  const view = analyticsView(report, { from: '2028-03-01', to: '2028-03-01' });
+  const csv = conversionCSV(view.details);
+  assert.equal(csv[0], '\uFEFF');
+  const [header, paid, pending, ...rest] = csv.trim().split('\r\n');
+  assert.equal(rest.length, 0);
+  assert.equal(header.split(',').length, 15);
+  assert.equal(paid, '2028-03-01,' + id(1) + ',creem,USD,5,1,1,3,1,60.0,33.3,1497,499,10,988');
+  assert.equal(pending, '2028-03-01,' + id(1) + ',wechat,CNY,1,1,0,0,0,0.0,,0,0,0,0');
+  assert.equal(rate(0, 0), '');
+  assert.ok(!/unsafe|private-buyer|private-request|checkout|ord_|alipay/i.test(csv));
+  for (const patch of [
+    { projectId: '=danger' },
+    { channel: '+cmd' },
+    { day: '2028-03-01\r\n=1' },
+    { pending: '=1' },
+    { cancelled: -1 },
+    { pending: 1.5 },
+    { orders: 0 },
+    { fee: Number.MAX_SAFE_INTEGER },
+  ])
+    assert.throws(() => conversionCSV([{ ...view.details[0], ...patch }]));
 });

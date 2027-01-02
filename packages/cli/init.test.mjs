@@ -228,3 +228,31 @@ test('demo with a client pins a persistent example and preflight never guesses b
   assert.ok(existsSync(join(server.args[1], 'app/api/rewrite/route.ts')));
   assert.ok(!existsSync(join(folder, 'paid')));
 });
+
+test('portable diagnostics use bundled templates, reject altered copies and keep production blocked', (t) => {
+  const { cache, app, target, run } = fixture(t);
+  const exec = (cwd, ...args) =>
+    spawnSync(process.execPath, [join(cache, 'bin/onepay.mjs'), ...args], {
+      cwd,
+      encoding: 'utf8',
+      timeout: 15000,
+      env: { PATH: process.env.PATH },
+    });
+  const report = (dir, status, ...extra) => {
+    const out = exec(dir, 'readiness', '--json', ...extra);
+    assert.equal(out.status, status, out.stdout + out.stderr);
+    assert.ok(!out.stdout.includes(dir));
+    return JSON.parse(out.stdout);
+  };
+  assert.equal(report(app, 0).kind, 'source');
+  run(['--prompt', prompt]);
+  const copy = join(target, 'paid');
+  assert.equal(report(copy, 0).kind, 'copy');
+  assert.equal(report(app, 1, '--production', '--project', copy).productionReady, false);
+  writeFileSync(join(copy, 'onepay/runtime.ts'), '// altered');
+  assert.equal(report(copy, 1).integrationReady, false);
+  const hook = exec(app, 'webhook', '--help');
+  assert.equal(hook.status, 0);
+  assert.match(hook.stdout, /ONEPAY_WEBHOOK_URL/);
+  assert.equal(exec(app, 'webhook', '--once').status, 1);
+});

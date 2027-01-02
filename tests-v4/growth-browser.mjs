@@ -223,6 +223,12 @@ try {
           await page.locator('[data-currency=' + unit + '] [data-metric=' + metric + ']').innerText(),
           amount,
         );
+    for (const [metric, expected] of [
+      ['placed', '1 笔'],
+      ['payment-rate', '100.0%'],
+      ['refund-rate', refunded ? '100.0%' : '0.0%'],
+    ])
+      assert.equal(await page.locator('.an-funnel [data-metric=' + metric + ']').innerText(), expected);
     assert.equal(await page.locator('.an-projects .an-row').count(), 1);
     assert.equal(await page.locator('.an-row a').getAttribute('href'), '/usage?project=' + project);
     assert.equal(await page.locator('[data-channel=wechat] b').last().innerText(), '¥19.90');
@@ -271,6 +277,34 @@ try {
   assert.equal(await page.locator('.usage-bars button').count(), 30);
   await verifyTotals(false);
   await csv(false);
+  await fits(320);
+  stage = 'custom UTC dates and conversion CSV';
+  await click('自选日期');
+  const from = page.getByLabel('起始日期');
+  const to = page.getByLabel('结束日期');
+  const selected = order.createdAt.slice(0, 10);
+  await from.fill(await from.getAttribute('min'));
+  assert.equal(await button('应用日期').isDisabled(), true);
+  await from.fill(selected);
+  await to.fill(selected);
+  await fits(320);
+  await click('应用日期');
+  assert.equal(await page.locator('.usage-bars button').count(), 1);
+  await verifyTotals(false);
+  const [file] = await Promise.all([page.waitForEvent('download'), click('导出转化明细')]);
+  try {
+    const [header, row, ...rest] = readFileSync(await file.path(), 'utf8')
+      .trim()
+      .split('\r\n');
+    assert.equal(rest.length, 0);
+    assert.ok(header.includes('paymentRatePct,refundRatePct'));
+    assert.equal(
+      row,
+      [selected, project, 'wechat', 'CNY', 1, 0, 0, 1, 0, '100.0', '0.0', 1990, 0, 20, 1970].join(','),
+    );
+  } finally {
+    await file.delete();
+  }
   await fits(320);
   stage = 'refund and recheck chart';
   await back();
@@ -323,7 +357,7 @@ try {
   stage = 'pause and logout';
   await cleanup();
   console.log(
-    'PASS plan cancel, upgrade, quota, simulated WeChat, 7/30 day analytics, CSV, both refunds, project retention and login redirects; paused and signed out',
+    'PASS plan cancel, upgrade, quota, simulated WeChat, 7/30 day analytics, custom UTC dates, conversion and revenue CSVs, both refunds, project retention and login redirects; paused and signed out',
   );
 } catch (e) {
   console.error(

@@ -1,6 +1,13 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
-import { analyticsCSV, analyticsView } from './analytics.mjs';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  analyticsBounds,
+  analyticsCSV,
+  analyticsPeriod,
+  analyticsView,
+  conversionCSV,
+  rate,
+} from './analytics.mjs';
 
 type Currency = 'CNY' | 'USD';
 type Channel = 'alipay' | 'wechat' | 'creem';
@@ -10,9 +17,19 @@ type Row = Amounts & { projectId: string; day: string; channel: Channel };
 type Summary = Amounts & { net: number };
 type Totals = Record<Currency, Summary>;
 type Day = Totals & { day: string };
-type Report = { projects: Project[]; rows: Row[]; asOf: string };
+type Orders = { placed: number; pending: number; cancelled: number; paid: number; refunds: number };
+type Conversion = Record<Currency, Orders>;
+type Dates = { from: string; to: string };
+type Range = 7 | 30 | Dates;
+type Unpaid = Pick<Row, 'projectId' | 'day' | 'channel'> & Pick<Orders, 'pending' | 'cancelled'>;
+type Report = { projects: Project[]; rows: Row[]; earlier: Row[]; unpaid: Unpaid[]; asOf: string };
 type View = {
-  projects: (Project & Totals)[];
+  projects: (Project & Totals & { conversion: Conversion })[];
+  conversion: Conversion;
+  byChannel: Record<Channel, Orders>;
+  previous: { totals: Totals; conversion: Conversion };
+  period: Dates & { priorFrom: string; priorTo: string };
+  details: (Row & Unpaid)[];
   totals: Totals;
   days: Day[];
   channels: Record<Channel, Summary>;
@@ -24,13 +41,155 @@ const channels: Record<Currency, Channel[]> = { CNY: ['alipay', 'wechat'], USD: 
 const money = (u: Currency, value: number) => (u === 'CNY' ? '¥' : '$') + (value / 100).toFixed(2);
 const short = (date: string) => date.slice(5).replace('-', '/');
 
-function download({ days, rows }: View) {
-  const url = URL.createObjectURL(new Blob([analyticsCSV(rows)], { type: 'text/csv;charset=utf-8' }));
+function download({ days, rows, details }: View, funnel = false) {
+  const csv = funnel ? conversionCSV(details) : analyticsCSV(rows);
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'onepay-analytics-' + days[0].day + '-' + days[days.length - 1].day + '.csv';
+  link.download =
+    (funnel ? 'onepay-conversion-' : 'onepay-analytics-') +
+    days[0].day +
+    '-' +
+    days[days.length - 1].day +
+    '.csv';
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+const percent = (numerator: number, denominator: number) =>
+  denominator ? rate(numerator, denominator) + '%' : '—';
+
+function netDelta(value: number, previous: number) {
+  if (previous === value) return '与上期持平';
+  if (!previous) return '上期无净额';
+  return '环比' + (value > previous ? '增加 ' : '减少 ') + percent(Math.abs(value - previous), previous);
+}
+
+function rateDelta(current: Orders, prior: Orders) {
+  if (!current.placed || !prior.placed) return '暂无可比数据';
+  const points = 100 * (current.paid / current.placed - prior.paid / prior.placed);
+  if (Math.abs(points) < 0.05) return '与上期持平';
+  return (points > 0 ? '环比提高 ' : '环比降低 ') + Math.abs(points).toFixed(1) + ' 个百分点';
+}
+
+function PeriodForm({
+  report,
+  range,
+  choose,
+  cancel,
+}: {
+  report: Report;
+  range: Range;
+  choose: (next: Dates) => void;
+  cancel: () => void;
+}) {
+  const bounds = analyticsBounds(report);
+  const [draft, setDraft] = useState<Dates>(() => analyticsPeriod(report, range));
+  let valid = true;
+  try {
+    analyticsPeriod(report, draft);
+  } catch {
+    valid = false;
+  }
+  return (
+    <form
+      className="card an-dates"
+      aria-label="自选统计日期"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (valid) choose({ from: draft.from, to: draft.to });
+      }}
+    >
+      {(['from', 'to'] as const).map((key) => (
+        <label key={key}>
+          {key === 'from' ? '起始日期' : '结束日期'}
+          <input
+            type="date"
+            required
+            min={bounds.min}
+            max={bounds.max}
+            value={draft[key]}
+            onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      <div className="actions">
+        <button className="primary" disabled={!valid}>
+          应用日期
+        </button>
+        <button type="button" onClick={cancel}>
+          取消
+        </button>
+      </div>
+      <p className="sub" role="status">
+        {valid ? '' : '日期无效。请按先后顺序选择。'}
+        可选 {bounds.min} 至 {bounds.max}，含首尾，最多 {bounds.maxRange} 天。按 UTC 统计。
+      </p>
+    </form>
+  );
+}
+
+function Funnel({ view, unit, busy }: { view: View; unit: Currency; busy: boolean }) {
+  const current = view.conversion[unit];
+  const previous = view.previous.conversion[unit];
+  const stages = [
+    ['paid', '已付款'],
+    ['pending', '待付款'],
+    ['cancelled', '已取消'],
+  ] as const;
+  return (
+    <section className="card an-funnel" aria-label="订单转化">
+      <div className="between">
+        <h2>订单转化 · {unit}</h2>
+        <button
+          className="link"
+          disabled={busy || !view.details.length}
+          onClick={() => download(view, true)}
+        >
+          导出转化明细
+        </button>
+      </div>
+      <div className="an-summary">
+        <div>
+          <span className="sub">创建订单</span>
+          <strong data-metric="placed">{current.placed} 笔</strong>
+          <span className="sub">上期 {previous.placed} 笔</span>
+        </div>
+        <div>
+          <span className="sub">付款率</span>
+          <strong data-metric="payment-rate">{percent(current.paid, current.placed)}</strong>
+          <span className="sub">{rateDelta(current, previous)}</span>
+        </div>
+        <div>
+          <span className="sub">付款后退款率</span>
+          <strong data-metric="refund-rate">{percent(current.refunds, current.paid)}</strong>
+          <span className="sub">已退款 {current.refunds} 笔</span>
+        </div>
+        <div className="an-composition">
+          <div className="an-track" aria-hidden="true">
+            {stages.map(([key]) => (
+              <i
+                key={key}
+                data-stage={key}
+                style={{ width: current.placed ? (current[key] / current.placed) * 100 + '%' : 0 }}
+              />
+            ))}
+          </div>
+          <div className="actions">
+            {stages.map(([key, label]) => (
+              <span key={key} data-metric={key}>
+                <i data-stage={key} />
+                {label} {current[key]}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="sub">
+        付款率按已付款笔数除以下单笔数计算。已付款含后来退款的订单。退款率按退款笔数除以已付款笔数计算。
+      </p>
+    </section>
+  );
 }
 
 function Trend({ days, unit }: { days: Day[]; unit: Currency }) {
@@ -82,7 +241,7 @@ function Trend({ days, unit }: { days: Day[]; unit: Currency }) {
                     )}
                   </span>
                   <span className="usage-date">
-                    {days.length === 7 || i % 5 === 4 ? short(day.day) : ''}
+                    {days.length <= 7 || (days.length - 1 - i) % 5 === 0 ? short(day.day) : ''}
                   </span>
                 </button>
               );
@@ -105,9 +264,10 @@ function Trend({ days, unit }: { days: Day[]; unit: Currency }) {
 
 function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => void; busy: boolean }) {
   const [project, setProject] = useState('');
-  const [range, setRange] = useState<7 | 30>(7);
+  const [range, setRange] = useState<Range>(7);
+  const [choosing, setChoosing] = useState(false);
   const [unit, setUnit] = useState<Currency>('CNY');
-  const view: View = analyticsView(report, range, project);
+  const view: View = useMemo(() => analyticsView(report, range, project), [report, range, project]);
   const { days, totals } = view;
   const summary = totals[unit];
   const projects = [...view.projects].sort((a, b) => b[unit].net - a[unit].net);
@@ -125,10 +285,24 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
           </select>
           <div className="usage-tabs" role="group" aria-label="统计范围">
             {([7, 30] as const).map((n) => (
-              <button key={n} aria-pressed={range === n} onClick={() => setRange(n)}>
+              <button
+                key={n}
+                aria-pressed={range === n}
+                onClick={() => {
+                  setRange(n);
+                  setChoosing(false);
+                }}
+              >
                 近 {n} 天
               </button>
             ))}
+            <button
+              aria-pressed={typeof range === 'object'}
+              aria-expanded={choosing}
+              onClick={() => setChoosing(!choosing)}
+            >
+              自选日期
+            </button>
           </div>
         </div>
         <div className="actions">
@@ -144,6 +318,26 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
           </button>
         </div>
       </div>
+      {choosing && (
+        <PeriodForm
+          report={report}
+          range={range}
+          cancel={() => setChoosing(false)}
+          choose={(next) => {
+            setRange(next);
+            setChoosing(false);
+          }}
+        />
+      )}
+      <div className="an-period sub" role="status">
+        <span>
+          <b>本期</b> {view.period.from} 至 {view.period.to}
+        </span>
+        <span>
+          <b>上期</b> {view.period.priorFrom} 至 {view.period.priorTo}
+        </span>
+        <span>截至 {report.asOf.slice(0, 16).replace('T', ' ')} UTC</span>
+      </div>
       <div className="an-totals">
         {currencies.map((currency) => {
           const total = totals[currency];
@@ -153,6 +347,10 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
                 {currency === 'CNY' ? '人民币' : '美元'}净额 · {currency}
               </h2>
               <strong data-metric="net">{money(currency, total.net)}</strong>
+              <p className="an-change">
+                {netDelta(total.net, view.previous.totals[currency].net)} · 上期{' '}
+                {money(currency, view.previous.totals[currency].net)}
+              </p>
               <dl>
                 <div>
                   <dt>成交 {total.orders} 笔</dt>
@@ -172,7 +370,7 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
         })}
       </div>
       <div className="between an-switch">
-        <p className="sub">按币种查看趋势、渠道与项目排名</p>
+        <p className="sub">按币种查看转化、趋势、渠道与项目排名</p>
         <div className="usage-tabs" role="group" aria-label="明细币种">
           {currencies.map((u) => (
             <button key={u} onClick={() => setUnit(u)} aria-pressed={unit === u}>
@@ -181,12 +379,14 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
           ))}
         </div>
       </div>
+      <Funnel view={view} unit={unit} busy={busy} />
       <div className="usage-grid">
-        <Trend key={range + project + unit} days={days} unit={unit} />
+        <Trend key={view.period.from + view.period.to + project + unit} days={days} unit={unit} />
         <section className="card an-sources">
           <h2>渠道成交额</h2>
           {channels[unit].map((key) => {
             const total = view.channels[key];
+            const counts = view.byChannel[key];
             const share = summary.gross ? (100 * total.gross) / summary.gross : 0;
             return (
               <div key={key} data-channel={key}>
@@ -199,6 +399,9 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
                 </div>
                 <p className="sub">
                   成交 {total.orders} 笔 · 占比 {share.toFixed(1)}% · 退款 {total.refunds} 笔
+                </p>
+                <p className="sub">
+                  下单 {counts.placed} 笔 · 付款率 {percent(counts.paid, counts.placed)}
                 </p>
               </div>
             );
@@ -213,6 +416,7 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
         </div>
         <div className="an-columns an-labels" aria-hidden="true">
           <span>项目</span>
+          <span>付款率</span>
           <span>成交额</span>
           <span>退款额</span>
           <span>佣金</span>
@@ -223,6 +427,10 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
             <a href={'/usage?project=' + p.id} title="查看项目用量">
               {p.name}
             </a>
+            <span>
+              <small>付款率</small>
+              {percent(p.conversion[unit].paid, p.conversion[unit].placed)}
+            </span>
             <span>
               <small>成交额</small>
               {money(unit, p[unit].gross)}
@@ -244,13 +452,15 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
       </section>
       <div className="sub usage-note">
         <p>
-          {days[0].day} 至 {days[days.length - 1].day}，截至 {report.asOf.slice(11, 16)}{' '}
-          UTC，含今天。按订单创建日归组，退款回计至原订单日期。
+          按 UTC 下单日归组，退款回计至原订单日期。环比使用紧邻本期的等长日历区间。今日数据尚未完结。
         </p>
         <p>
           成交额含已退款订单，不含待付款和已取消订单。佣金按下单时的费率逐笔取整，退款订单佣金清零。净额为成交额减退款额和佣金。
         </p>
-        <p>CSV 导出所选项目和日期范围内两种币种的每日渠道汇总，以分或美分计。模拟数据仅供分析。</p>
+        <p>
+          两份 CSV
+          均按所选项目、日期、渠道和币种汇总，金额以分或美分计。转化明细还包含待付款、已取消及转化率。无分母的比率留空。模拟数据仅供分析。
+        </p>
       </div>
     </>
   );
@@ -338,7 +548,7 @@ export default function Analytics() {
             <button onClick={refresh}>重试</button>
           </div>
         ) : report?.projects.length ? (
-          <Dashboard report={report} refresh={refresh} busy={busy} />
+          <Dashboard key={report.asOf.slice(0, 10)} report={report} refresh={refresh} busy={busy} />
         ) : busy ? (
           <p role="status">正在读取经营数据…</p>
         ) : (

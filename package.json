@@ -1,6 +1,6 @@
 {
   "name": "onepay-demo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "license": "MIT",
   "repository": "github:EthanAlgoX/onepay",
@@ -17,6 +17,8 @@
     "check": "tsc --noEmit",
     "onepay": "tsx bin/onepay.ts",
     "verify": "node bin/verify.mjs",
+    "readiness": "node bin/readiness.mjs",
+    "webhook:relay": "node bin/webhook-relay.mjs",
     "setup": "node bin/setup.mjs",
     "sandbox:wechat": "python3 -B bin/wechat_sandbox.py",
     "test:python": "PYTHONPATH=packages/python/src python3 -B -m unittest discover -s packages/python/tests && python3 -B tests-v4/wechat_sandbox_test.py",

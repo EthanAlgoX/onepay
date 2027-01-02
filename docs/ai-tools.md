@@ -8,7 +8,7 @@
 
 ## 用发布包接入
 
-在自己可信的 Next.js、Express 或 Hono 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.0.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
+在自己可信的 Next.js、Express 或 Hono 项目根目录运行以下命令。需要 Node.js 22.13+、npm 和可写的上级目录。首次运行前可在 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.2.0) 核对版本和 SHA-256。请保留完整下载地址，npm 上的同名包属于其他项目。
 
 ```sh
 npx https://onepay.runs-at.dev/cli.tgz init
