@@ -1,13 +1,13 @@
 # OnePay 接入手册
 
-[返回首页](../README.md) · [英文说明](../README.en.md) · [52 秒演示](onepay-demo.mp4)
+[返回首页](../README.md) · [English guide](guide.en.md) · [52 秒演示](onepay-demo.mp4)
 
 本文用仓库里的 [CopyLab](../example/copylab) 练习。它是一个普通的中文文案精简工具，原项目里没有收费代码。目标是在不改动原目录的情况下，给 `POST /api/rewrite` 增加一次免费试用和一次性次数包。
 
 ## 选择一种接入方式
 
 - 想体验接入向导和本机控制台，请按 [本地工作台](../README.md#本地工作台) 启动展示环境。
-- 想让副本通过 SDK 使用独立的计费服务，请看 [v0.4 云端接入](cloud.md#一句话创建自己的项目)。
+- 想让副本通过 SDK 使用独立的计费服务，请看 [云端接入](cloud.md#一句话创建自己的项目)。
 - 想用自己的目录，请看 [网页接入](#网页接入) 或 [命令行接入](#命令行接入)。
 - 想交给 AI 助手，请在支持项目技能的编程助手里打开 OnePay 仓库，使用 [add-billing](../.agents/skills/add-billing/SKILL.md)。助手需要能读取目标目录。请先检查所用助手的数据处理设置。
 

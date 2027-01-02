@@ -68,3 +68,28 @@ sequenceDiagram
 | 服务在恢复备份后启动失败 | 恢复与数据库匹配的原始 `ONEPAY_VAULT_KEY`，检查静态商户和 Pro 套餐是否与已有申请重复。不要生成新密钥覆盖原值 |
 
 服务用 AES-256-GCM 加密保存测试 API 密钥和直连密钥，认证数据包含项目编号、申请编号、商品、金额及状态。拒绝申请会清除对应记录中的凭据密文及查重指纹，保留审核记录。历史备份仍可能包含旧密文。数据库和保管密钥应分开备份，恢复时需要两者。**只有信任实例运营者时才提交测试密钥**，服务运行时需要解密凭据才能调用 Creem。请勿把密钥发给 AI、放进前端代码或提交到 Git。
+
+## 在本机模拟商户入驻和出账
+
+在仓库根目录执行以下命令。需要 Node.js 22.13+ 和 Google Chrome。演示会打开两个独立浏览器窗口，使用临时数据库和本机模拟的 Creem 响应，无需填写真实凭据。
+
+```sh
+npm --prefix tests-v4 ci --ignore-scripts
+npm run cloud:saas-demo
+```
+
+1. **运营者**生成单次邀请码，**开发者**用它注册，为 CopyLab 创建一个 4.99 美元的项目。
+2. 开发者在「商户接入与账单」提交测试商品，运营者在「运营中心」审核。开发者生成专属直连密钥，服务端用 SDK 下单、核验支付。
+3. 运营者按 1% 费率生成 **0.05 美元**的账单。开发者下载明细并模拟缴费。随后订单退款，新账单显示 **0.05 美元抵扣**。按回车结束演示，临时数据会清理。
+
+<a href="images/merchant-setup.png"><img src="images/merchant-setup.png" width="76%" align="top" alt="开发者核对 Creem 测试商品和项目单价"></a>
+<a href="images/merchant-mobile.png"><img src="images/merchant-mobile.png" width="19%" align="top" alt="手机查看直连账单和下载 CSV"></a>
+
+要使用自己的测试店铺，按[运营员首次启用](#运营员首次启用)开启自助申请。正式店铺仍需单独配置。正式服务费只支持运营者核实外部收款后手动登记。
+
+### 从出账到缴费
+
+在安装上述浏览器依赖后运行 `npm run cloud:fees-demo`，可观看测试缴费订单从待付款到已核实，再复查退款。演示在本机拦截收银台和查单请求，使用临时数据。要连接官方测试环境，请使用[独立的 Creem 测试配置](fee-checkout.md)。服务费金额必须与平台测试商品完全一致，开发者需要返回账单页主动查询。
+
+<a href="images/fee-receipt.png"><img src="images/fee-receipt.png" width="75%" align="top" alt="服务端复核后，测试账单标记为已缴"></a>
+<a href="images/fee-checkout.png"><img src="images/fee-checkout.png" width="19%" align="top" alt="手机打开测试收银台和查询结果"></a>
