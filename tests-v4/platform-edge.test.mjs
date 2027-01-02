@@ -1735,3 +1735,402 @@ test('monthly order count changes future rates across currencies and channels, l
   assert.equal((await merchant()).data.orders.find((o) => o.id === fresh).feeBps, 100);
   assert.equal((await merchant()).data.project.feeBps, 80);
 });
+
+const noticePath = '/notifications';
+const noticePreview = { action: 'save', mode: 'preview', revision: 0, topics: ['orders'] };
+const noticeEmail = { ...noticePreview, mode: 'email', confirm: true };
+
+test('notifications require the merchant, trusted origin, valid subscriptions and a fresh revision', async (t) => {
+  const { api, merchant, pid, apiKey, cookie } = await fixture(t);
+  const route = consolePath + '/' + pid + noticePath;
+  const read = await merchant(noticePath);
+  assert.deepEqual(read.data, {
+    available: false,
+    verifiedEmail: false,
+    mode: 'off',
+    revision: 0,
+    topics: ['orders', 'subscriptions', 'settlements'],
+    dropped: 0,
+    items: [],
+  });
+  for (const body of [undefined, noticePreview]) {
+    assert.equal((await api(route, body)).status, 401);
+    assert.equal((await api(route, body, { cookie })).status, 401);
+    assert.equal((await merchant(noticePath, body, 'other')).status, 404);
+    const headers = { authorization: 'Bearer ' + apiKey };
+    assert.equal((await api(route, body, { headers })).status, 401);
+  }
+  assert.equal((await api(route, noticePreview, { who: owner, source: 'null' })).status, 403);
+  for (const invalid of [
+    { mode: 'live' },
+    { topics: [] },
+    { topics: ['unknown'] },
+    { topics: ['orders', 'orders'] },
+    { to: 'other@example.test' },
+    { subject: 'user-controlled' },
+    { action: 'test' },
+  ])
+    assert.equal((await merchant(noticePath, { ...noticePreview, ...invalid })).status, 400);
+  assert.equal((await merchant(noticePath, { action: 'test', revision: 0 })).status, 400);
+  assert.equal((await merchant(noticePath, noticeEmail)).error.code, 'mail_unavailable');
+  const saves = await Promise.all([
+    merchant(noticePath, noticePreview),
+    merchant(noticePath, noticePreview),
+  ]);
+  assert.deepEqual(saves.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(saves.find((r) => r.status === 409).error.code, 'notifications_changed');
+  const result = await merchant(noticePath, { action: 'test', revision: 1 });
+  assert.equal(result.data.items[0].status, 'preview');
+  assert.match(result.data.items[0].subject, /测试通知/);
+});
+
+test('payment and refund previews work without webhooks, deduplicate races and respect topic changes', async (t) => {
+  const { merchant, pay, pid, apiKey } = await fixture(t);
+  await pay('creem');
+  assert.deepEqual((await merchant(noticePath, noticePreview)).data.items, []);
+  const requestId = hex();
+  const { selectedId: id } = (await merchant('/checkout', { channel: 'alipay', requestId })).data;
+  const items = async () => (await merchant(noticePath)).data.items;
+  assert.deepEqual(await items(), []);
+  for (const action of ['/pay', '/refund']) {
+    await Promise.all([merchant(action, { id }), merchant(action, { id })]);
+  }
+  await merchant('/diagnostics', {});
+  await merchant('/explore', { action: 'flow', channel: 'creem' });
+  const previews = await items();
+  assert.equal(previews.length, 2);
+  assert.match(previews[0].subject, /退款/);
+  assert.match(previews[1].subject, /付款/);
+  for (const item of previews) {
+    assert.equal(item.status, 'preview');
+    assert.equal(item.canRetry, false);
+    assert.ok(item.text.includes(pid.slice(-8)));
+    assert.ok(item.text.includes(id.slice(-8)));
+    assert.match(item.text, /CNY 19\.90/);
+    assert.match(item.text, /未发生真实扣款/);
+  }
+  for (const secret of [
+    input.name,
+    'demo-buyer',
+    'checkoutUrl',
+    'customerId',
+    pid,
+    id,
+    requestId,
+    apiKey,
+  ])
+    assert.ok(!JSON.stringify(previews).includes(secret));
+  assert.equal((await merchant('/webhooks')).data.active, false);
+  await merchant(noticePath, { ...noticePreview, revision: 1, topics: ['subscriptions'] });
+  await pay('alipay');
+  await merchant(noticePath, { ...noticePreview, revision: 2, mode: 'off' });
+  await pay('creem');
+  assert.deepEqual(await items(), previews);
+});
+
+async function notificationFixture(t, verified = true) {
+  const { api, sql } = await fixture(t);
+  const account = referee();
+  const registered = await api(signup, account);
+  const cookie = registered.cookie.split(';')[0];
+  const verify = () =>
+    sql.prepare('UPDATE merchant_accounts SET verified=? WHERE email=?').run(Date.now(), account.email);
+  if (verified) verify();
+  const { project, apiKey } = (await api(consolePath, input, { cookie })).data;
+  const route = consolePath + '/' + project.id;
+  const state = () => JSON.parse(snapshot(sql, project.id).state);
+  const deferred = [];
+  const deliveries = [];
+  const provider = { respond: () => Response.json({ id: randomUUID() }) };
+  const config = {
+    mailKey: 're_' + hex(),
+    mailFrom: 'sender@example.test',
+    eventMail: 'enabled',
+    defer: (task) => deferred.push(task),
+    async mailFetch(url, init) {
+      const key = init.headers['Idempotency-Key'];
+      const body = JSON.parse(init.body);
+      const committed = state();
+      const item = committed.notifications.items.find((entry) => entry.id === key);
+      deliveries.push({
+        url,
+        key,
+        body,
+        status: item?.status,
+        orders: committed.orders.map((o) => o.status),
+      });
+      return provider.respond();
+    },
+  };
+  // An unexpected transport must never reach the network, even on configuration errors.
+  const network = t.mock.method(globalThis, 'fetch', async () => {
+    throw Error('unexpected external request');
+  });
+  const drain = async () => {
+    await Promise.all(deferred.splice(0));
+    assert.equal(network.mock.callCount(), 0);
+  };
+  const merchant = (path, data) => api(route + path, data, { cookie, config });
+  const notices = (data) => merchant(noticePath, data);
+  return { account, apiKey, config, deliveries, drain, merchant, notices, provider, state, verify, sql };
+}
+
+test('email notifications need a verified mailbox, configured provider, opt-in and action confirmation', async (t) => {
+  const { config, verify, notices, drain, deliveries } = await notificationFixture(t, false);
+  const initial = (await notices()).data;
+  assert.equal(initial.available, true);
+  assert.equal(initial.verifiedEmail, false);
+  assert.equal((await notices(noticeEmail)).status, 403);
+  verify();
+  for (const key of ['mailFrom', 'mailKey', 'eventMail', 'defer']) {
+    const original = config[key];
+    delete config[key];
+    assert.equal((await notices()).data.available, false);
+    assert.equal((await notices(noticeEmail)).error.code, 'mail_unavailable');
+    config[key] = original;
+  }
+  assert.equal((await notices({ ...noticeEmail, confirm: false })).status, 400);
+  assert.equal((await notices({ ...noticeEmail, email: 'override@example.test' })).status, 400);
+  const saved = await notices(noticeEmail);
+  assert.equal(saved.data.verifiedEmail, true);
+  assert.equal(saved.data.mode, 'email');
+  assert.equal((await notices({ action: 'test', revision: 1 })).status, 400);
+  await drain();
+  assert.equal(deliveries.length, 0);
+});
+
+test('test and simulated purchase mail dispatch only after commit and use one lease per notification', async (t) => {
+  const { merchant, notices, account, config, deliveries, drain, apiKey } = await notificationFixture(t);
+  await notices(noticeEmail);
+  const testMail = { action: 'test', revision: 1, confirm: true };
+  const results = await Promise.all([notices(testMail), notices(testMail)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(results.find((r) => r.status === 200).data.items[0].status, 'queued');
+  await drain();
+  assert.equal(deliveries.length, 1);
+  assert.match(deliveries[0].body.subject, /测试通知/);
+  const requestId = hex();
+  const { selectedId: id } = (await merchant('/checkout', { channel: 'creem', requestId })).data;
+  await drain();
+  assert.equal(deliveries.length, 1);
+  for (const path of ['/pay', '/refund']) {
+    await Promise.all([merchant(path, { id }), merchant(path, { id })]);
+    await drain();
+  }
+  const output = (await notices()).data;
+  assert.deepEqual(
+    deliveries.map((entry) => entry.orders),
+    [[], ['paid'], ['refunded']],
+  );
+  assert.equal(output.items.length, 3);
+  assert.ok(output.items.every((item) => item.status === 'sent' && !item.canRetry));
+  assert.deepEqual(
+    deliveries.map((entry) => entry.key),
+    output.items.map((entry) => entry.id).reverse(),
+  );
+  for (const delivery of deliveries) {
+    assert.equal(delivery.status, 'sending');
+    assert.equal(delivery.url, 'https://api.resend.com/emails');
+    assert.deepEqual(delivery.body.to, [account.email]);
+    assert.equal(delivery.body.from, config.mailFrom);
+    assert.match(delivery.body.text, /未发生真实扣款/);
+  }
+  assert.match(deliveries[1].body.text, /USD 4\.99/);
+  for (const secret of [account.email, 'lease', 'account', 'attempts', config.mailKey])
+    assert.ok(!JSON.stringify(output).includes(secret));
+  for (const secret of [id, requestId, 'demo-buyer', input.name, apiKey, config.mailKey])
+    assert.ok(!JSON.stringify(deliveries).includes(secret));
+});
+
+test('mail failure preserves committed payment, hides provider errors and retries once on simultaneous requests', async (t) => {
+  const { notices, merchant, provider, deliveries, drain, state } = await notificationFixture(t);
+  await notices(noticeEmail);
+  const { selectedId: id } = (await merchant('/checkout', { channel: 'alipay', requestId: hex() })).data;
+  const success = provider.respond;
+  provider.respond = () => Response.json({ detail: 'private-provider-message' }, { status: 503 });
+  assert.equal((await merchant('/pay', { id })).status, 200);
+  await drain();
+  assert.equal(state().orders[0].status, 'paid');
+  const failed = (await notices()).data;
+  const item = failed.items[0];
+  assert.equal(item.status, 'failed');
+  assert.equal(item.canRetry, true);
+  assert.ok(!JSON.stringify([state(), failed]).includes('private-provider-message'));
+  const retry = { action: 'retry', id: item.id, revision: failed.revision };
+  assert.equal((await notices(retry)).status, 400);
+  provider.respond = success;
+  const repeat = () => notices({ ...retry, confirm: true });
+  assert.deepEqual((await Promise.all([repeat(), repeat()])).map((r) => r.status).sort(), [200, 409]);
+  await drain();
+  const result = (await notices()).data;
+  assert.equal(result.items[0].status, 'sent');
+  assert.equal(result.items[0].canRetry, false);
+  assert.equal((await notices({ ...retry, revision: result.revision, confirm: true })).status, 400);
+  assert.deepEqual(
+    deliveries.map((r) => r.key),
+    [item.id, item.id],
+  );
+  assert.deepEqual(deliveries[0].body, deliveries[1].body);
+});
+
+test('failed notifications stop after three attempts, one hour, or disabling email', async (t) => {
+  const { notices, provider, deliveries, drain } = await notificationFixture(t);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  provider.respond = () => {
+    throw Error('private transport failure');
+  };
+  await notices(noticeEmail);
+  const attempt = async (revision, id) => {
+    const action = id ? { action: 'retry', id } : { action: 'test' };
+    const accepted = await notices({ ...action, revision, confirm: true });
+    await drain();
+    return accepted.status;
+  };
+  const latest = async () => (await notices()).data.items[0];
+  assert.equal(await attempt(1), 200);
+  const { id } = await latest();
+  assert.equal(await attempt(2, id), 200);
+  assert.equal((await latest()).canRetry, true);
+  assert.equal(await attempt(3, id), 200);
+  assert.equal((await latest()).canRetry, false);
+  assert.equal(await attempt(4, id), 400);
+  assert.equal(await attempt(4), 200);
+  const expiring = await latest();
+  assert.equal(expiring.canRetry, true);
+  now += 3_600_000;
+  assert.equal((await latest()).canRetry, false);
+  assert.equal(await attempt(5, expiring.id), 400);
+  assert.equal(await attempt(5), 200);
+  const disabled = await latest();
+  assert.equal(disabled.canRetry, true);
+  assert.equal((await notices({ ...noticePreview, revision: 6, mode: 'off' })).status, 200);
+  assert.equal((await latest()).status, 'cancelled');
+  assert.equal(await attempt(7, disabled.id), 400);
+  assert.equal(deliveries.length, 5);
+});
+
+test('project notifications cap daily email attempts and retain only the newest 30 completed entries', async (t) => {
+  const { notices, deliveries, drain } = await notificationFixture(t);
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  await notices(noticeEmail);
+  for (let revision = 1; revision <= 11; revision++) {
+    assert.equal((await notices({ action: 'test', revision, confirm: true })).status, 200);
+    await drain();
+  }
+  assert.equal(deliveries.length, 10);
+  const quota = (await notices()).data.items;
+  assert.equal(quota[0].status, 'limited');
+  assert.equal(quota[0].canRetry, false);
+  assert.equal(quota.filter((item) => item.status === 'sent').length, 10);
+  await notices({ ...noticePreview, revision: 12 });
+  for (let revision = 13; revision <= 42; revision++)
+    assert.equal((await notices({ action: 'test', revision })).status, 200);
+  await drain();
+  const history = (await notices()).data;
+  assert.equal(history.items.length, 30);
+  assert.ok(history.items.every((item) => item.status === 'preview'));
+  assert.equal(deliveries.length, 10);
+});
+
+test('failed ledger commits never schedule email or retain phantom events', async (t) => {
+  const { notices, deliveries, merchant, drain, sql, state } = await notificationFixture(t);
+  await notices(noticeEmail);
+  const { selectedId: id } = (await merchant('/checkout', { channel: 'creem', requestId: hex() })).data;
+  sql.exec(
+    "CREATE TRIGGER reject_commit BEFORE UPDATE ON projects BEGIN SELECT RAISE(ABORT,'rollback'); END;",
+  );
+  assert.equal((await merchant('/pay', { id })).status, 500);
+  await drain();
+  assert.equal(state().orders[0].status, 'pending');
+  assert.deepEqual(state().notifications.items, []);
+  assert.deepEqual(deliveries, []);
+  sql.exec('DROP TRIGGER reject_commit');
+  assert.equal((await merchant('/pay', { id })).status, 200);
+  await drain();
+  assert.equal(deliveries.length, 1);
+});
+
+test(
+  'refresh recovers expired notification leases and ignores late provider replies',
+  { timeout: 5000 },
+  async (t) => {
+    const { provider, notices, drain, deliveries } = await notificationFixture(t);
+    let now = Date.now();
+    t.mock.method(Date, 'now', () => now);
+    await notices(noticeEmail);
+    const started = Promise.withResolvers();
+    const pending = Promise.withResolvers();
+    provider.respond = () => {
+      started.resolve();
+      return pending.promise;
+    };
+    await notices({ action: 'test', revision: 1, confirm: true });
+    await started.promise;
+    const sending = (await notices()).data.items[0];
+    assert.equal(sending.status, 'sending');
+    assert.equal(sending.canRetry, false);
+    now += 30_001;
+    const interrupted = (await notices()).data;
+    assert.equal(interrupted.items[0].status, 'failed');
+    assert.equal(interrupted.items[0].canRetry, true);
+    provider.respond = () => Response.json({}, { status: 503 });
+    const retried = await notices({
+      action: 'retry',
+      revision: interrupted.revision,
+      confirm: true,
+      id: sending.id,
+    });
+    assert.equal(retried.status, 200);
+    pending.resolve(Response.json({ id: randomUUID() }));
+    await drain();
+    assert.deepEqual(
+      deliveries.map((r) => r.key),
+      [sending.id, sending.id],
+    );
+    assert.equal((await notices()).data.items[0].status, 'failed');
+  },
+);
+
+test('subscription and settlement notifications only show requested topics for each project', async (t) => {
+  const { api, merchant, ops, pay, summary } = await fixture(t);
+  await merchant(noticePath, { ...noticePreview, topics: ['settlements'] });
+  await merchant('/reconcile', enableAutomatic);
+  await pay('creem');
+  await pay('alipay');
+  for (const [currency, action] of [
+    ['USD', 'approve'],
+    ['CNY', 'reject'],
+  ]) {
+    const created = (await merchant('/request', feeRequest(await summary(), currency))).data;
+    const request = created.settlement.requests[currency];
+    assert.equal((await ops('resolve', decision(request, action))).status, 200);
+  }
+
+  const monthly = await api(
+    consolePath,
+    {
+      name: 'Monthly',
+      prompt: '终身免费 1 次，每月 20 次，国内支付宝和微信支付 19.90 元，海外 Creem 4.99 美元',
+    },
+    { who: owner },
+  );
+  const route = (path, body) =>
+    api(consolePath + '/' + monthly.data.project.id + path, body, { who: owner });
+  await route(noticePath, { ...noticePreview, topics: ['subscriptions'] });
+  const { selectedId: id } = (await route('/checkout', { channel: 'wechat', requestId: hex() })).data;
+  await route('/pay', { id });
+  const cancel = { action: 'cancel', orderId: id };
+  await Promise.all([route('/subscriptions', cancel), route('/subscriptions', cancel)]);
+  const subscription = (await route(noticePath)).data.items;
+  assert.equal(subscription.length, 1);
+  assert.match(subscription[0].subject, /订阅已取消/);
+  assert.ok(subscription[0].text.includes(id.slice(-8)));
+  const settlements = (await merchant(noticePath)).data.items;
+  assert.equal(settlements.length, 2);
+  assert.match(settlements[0].subject, /结算未通过/);
+  assert.match(settlements[0].text, /CNY 0\.20/);
+  assert.match(settlements[1].subject, /结算已通过/);
+  assert.match(settlements[1].text, /USD 0\.05/);
+});

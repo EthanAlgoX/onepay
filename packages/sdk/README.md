@@ -21,7 +21,7 @@ OnePay 的 Node.js 服务端 SDK。要求 Node.js 22.13+，使用 ESM 和内置 
 cd packages/sdk
 npm pack
 # 将下面的路径换成自己克隆的 OnePay 目录，在业务应用根目录执行
-npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.8.0.tgz
+npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.9.0.tgz
 ```
 
 在 OnePay 源码中也可直接导入 `./packages/sdk/index.js`。在服务端配置 `ONEPAY_BASE_URL` 和 `ONEPAY_API_KEY`，前者为服务源地址，不带 `/v1`，后者为项目测试密钥。请勿把管理密钥、项目密钥或完整收银台链接写入日志。
@@ -40,6 +40,20 @@ const project = await client.project();
 const balance = await client.balance(customerId);
 console.log(project.mode, balance.available);
 ```
+
+## 只读选择支付渠道
+
+从 0.9.0 开始，`@onepay-dev/sdk/channels` 提供与 [MCP 工具](../mcp/README.md#工具) 相同的选择规则。把上方 `client.project()` 返回的测试项目传入纯函数即可预览。
+
+```js
+import { selectChannel } from '@onepay-dev/sdk/channels';
+
+// 用户指定人民币，未授权自动选择。支付宝和微信都可用时返回 choose。
+const preview = selectChannel(project, { currency: 'CNY' });
+console.log(preview.status, preview.channel, preview.candidates, preview.reason);
+```
+
+用户明确要求自动选择时传 `auto: true`，按同币种渠道的项目顺序选择。用户指定微信时传 `preferred: 'wechat'`，微信未启用则返回 `unavailable`。预览不会换币种、访问网络或创建订单。[查看返回值和完整示例](../../docs/channel-selection.md)
 
 ## Sites 月订阅和用量
 

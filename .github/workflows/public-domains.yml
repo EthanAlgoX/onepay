@@ -22,4 +22,6 @@ jobs:
         run: |
           npm --prefix tests-v4 ci --ignore-scripts --no-audit --no-fund
           node tests-v4/marketing-browser.mjs https://onepay.runs-at.dev
+          node tests-v4/english-browser.mjs https://onepay.runs-at.dev
+          node tests-v4/docs-browser.mjs https://onepay.runs-at.dev
           node tests-v4/integrations-browser.mjs https://onepay.runs-at.dev

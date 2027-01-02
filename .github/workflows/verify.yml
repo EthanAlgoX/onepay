@@ -103,6 +103,10 @@ jobs:
           npm run test:saas-browser
           npm run test:saas-browser -- --fee-checkout
           npm run test:browser || { tail -50 /tmp/onepay-cloud.log; exit 1; }
+      - name: Install the checkout tarball and simulate React and Vue checkout in Chrome
+        run: |
+          npm --prefix packages/checkout ci --ignore-scripts --no-fund --no-audit
+          npm run test:checkout
       - name: Test the standalone product site without contacting the hosted app
         run: |
           npm run site:build
@@ -111,6 +115,7 @@ jobs:
           trap 'kill "$preview" 2>/dev/null || true' EXIT
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:5197/ -o /dev/null
           node tests-v4/marketing-static.mjs http://127.0.0.1:5197
+          node tests-v4/english-browser.mjs http://127.0.0.1:5197 --static
       - name: Next.js workbench and generated application
         run: |
           npm run check

@@ -164,7 +164,7 @@ sequenceDiagram
 
 > 查看当前项目的报价和 demo-user 的可用次数，不要下单。
 
-默认 6 个查询工具。显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥。项目密钥在 REST 层仍可写入，请隔离进程。
+默认提供 7 个查询工具，包括按项目配置预览支付渠道和价格的 [`onepay_select_channel`](channel-selection.md)。显式设置 `ONEPAY_MCP_ALLOW_WRITES=1` 后，增加创建模拟订单、预留、确认和释放四个工具。助手无法代替买家点确认或通过 MCP 退款、管理密钥。项目密钥在 REST 层仍可写入，请隔离进程。
 
 ## 自托管与数据持久化
 

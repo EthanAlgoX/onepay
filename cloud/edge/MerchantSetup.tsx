@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { FirstSteps } from './FirstSteps';
 import type { Project } from './onboarding';
 
 const labels = { alipay: '支付宝', wechat: '微信支付', creem: 'Creem' };
@@ -121,6 +122,13 @@ export default function MerchantSetup({
           一键验收全部渠道
         </button>
       </div>
+      <FirstSteps
+        project={project}
+        hasSale={hasSale}
+        disabled={disabled}
+        passed={passed === channels.length}
+        run={run}
+      />
       <p className="sub">
         {!project.enabled
           ? '项目已暂停，恢复后可重新验收。'

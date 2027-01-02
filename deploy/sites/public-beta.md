@@ -43,7 +43,11 @@
 
 组件不依赖第三方 Cookie，不向父页面发送买家信息或付款成功信号。独立确认页会使用第一方 Cookie 区分匿名测试买家。报价 10 分钟内有效，不要把浏览器跳转当作付款凭证。需要给登录账号发放测试次数时，使用[服务端建单和查单](https://onepay.runs-at.dev/docs#api)。
 
+在「组件框架」中选择 React 或 Vue 3，复制按钮会生成对应组件。先按[安装指引](../../docs/distribution.md)安装 `@onepay-dev/checkout`，然后粘贴到 React 组件文件或 Vue 单文件组件中。前端只需要公开链接。每个组件只会加载支持的 OnePay 域名或你指定的自部署来源。[组件用法](../../packages/checkout/README.md)
+
 ## 一键验收模拟渠道
+
+创建项目时可以套用报价模板。工作台会显示当前页面的渠道验收进度和项目的首单状态。展开「预览 AI 选渠道」可切换币种、模拟指定渠道冲突或按项目设置的顺序选择。只有点验收按钮后才开始隔离演练。[SDK 和 MCP 选渠道](../../docs/channel-selection.md)
 
 在[商户工作台](https://onepay.runs-at.dev/merchant)打开项目，点 **一键验收全部渠道**，或点单个渠道重试。每个渠道使用独立临时账本，模拟用完试用额度、创建订单、付款、预留和扣除一次用量，再重复提交并核对余额。验收结果只在当前页面显示。它不会写入项目订单，也不验证外部支付账号或店铺。
 
@@ -72,6 +76,8 @@
 **期末取消** 需确认订单号，当前周期的剩余次数保留到到期。取消不退款，不允许提前叠加月份。到期后由买家手动续订。需要回收未用次数时，在订单记录中按退款流程处理。
 
 ## 公开定价与开发工具
+
+[英文首页](https://onepay.runs-at.dev/en)和[英文定价页](https://onepay.runs-at.dev/en/pricing)可从对应中文页面的语言入口切换。英文文档入口指向仓库的[英文指南](../../README.en.md)。商户和运营工作台仍为中文。
 
 [开发者文档中心](https://onepay.runs-at.dev/docs)可按关键词搜索 CLI、REST API、SDK、MCP、Webhook、商户工具与排错示例。按 `/` 聚焦搜索，点击章节标题旁的 `#` 分享该节。示例只包含占位信息，请在自己的后端配置凭据。
 
@@ -124,6 +130,16 @@
 - 在现有应用或副本根目录执行 `npx https://onepay.runs-at.dev/cli.tgz readiness --production`，查看[生产限制与人工复核项](../../docs/readiness.md)。公测站和模拟副本不能用于真实收费。
 - 打开 **Webhook 事件通知**，开启后保存独立转发令牌，运行工作台显示的命令并发送测试事件。命令行演示只处理 `webhook.test`。要持续接收订单、退款和结算通知，需在商户环境运行普通转发器并[配置接收端与签名验证](../../docs/webhooks.md)。每个项目最多保留 50 条，通知不会自动补发启用前的订单。
 - 本地验收可运行 `node tests-v4/diagnostic-browser.mjs http://127.0.0.1:5185`、`node tests-v4/webhook-browser.mjs http://127.0.0.1:5185`。这些脚本只接受本机预览，会注册虚构商户并留下暂停的测试项目。
+
+## 商户通知与邮件预览
+
+1. 选中项目，打开[商户通知与邮件预览](https://onepay.runs-at.dev/merchant#notifications)。初始状态为「关闭」。选择「仅工作台预览」，勾选付款与退款、取消订阅或结算审核，保存设置。
+2. 点「生成测试预览」，展开记录查看正文。再完成一笔模拟付款，点「刷新通知」。可核对币种、金额、项目与订单尾号。通知不含顾客信息、订单链接、访问令牌或项目密钥。
+3. 仅出现开启后匹配的事件，每个项目最多保留 30 条。关闭后停止排队，保留已有记录。切换到邮件模式也不会补发预览记录。此功能与 Webhook 分别配置。
+
+**可选外发**　公网测试站默认关闭。自部署实例在[配置独立邮箱验证](#可选的邮件验证和找回)后，还需要在服务端明确设置 `ONEPAY_EVENT_MAIL=enabled` 并重新部署。由商户本人用已验证的独立邮箱账号选择「发送到验证邮箱」并确认。只能发往该账号的验证邮箱，收件地址与上述通知内容会交给 Resend。测试邮件也会实际发出。
+
+项目账本提交后才会尝试投递。每个项目每天最多尝试 10 次，按 UTC 日重置。超限仅记录状态，不跨日补发。点击「刷新通知」检查状态，失败后可在事件产生的一小时内手动重试，单条共计最多尝试 3 次。邮件服务受理后仍可能退信，请及时核对收件箱。关闭设置不能撤回已经交给邮件服务的消息。
 
 ## 按项目查看收入和退款
 
@@ -325,14 +341,16 @@ npm run site:check -- https://app.example.com https://original.example.com
 node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 ```
 
-如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为首页、定价页、工具页和文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
+如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为中英文首页和定价页、工具页与文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
 
-在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 或 v1.3 升级无需新增表，链接、优惠码、品牌和阶梯配置保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 至 v1.4 升级无需新增表，链接、优惠码、品牌、阶梯费率和通知设置保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
+node tests-v4/first-steps-browser.mjs http://127.0.0.1:5185
+node tests-v4/english-browser.mjs http://127.0.0.1:5185
 node tests-v4/login-handoff-browser.mjs http://127.0.0.1:5185
 node tests-v4/developer-browser.mjs http://127.0.0.1:5185
 node tests-v4/period-browser.mjs http://127.0.0.1:5185

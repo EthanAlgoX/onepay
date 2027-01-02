@@ -3,6 +3,8 @@ import { pathToFileURL } from 'node:url';
 const pages = {
   '/': 'OnePay · 一句话给 AI 应用接入收费',
   '/pricing': '公开定价 · OnePay',
+  '/en': 'OnePay · Billing for AI apps',
+  '/en/pricing': 'Pricing · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
   '/demo': '交互演示 · OnePay',
@@ -85,6 +87,7 @@ async function check(origin, request) {
     '/ops-api/monitor',
     '/ops-api/dashboard',
     '/console/projects/prj_' + '0'.repeat(32) + '/brand',
+    '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
   ]) {
     const response = await get(path, 401, 'application/json');
     await response.body?.cancel();

@@ -1,4 +1,4 @@
-// The deployment controls the sender. The only variable in the message is an
+// The deployment controls the sender. The only variable in a security message is an
 // eight-digit code, never the address, account name, request URL or project.
 function mailbox(value) {
   if (typeof value !== 'string' || value.length > 254) return false;
@@ -58,29 +58,51 @@ export async function sendCode(config, input, fetchImpl = fetch) {
       !/^[0-9]{8}$/.test(code)
     )
       throw Error();
-    const res = await fetchImpl('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + config.mailKey,
-        'Content-Type': 'application/json',
-        'User-Agent': 'OnePay/1.0',
-      },
-      body: JSON.stringify({
-        from: config.mailFrom,
-        to: [email],
-        ...message(purpose, code),
-      }),
-      redirect: 'manual',
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok || res.redirected) throw Error();
-    const { id } = await res.json();
-    if (typeof id !== 'string' || !id.trim()) throw Error();
-    return true;
+    await deliver(config, email, message(purpose, code), fetchImpl);
   } catch {
     // Do not forward provider diagnostics, request headers or response bodies.
     throw Error('验证码暂时无法发送，请稍后再试。');
   }
+  return true;
+}
+
+export async function sendNotice(config, email, item) {
+  if (
+    !mailEnabled(config) ||
+    config.eventMail !== 'enabled' ||
+    !mailbox(email) ||
+    email.includes(config.mailKey)
+  )
+    throw Error();
+  await deliver(
+    config,
+    email,
+    { subject: item.subject, text: item.text },
+    config.mailFetch ?? fetch,
+    item.id,
+  );
+}
+
+async function deliver(config, email, content, fetchImpl, deliveryId) {
+  const res = await fetchImpl('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + config.mailKey,
+      'Content-Type': 'application/json',
+      'User-Agent': 'OnePay/1.0',
+      ...(deliveryId ? { 'Idempotency-Key': deliveryId } : {}),
+    },
+    body: JSON.stringify({
+      from: config.mailFrom,
+      to: [email],
+      ...content,
+    }),
+    redirect: 'manual',
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok || res.redirected) throw Error();
+  const { id } = await res.json();
+  if (typeof id !== 'string' || !id.trim()) throw Error();
 }

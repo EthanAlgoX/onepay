@@ -32,7 +32,7 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     }),
   );
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 11);
   async function call(name, args, expectedError = false) {
     const reply = await client.callTool({ name: 'onepay_' + name, arguments: args });
     assert.equal(Boolean(reply.isError), expectedError, name);
@@ -54,9 +54,17 @@ test('MCP → SDK → cloud: trial, 402, simulated browser checkout, retry and r
     assert.equal(error.status, 402);
     assert.equal(error.code, 'insufficient_credits');
 
-    const intent = { customerId, channel, idempotencyKey: 'intent-' + channel };
+    const currency = channel === 'creem' ? 'USD' : 'CNY';
+    const suggestion = await call('select_channel', { currency });
+    assert.equal(suggestion.status, 'selected');
+    assert.equal(suggestion.channel, channel);
+    assert.deepEqual((await call('list_orders', { customerId })).items, []);
+
+    const intent = { customerId, channel: suggestion.channel, idempotencyKey: 'intent-' + channel };
     const order = await call('create_checkout', intent);
     assert.equal(order.status, 'pending');
+    assert.equal(order.amount, suggestion.amount);
+    assert.equal(order.currency, suggestion.currency);
     assert.equal((await call('create_checkout', intent)).id, order.id);
     assert.equal((await balance()).available, 0);
 

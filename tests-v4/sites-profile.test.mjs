@@ -41,7 +41,7 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.match(read('onepay/lib/agent-route.mjs'), /validRoute/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
-  for (const slug of ['demo', 'pricing', 'integrations', 'docs', 'referrals'])
+  for (const slug of ['demo', 'pricing', 'en', 'en/pricing', 'integrations', 'docs', 'referrals'])
     assert.throws(() => read('app/' + slug + '/page.tsx'), { code: 'ENOENT' });
   assert.doesNotMatch(read('db/schema.ts'), /merchant_referrals/);
   assert.match(read('app/page.tsx'), /requireChatGPTUser\('\/'\)/);
@@ -124,12 +124,26 @@ test('canonical links and sitemap use only the configured public origin and mark
     origin + '/pricing',
     origin + '/integrations',
     origin + '/docs',
+    origin + '/en',
+    origin + '/en/pricing',
   ]);
   for (const url of urls) {
     const path = new URL(url).pathname;
     const page = read('app' + (path === '/' ? '' : path) + '/page.tsx');
     assert.ok(page.includes('"canonical":"' + url + '"'));
     assert.ok(page.includes('"url":"' + url + '"'));
+    if (!['/integrations', '/docs'].includes(path))
+      assert.ok(
+        page.includes(
+          '"languages":{"zh-CN":"' +
+            origin +
+            (path.endsWith('pricing') ? '/pricing' : '/') +
+            '","en":"' +
+            origin +
+            (path.endsWith('pricing') ? '/en/pricing' : '/en') +
+            '"}',
+        ),
+      );
   }
   for (const slug of ['demo', 'login', 'signup', 'referrals', 'ops', 'merchant'])
     assert.doesNotMatch(read('app/' + slug + '/page.tsx'), /onepay\.example/);

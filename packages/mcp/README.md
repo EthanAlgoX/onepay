@@ -97,7 +97,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 
 ## 测试账本服务
 
-通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 6 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付平台发起付款。
+通过 **stdio** 把一个 OnePay 测试项目接到本机 AI 编程助手。默认只开放 7 个查询工具。显式开启写入后，助手可以创建模拟结账链接，以及在执行一次任务前后管理额度。所有订单都使用测试账本，不会向支付平台发起付款。
 
 ## 接入客户端
 
@@ -144,6 +144,7 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 | 默认查询工具 | 参数 | 返回的数据 |
 | --- | --- | --- |
 | `onepay_project` | `{}` | 项目、可用渠道 `channels`、终身免费次数、报价、可选的月订阅标记和费率 |
+| [`onepay_select_channel`](../../docs/channel-selection.md) | `currency`（`CNY` 或 `USD`）、可选 `preferred`、`auto` | 按项目已启用的渠道预览选择、价格和原因。不会下单 |
 | `onepay_balance` | `customerId` | 可用、预留和各来源剩余次数。月订阅项目还返回 `subscription` |
 | `onepay_get_order` | `orderId` | 单笔模拟订单及余额。月订阅订单包含 `periodStart` 和 `periodEnd`，付款前两者均为空 |
 | `onepay_list_orders` | 可选 `customerId`、`limit`、`cursor` | 项目订单，单页 1 至 100 条。把 `nextCursor` 用作下一页的 `cursor` |
@@ -166,6 +167,12 @@ npm run onepay -- connect '免费 1 次，每包 20 次，国内 19.90 元，海
 ## 可以交给助手的指令
 
 > 查询当前 OnePay 项目的次数包价格和客户 demo-user 的剩余额度。只查询，不创建订单。
+
+> 只调用 onepay_select_channel，帮我用人民币自动选一个渠道，告诉我价格和理由，不要下单。
+
+> 我只想用微信支付人民币。用 onepay_select_channel 查这个项目是否支持，不能用就停下。
+
+第一句可传 `{"currency":"CNY","auto":true}`，同币种多个渠道时按项目顺序选择。第二句传 `{"currency":"CNY","preferred":"wechat"}`，即使设置了 `auto` 也不会换渠道。用户未指定币种时先询问。返回 `choose` 或 `unavailable` 时暂停并解释原因，返回 `selected` 也需用户另行确认才能创建模拟订单。
 
 > 用 onepay_settlements 查待对账的模拟订单和最近一批账单，按 CNY、USD 分别列出成交额、退款额、服务费和净额，转换成元和美元显示。
 

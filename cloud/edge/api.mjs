@@ -140,7 +140,16 @@ export async function stateOp(db, where, params, operation, authByKey = false) {
       )
       .bind(updated, row.auth, row.enabled, row.id, row.revision, ...params)
       .run();
-    if (write.meta.changes === 1) return result;
+    if (write.meta.changes === 1) {
+      if (
+        state.notifications?.mode === 'email' &&
+        state.notifications.items.some(
+          (item) => item.status === 'queued' || (item.status === 'sending' && item.until <= Date.now()),
+        )
+      )
+        db.afterCommit?.(row.id, row.owner);
+      return result;
+    }
   }
   fail(409, 'busy', '项目更新较多，请稍后用同一任务号重试。');
 }

@@ -5,7 +5,9 @@
 <p align="center">
   <a href="https://ethanalgox.github.io/onepay/"><strong>Try the demo</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="https://onepay.runs-at.dev/">Website</a> ·
+  <a href="https://onepay.runs-at.dev/en">Website</a> ·
+  <a href="https://onepay.runs-at.dev/en/pricing">Pricing</a> ·
+  <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0">Downloads</a> ·
   <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
   <a href="README.md">简体中文</a>
@@ -48,6 +50,21 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Run CopyLab without an AI client | [Generate a demo](#run-copylab-locally) · [Full workbench](#try-the-nextjs-workbench) |
 | View hosted reports or try WeChat Pay and monthly plans | [Public beta](#try-the-public-beta) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
+
+### Install a package
+
+Choose the command for your stack. These [v1.5.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/SHA256SUMS)
+
+```sh
+# React or Vue checkout
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz
+
+# Node.js backend
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz
+
+# Python virtual environment
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl
+```
 
 ### Connect an AI coding tool
 
@@ -138,7 +155,11 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 3. In the [merchant console](https://onepay.runs-at.dev/merchant), click **一键验收全部渠道** (check all channels). Each channel gets its own temporary ledger to test a purchase, one credit and a retry. Look for **已通过 2 / 2** or **3 / 3**. Your project balance stays unchanged.
 4. To record a test order, run two CopyLab rewrites with the default offer, choose Creem and confirm the simulated purchase. To [connect your Next.js app](docs/guide.en.md#bind-a-public-beta-project), choose **接入应用** in the [integration wizard](https://onepay.runs-at.dev/developer).
 
-[![Both simulated channels passed the purchase and retry checks](docs/images/merchant-channels.png)](https://onepay.runs-at.dev/merchant)
+To test routing, create a project with **图像生成** (image generation). Open **预览 AI 选渠道**. In CNY the buyer can choose Alipay or WeChat Pay. In USD the only matching channel is Creem. This preview creates no orders. With the [MCP server from source](packages/mcp/README.md), try asking your assistant:
+
+> Use `onepay_select_channel` to check which channels accept CNY for this project. If there are several, ask me to choose. Do not create an order.
+
+[![Three channels verified on an isolated ledger. The USD preview selects Creem at $5.99.](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
 
 **Rehearse a fee settlement.** Click **生成对账单** to close the statement. At the default 1% rate, a $4.99 order adds a $0.05 fee. Click **申请模拟结算 USD** to submit it for operator review. Approval creates a simulated receipt. You can also enable **开启自动对账** to close a separate statement for each future payment or refund. No funds move. [View a pending request](docs/images/merchant-request.png)
 
@@ -146,7 +167,7 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 | :---: | :---: |
 | [![Local Cursor setup command and a copyable pricing prompt](docs/images/ai-integrations.png)](docs/images/ai-integrations.png) | [![The hosted wizard shows the seven steps from insufficient credits to a successful retry](docs/images/developer-flow.png)](docs/images/developer-flow.png) |
 
-[Merchant console](https://onepay.runs-at.dev/merchant) · [Pricing](https://onepay.runs-at.dev/pricing) · [Plans](https://onepay.runs-at.dev/plans) · [Usage](https://onepay.runs-at.dev/usage) · [Sales](https://onepay.runs-at.dev/analytics) · [Referrals](https://onepay.runs-at.dev/referrals)
+[Merchant console](https://onepay.runs-at.dev/merchant) · [Pricing](https://onepay.runs-at.dev/en/pricing) · [Plans](https://onepay.runs-at.dev/plans) · [Usage](https://onepay.runs-at.dev/usage) · [Sales](https://onepay.runs-at.dev/analytics) · [Referrals](https://onepay.runs-at.dev/referrals)
 
 ### Share a checkout and try a coupon
 
@@ -167,10 +188,10 @@ The public beta lets multiple testers use the same payment link. Buyers can try 
 
 ### Brand and embed a checkout
 
-In v1.4 you can test a checkout on your own site without changing your backend.
+To embed checkout, use a plain HTML iframe or [install the React or Vue component](#install-a-package).
 
 1. Open [brand settings](https://onepay.runs-at.dev/merchant#brand), enter a name and optional description, choose a color and click **保存品牌**.
-2. In [payment links](https://onepay.runs-at.dev/merchant#links), create a link. Click **复制嵌入代码** and paste the iframe into your HTTPS page.
+2. In [payment links](https://onepay.runs-at.dev/merchant#links), create a link. Choose HTML, React or Vue 3 under **组件框架**, then click **复制嵌入代码**. Paste the snippet into an HTTPS page or save it as a [component](packages/checkout/README.md).
 3. Choose a channel, apply a coupon and preview the price in the widget. Click **前往 OnePay 确认** to confirm the simulated purchase in a separate tab. Refresh the order list in the merchant console.
 
 <table>
@@ -192,6 +213,7 @@ npx https://onepay.runs-at.dev/cli.tgz readiness --json
 | --- | --- |
 | Check integration | Inspect `integrationReady`. Use `--route /api/rewrite` to select an endpoint. Generated copies also get manifest and runtime checks. |
 | Test payments and refunds | In the [merchant console](https://onepay.runs-at.dev/merchant), click **运行接入诊断**. Download a redacted JSON report. The check uses temporary ledgers and sends no events. |
+| Preview merchant alerts | Select **仅工作台预览** in [merchant notifications](https://onepay.runs-at.dev/merchant#notifications), save and click **生成测试预览**. Outbound mail is disabled by default. |
 | Verify notifications | Enable **Webhook 事件通知**, run `npx https://onepay.runs-at.dev/cli.tgz webhook --demo`, enter your relay token and send a test event. [Configure a signed receiver](docs/webhooks.md) for business events. |
 | Analyze conversion | Filter [reports](https://onepay.runs-at.dev/analytics) by project, currency and date. Compare payment and refund rates with the previous period or download the CSV. |
 

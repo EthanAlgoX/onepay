@@ -1,9 +1,11 @@
 // The outbox lives inside the project snapshot. A lost CAS discards both the
 // ledger change and its event. It never performs I/O during a ledger retry.
+import { queueNotice } from './notice-events.mjs';
 const capacity = 50;
 const identity = () => crypto.randomUUID().replaceAll('-', '');
 
 export function enqueue(state, type, data, now) {
+  queueNotice(state, type, data, now);
   const queue = state.webhooks;
   if (!queue?.active) return false;
   if (queue.events.length >= capacity) {

@@ -1,0 +1,142 @@
+.op-starters button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  padding: 16px;
+}
+.op-starters small,
+.op-steps small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 4px;
+  background: none;
+  padding: 0;
+}
+.op-starters strong,
+.op-route strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+}
+.op-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.op-steps li {
+  flex: 1 1 165px;
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-items: center;
+  font-size: 0.92rem;
+  font-weight: 600;
+  background: #f6f6fc;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.op-steps span {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  border-radius: 100%;
+  background: white;
+  width: 23px;
+  height: 23px;
+}
+.op-steps [data-done='true'] {
+  background: #effaf6;
+  color: #076444;
+}
+.op-steps [data-done='true'] span {
+  background: #087954;
+  color: white;
+}
+.op-next {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+.op-route {
+  padding-block: 10px;
+  border-block: 1px solid var(--edge);
+}
+.op-route[open] > *,
+.op-notices[open] > * {
+  margin-block: 12px;
+}
+.op-route summary,
+.op-notices > summary {
+  color: var(--brand);
+}
+.op-route select {
+  display: block;
+  margin-top: 5px;
+}
+.op-route p,
+.op-notices p,
+.op-format p {
+  font-size: 0.9rem;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.op-tick {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+}
+.op-tick input {
+  margin: 0;
+  accent-color: var(--brand);
+  width: 18px;
+  height: 18px;
+}
+.op-notices {
+  margin-bottom: 14px;
+  scroll-margin-top: 16px;
+}
+.op-notices > summary {
+  margin-top: 0;
+  font-size: 1.03rem;
+}
+.op-notices select,
+.op-format select {
+  display: block;
+  margin-top: 6px;
+}
+.op-notices > p:empty {
+  display: none;
+}
+.op-mail-item {
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+}
+.op-mail-item time {
+  display: inline-block;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+  margin-inline: 10px;
+}
+.op-mail-item p {
+  white-space: pre-line;
+  background: #f8f8fc;
+  padding: 14px;
+  border-radius: 10px;
+  margin-block: 10px;
+}
+.op-format {
+  margin-block: 10px;
+}
+.op-format p {
+  flex: 1 1 220px;
+}

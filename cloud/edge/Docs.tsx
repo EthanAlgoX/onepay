@@ -5,6 +5,7 @@ import { Header, ProductLink } from './Marketing';
 
 const cli = 'npx https://onepay.runs-at.dev/cli.tgz ';
 const source = 'https://github.com/EthanAlgoX/onepay';
+const release = source + '/releases/download/v1.5.0/';
 const quote = '每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。';
 
 const icons = {
@@ -256,17 +257,17 @@ const topics = [
   {
     id: 'sdk',
     title: 'Node.js SDK',
-    keywords: 'JavaScript TypeScript ESM npm balance reserve',
+    keywords:
+      'JavaScript TypeScript ESM npm balance reserve selectChannel onepay_select_channel 选渠道 币种',
     content: (
       <>
         <p>
-          使用 Node.js 22.13+。下载 <a href={source}>OnePay 源码</a>，从仓库根目录打包
-          SDK，再进入你的业务应用目录，用生成文件的实际路径安装。
+          使用 Node.js 22.13+。进入你的业务应用目录，从 GitHub Release 安装固定版本。
+          <a href={source + '/blob/main/docs/distribution.md'}>校验文件或从源码构建</a>
         </p>
-        <Code label="终端 · 在 OnePay 仓库打包" value={'cd packages/sdk\nnpm pack'} />
         <Code
           label="终端 · 在业务应用安装"
-          value="npm install /path/to/onepay/packages/sdk/onepay-dev-sdk-0.8.0.tgz"
+          value={'npm install ' + release + 'onepay-dev-sdk-0.9.0.tgz'}
         />
         <p>
           沿用 <a href="#api">API 配置</a>的环境变量。将下面的代码保存为 <code>balance.mjs</code>
@@ -292,6 +293,23 @@ const topics = [
           。提交超时时，先用 <code>client.getReservation(hold.id)</code> 查状态，避免重复执行。
           <a href={source + '/tree/main/packages/sdk'}>完整 SDK 示例</a>
         </p>
+        <h3>按币种选择渠道</h3>
+        <p>
+          接在上面的示例之后。人民币渠道有多个时会返回 choose，请让买家选择。指定渠道与币种冲突时返回
+          unavailable。预览不会创建订单。
+        </p>
+        <Code
+          label="JavaScript · 预览渠道"
+          value={[
+            "import { selectChannel } from '@onepay-dev/sdk/channels';",
+            "const choice = selectChannel(await client.project(), { currency: 'CNY' });",
+            'console.log(choice.status, choice.channel, choice.candidates);',
+          ].join('\n')}
+        />
+        <p>
+          使用源码版 MCP 时，可以让助手调用 <code>onepay_select_channel</code>。
+          <a href={source + '/blob/main/docs/channel-selection.md'}>查看参数和决策规则</a>
+        </p>
       </>
     ),
   },
@@ -301,9 +319,14 @@ const topics = [
     keywords: 'Flask FastAPI Python bill_task 验签 扣次',
     content: (
       <>
+        <p>已有后端可以直接在虚拟环境中安装 Python 3.9+ 的 wheel。</p>
+        <Code
+          label="终端 · 只安装 Python SDK"
+          value={'python3 -m pip install ' + release + 'onepay_dev-0.9.0-py3-none-any.whl'}
+        />
         <p>
-          下载 <a href={source}>OnePay 源码</a>，在仓库根目录运行以下命令。示例推荐 Python 3.12 和
-          Node.js 22.13 以上。SDK 本身只依赖标准库。
+          要运行完整示例，请下载 <a href={source}>OnePay 源码</a>，在仓库根目录运行以下命令。示例推荐
+          Python 3.12 和 Node.js 22.13 以上。SDK 本身只依赖标准库。
         </p>
         <Code
           label="终端 · 运行 Flask 和 FastAPI 示例"
@@ -326,9 +349,15 @@ const topics = [
   {
     id: 'webhook',
     title: 'Webhook 事件与验签',
-    keywords: '通知 回调 转发器 签名 HMAC 重试',
+    keywords: '通知 回调 转发器 签名 HMAC 重试 商户通知 邮箱 邮件 预览',
     content: (
       <>
+        <p>
+          只想自己查看提醒？打开
+          <ProductLink href="/merchant#notifications">商户通知与邮件预览</ProductLink>
+          ，选择「仅工作台预览」，保存后生成测试预览。无需启动转发器。开启后，付款、退款、取消订阅和结算审核可按项目订阅。公网测试站默认不发送邮件。
+        </p>
+        <h3>把事件发给应用</h3>
         <p>
           在工作台展开「Webhook
           事件通知」，点「开启通知」。保存仅显示一次的转发令牌。运行以下命令，按提示输入令牌，然后在工作台点「发送测试事件」和「刷新通知」。
@@ -414,7 +443,7 @@ const topics = [
   {
     id: 'embed',
     title: '品牌与嵌入式收银台',
-    keywords: 'iframe 嵌入代码 品牌 主题色 网站 独立站 HTML 组件 预览',
+    keywords: 'iframe 嵌入代码 品牌 主题色 网站 独立站 HTML React Vue 组件 预览',
     content: (
       <>
         <ol>
@@ -424,14 +453,23 @@ const topics = [
           </li>
           <li>
             打开 <ProductLink href="/merchant#links">支付链接与优惠码</ProductLink>
-            ，在有效链接旁点「复制嵌入代码」，将整段 iframe 粘贴到 HTTPS 网页的 HTML
-            中。若网站限制外部框架，请允许该代码中 src 所在的站点。
+            ，选择 HTML、React 或 Vue 3，点有效链接旁的「复制嵌入代码」。HTML 可直接粘贴到 HTTPS
+            网页。框架用户请先安装下方组件。若网站限制外部框架，请允许链接所在站点。
           </li>
           <li>
             在自己网站选渠道和优惠码，点「预览实付金额」。核对折扣后，点「前往 OnePay
             确认」打开独立收银页，10 分钟内确认模拟支付。
           </li>
         </ol>
+        <Code
+          label="终端 · React 18.2+ 或 Vue 3.3+"
+          value={'npm install ' + release + 'onepay-dev-checkout-0.1.0.tgz'}
+        />
+        <p>
+          将复制的完整组件保存到你的项目。React 使用 <code>@onepay-dev/checkout/react</code>，Vue 使用{' '}
+          <code>@onepay-dev/checkout/vue</code>。只传入工作台生成的公开支付链接。
+          <a href={source + '/tree/main/packages/checkout'}>组件示例和自部署配置</a>
+        </p>
         <p>
           组件内只展示报价，不读取买家身份。外层页面收不到支付凭据。按订单号在工作台核对记录，停用链接会同时关闭对应组件。请勿在页面中放入任何项目密钥。
         </p>

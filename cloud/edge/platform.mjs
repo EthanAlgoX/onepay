@@ -22,6 +22,7 @@ import { quota } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
 import { monitor } from './monitor.mjs';
 import { qualified, validSteps, currentRate } from './commission.mjs';
+import { withNotifications, merchantNotifications } from './notifications.mjs';
 import { merchantBrand } from './brand.mjs';
 import { dashboard } from './dashboard.mjs';
 import { subscriptions } from './subscriptions.mjs';
@@ -277,6 +278,7 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
   });
   const json = (data) => Response.json({ data }, { headers });
   try {
+    db = withNotifications(db, config);
     if (path.startsWith('/pay/') || path.startsWith('/embed/'))
       return await payLink(request, db, url, headers);
     if (path.startsWith('/v1/webhooks/')) return json(await relayRoute(request, db, url));
@@ -310,10 +312,12 @@ export async function publicApi(request, db, hostedId, parsePrompt, rewrite, con
       return json(await merchantAnalytics(db, owner));
     }
     const tools = path.match(
-      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand)$/,
+      /^\/console\/projects\/(prj_[a-f0-9]{32})\/(diagnostics|webhooks|links|subscriptions|brand|notifications)$/,
     );
     if (tools) {
       const data = post ? await body(request) : undefined;
+      if (tools[2] === 'notifications')
+        return json(await merchantNotifications(db, url.origin, owner, tools[1], data, email, config));
       if (tools[2] === 'brand') return json(await merchantBrand(db, url.origin, owner, tools[1], data));
       if (tools[2] === 'links') return json(await merchantLinks(db, url.origin, owner, tools[1], data));
       if (tools[2] === 'subscriptions')

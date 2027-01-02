@@ -13,6 +13,7 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [framework, setFramework] = useState('html');
   const [manual, setManual] = useState('');
   const [mode, setMode] = useState<'link' | 'coupon'>('link');
   const panel = useRef<HTMLDetailsElement>(null);
@@ -86,6 +87,14 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
       src.hash
     )
       throw Error('支付链接格式错误');
+    if (framework !== 'html') {
+      const component =
+        '<OnePayCheckout link="' + src.origin + src.pathname + '" origin="' + src.origin + '" />';
+      const statement = "import { OnePayCheckout } from '@onepay-dev/checkout/" + framework + "';";
+      return framework === 'react'
+        ? statement + '\n\nexport default function Pay() {\n  return ' + component + ';\n}'
+        : '<script setup>\n' + statement + '\n</script>\n\n<template>\n  ' + component + '\n</template>';
+    }
     return (
       '<iframe title="OnePay 模拟收银台" src="' +
       location.origin +
@@ -180,10 +189,27 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
       {report && (
         <>
           {report.links.some((item) => item.status === 'active') && (
-            <p className="sub">
-              复制嵌入代码，粘贴到自己网站的 HTML。顾客在站内预览，在新页面确认模拟支付。
-              <a href="/docs#embed">查看接入说明</a>
-            </p>
+            <div className="actions op-format">
+              <label>
+                组件框架{' '}
+                <select
+                  value={framework}
+                  onChange={(e) => {
+                    setFramework(e.target.value);
+                    setManual('');
+                    setNotice('');
+                  }}
+                >
+                  <option value="html">HTML</option>
+                  <option value="react">React</option>
+                  <option value="vue">Vue 3</option>
+                </select>
+              </label>
+              <p>
+                {framework === 'html' ? '可直接嵌入 HTML。' : '请先安装 @onepay-dev/checkout。'}
+                在下方复制嵌入代码。<a href="/docs#embed">查看接入说明</a>
+              </p>
+            </div>
           )}
           <div className="op-links-create">
             <div className="actions">

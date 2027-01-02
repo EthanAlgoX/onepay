@@ -14,11 +14,18 @@ if (process.argv.length !== (serviceGrants ? 5 : publicBeta ? 4 : 3))
 // Pick one trusted origin at build time. Never derive published URLs from request headers.
 const canonical =
   publicBeta && process.env.ONEPAY_PUBLIC_ORIGIN ? originOf(process.env.ONEPAY_PUBLIC_ORIGIN) : null;
-const publicPages = ['/', '/pricing', '/integrations', '/docs'];
+const publicPages = ['/', '/pricing', '/integrations', '/docs', '/en', '/en/pricing'];
 function indexing(slug) {
   const data = { robots: { index: true, follow: true } };
   if (canonical) {
     data.alternates = { canonical: canonical + slug };
+    if (['/', '/pricing', '/en', '/en/pricing'].includes(slug)) {
+      const price = slug.endsWith('/pricing');
+      data.alternates.languages = {
+        'zh-CN': canonical + (price ? '/pricing' : '/'),
+        en: canonical + (price ? '/en/pricing' : '/en'),
+      };
+    }
     data.openGraph = { url: canonical + slug, siteName: 'OnePay', type: 'website' };
   }
   return JSON.stringify(data);
@@ -50,6 +57,11 @@ for (const file of [
   'cloud/edge/usage.mjs',
   'cloud/edge/book.mjs',
   'cloud/edge/events.mjs',
+  'cloud/edge/notice-events.mjs',
+  'cloud/edge/Notifications.tsx',
+  'cloud/edge/FirstSteps.tsx',
+  'packages/sdk/channels.js',
+  'packages/sdk/channels.d.ts',
   'cloud/edge/Diagnostics.tsx',
   'cloud/edge/Webhooks.tsx',
   'cloud/edge/Workspace.tsx',
@@ -86,6 +98,7 @@ for (const file of [
         'cloud/edge/account-security.mjs',
         'cloud/edge/account-common.mjs',
         'cloud/edge/mail.mjs',
+        'cloud/edge/notifications.mjs',
         'cloud/edge/Operations.tsx',
         'cloud/edge/portfolio.mjs',
         'cloud/edge/email.mjs',
@@ -114,6 +127,7 @@ const styles = [
     ? [
         'public-home.css',
         'merchant-setup.css',
+        'first-steps.css',
         'diagnostics.css',
         'webhooks.css',
         'marketing.css',
@@ -249,6 +263,20 @@ export default function Pricing(){return <Marketing pricing/>;}
 `,
   );
   await emit(
+    'app/en/page.tsx',
+    `import Marketing from '../../onepay/cloud/edge/Marketing';
+export const metadata={title:'OnePay · Billing for AI apps',description:'Add a free trial, credit packs and simulated checkout to an AI app with one pricing prompt.',...${indexing('/en')}};
+export default function Home(){return <Marketing english/>;}
+`,
+  );
+  await emit(
+    'app/en/pricing/page.tsx',
+    `import Marketing from '../../../onepay/cloud/edge/Marketing';
+export const metadata={title:'Pricing · OnePay',description:'Compare Free and Pro, then estimate simulated fees and net revenue in CNY or USD.',...${indexing('/en/pricing')}};
+export default function Pricing(){return <Marketing english pricing/>;}
+`,
+  );
+  await emit(
     'app/docs/page.tsx',
     `import Docs from '../../onepay/cloud/edge/Docs';
 export const metadata={title:'开发者文档 · OnePay',description:'从模拟支付到事件通知，查找 OnePay 的命令、API、SDK 和 MCP 接入示例。',...${indexing('/docs')}};
@@ -349,8 +377,8 @@ const adapter = publicBeta
   ? "import {publicApi} from '../../onepay/cloud/edge/platform.mjs';"
   : "import {handle} from '../../onepay/cloud/edge/api.mjs';";
 const call = publicBeta
-  ? `const runtime=env as {ONEPAY_OPS_HASH?:string;ONEPAY_RESEND_KEY?:string;ONEPAY_MAIL_FROM?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
-  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{defer:waitUntil,mailKey:runtime.ONEPAY_RESEND_KEY,mailFrom:runtime.ONEPAY_MAIL_FROM,operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
+  ? `const runtime=env as {ONEPAY_OPS_HASH?:string;ONEPAY_RESEND_KEY?:string;ONEPAY_MAIL_FROM?:string;ONEPAY_EVENT_MAIL?:string;${serviceGrants ? 'ONEPAY_SERVICE_GRANTS?:string;' : ''}};
+  return publicApi(req,env.DB,owner,parsePrompt,rewrite,{defer:waitUntil,mailKey:runtime.ONEPAY_RESEND_KEY,mailFrom:runtime.ONEPAY_MAIL_FROM,eventMail:runtime.ONEPAY_EVENT_MAIL,operatorHash:runtime.ONEPAY_OPS_HASH${serviceGrants ? ',serviceGrants:runtime.ONEPAY_SERVICE_GRANTS' : ''}});`
   : 'return handle(req,env.DB,owner,parsePrompt,rewrite);';
 await emit(
   'app/[...onepay]/route.ts',

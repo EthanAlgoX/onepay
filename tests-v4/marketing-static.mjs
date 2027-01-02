@@ -41,7 +41,12 @@ try {
     const links = await page
       .locator('a[href]')
       .evaluateAll((anchors) => anchors.map((a) => ({ raw: a.getAttribute('href'), resolved: a.href })));
-    const routes = ['/', '/pricing/', '/integrations/'];
+    const routes = [
+      '/',
+      '/pricing/',
+      '/integrations/',
+      ...(path === '/integrations/' ? [] : [path === '/' ? '/en/' : '/en/pricing/']),
+    ];
     for (const route of routes)
       assert.ok(
         links.some(({ resolved }) => resolved === base + route),

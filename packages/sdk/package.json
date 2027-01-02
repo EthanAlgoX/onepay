@@ -1,6 +1,6 @@
 {
   "name": "@onepay-dev/sdk",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Node.js clients for OnePay simulated credit billing and merchant Creem checkout",
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,10 @@
     "./middleware": {
       "types": "./middleware.d.ts",
       "import": "./middleware.js"
+    },
+    "./channels": {
+      "types": "./channels.d.ts",
+      "import": "./channels.js"
     }
   },
   "main": "./index.js",
@@ -35,6 +39,8 @@
     "webhook.d.ts",
     "middleware.js",
     "middleware.d.ts",
+    "channels.js",
+    "channels.d.ts",
     "README.md",
     "LICENSE"
   ],

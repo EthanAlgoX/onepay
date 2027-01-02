@@ -22,6 +22,8 @@ const titles = {
   '/': 'OnePay · 一句话给 AI 应用接入收费',
   '/demo': '交互演示 · OnePay',
   '/pricing': '公开定价 · OnePay',
+  '/en': 'OnePay · Billing for AI apps',
+  '/en/pricing': 'Pricing · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
 };
@@ -55,6 +57,7 @@ function fixture(url) {
       '/ops-api/monitor',
       '/ops-api/dashboard',
       '/console/projects/prj_' + '0'.repeat(32) + '/brand',
+      '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
     ].includes(pathname)
   )
     return Response.json({}, { status: 401, headers: { 'cache-control': 'private, no-store' } });
@@ -73,7 +76,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 30);
+  assert.equal(new Set(calls).size, 36);
 });
 
 test('validates both domains before issuing any requests', async () => {

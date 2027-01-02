@@ -248,7 +248,7 @@ export function createBook(project, state, origin, now = Date.now()) {
     };
   }
   function orderEvent(type, row) {
-    if (!state.webhooks?.active) return;
+    if (!state.webhooks?.active && !state.notifications) return;
     // Allowlist immutable public identifiers and amounts only. Neither
     // customer inputs nor the bearer checkout URL belong in an event.
     const { id: orderId, channel, currency, amount, pack, status, periodEnd } = orderJson(row);

@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
+import Notifications from './Notifications';
+import { Templates } from './FirstSteps';
 import MerchantSetup from './MerchantSetup';
 import Diagnostics from './Diagnostics';
 import Webhooks from './Webhooks';
@@ -978,21 +980,22 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 创建项目
               </button>
             </form>
-            <section className="card stack guide">
-              <h2>从试用到付费</h2>
-              {shared && <p>每个账号对应一个独立商户。其他商户无法查看你的项目和账单。</p>}
-              <p>写明每人终身免费次数、每包或每月用量，以及人民币和美元价格。</p>
-              <p>
-                支付宝和微信支付共用人民币价格，Creem
-                使用美元。所有渠道均为模拟支付。月订阅自付款起有效一个月，用量不结转，到期后手动续订。
-              </p>
-              <p>
-                当前账号最多创建 {plan.limit} 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。
-              </p>
-              {shared && (
-                <p>请只用虚构数据。收银台链接持有人可以确认模拟付款，请勿用于交付真实商品或服务。</p>
-              )}
-            </section>
+            {shared ? (
+              <Templates busy={busy} apply={setPrompt} />
+            ) : (
+              <section className="card stack guide">
+                <h2>从试用到付费</h2>
+
+                <p>写明每人终身免费次数、每包或每月用量，以及人民币和美元价格。</p>
+                <p>
+                  支付宝和微信支付共用人民币价格，Creem
+                  使用美元。所有渠道均为模拟支付。月订阅自付款起有效一个月，用量不结转，到期后手动续订。
+                </p>
+                <p>
+                  当前账号最多创建 {plan.limit} 个测试项目。项目和订单会保存在云端，刷新页面会清空文案。
+                </p>
+              </section>
+            )}
           </div>
         ) : (
           detail &&
@@ -1034,6 +1037,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 />
               )}
               {shared && <Diagnostics key={'diag-' + p.id} id={p.id} busy={busy} />}
+              {shared && <Notifications key={'notices-' + p.id} id={p.id} busy={busy} />}
               {shared && <Webhooks key={'hooks-' + p.id} id={p.id} busy={busy} />}
               {shared && <PublicSdkGuide />}
               <Guide detail={detail} shared={shared} />

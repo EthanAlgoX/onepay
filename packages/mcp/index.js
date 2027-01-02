@@ -2,6 +2,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { OnePay, OnePayError } from '../sdk/index.js';
+import { selectChannel } from '../sdk/channels.js';
 import { z } from 'zod';
 
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$/);
@@ -9,6 +10,7 @@ const customerId = id.describe('Opaque customer ID in this project. Never use an
 const orderId = z.string().regex(/^ord_[a-f0-9]{32}$/);
 const reservationId = z.string().regex(/^rsv_[a-f0-9]{32}$/);
 const channel = z.enum(['alipay', 'creem', 'wechat']);
+const currency = z.enum(['CNY', 'USD']);
 const count = z.number().int().nonnegative();
 const money = count.describe('Minor currency units (fen for CNY or cents for USD).');
 
@@ -127,7 +129,7 @@ async function main() {
   if (!/^op_test_[0-9a-f]{64}$/.test(apiKey ?? '')) throw new Error();
   const api = new OnePay({ apiKey, baseUrl, sitesToken });
   const server = new McpServer(
-    { name: 'onepay', version: '0.8.0' },
+    { name: 'onepay', version: '0.9.0' },
     {
       maxToolInputElements: 16,
       instructions:
@@ -169,6 +171,35 @@ async function main() {
     {},
     project,
     () => api.project(),
+  );
+  tool(
+    'select_channel',
+    'Preview an enabled test channel and base price in fen (CNY) or cents (USD). Ask for the currency if missing. Respect an explicit preference. On choose or unavailable ask the user. Never creates an order or authorizes checkout.',
+    {
+      currency,
+      preferred: channel
+        .optional()
+        .describe('The user’s explicit choice. Do not substitute another channel.'),
+      auto: z.boolean().optional().describe('Only if requested, break ties in project order.'),
+    },
+    z.strictObject({
+      status: z.enum(['selected', 'choose', 'unavailable']),
+      channel: channel.nullable(),
+      candidates: z.array(channel).max(3),
+      currency,
+      amount: money.positive().max(99_999_999).nullable(),
+      reason: z.enum([
+        'preferred',
+        'only_match',
+        'project_order',
+        'choose_channel',
+        'project_paused',
+        'no_channel',
+        'currency_mismatch',
+        'preference_unavailable',
+      ]),
+    }),
+    async (args) => selectChannel(await api.project(), args),
   );
   tool(
     'balance',

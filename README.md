@@ -7,6 +7,7 @@
   <a href="#快速开始">快速开始</a> ·
   <a href="https://onepay.runs-at.dev/">官网</a> ·
   <a href="https://onepay.runs-at.dev/docs">开发者文档</a> ·
+  <a href="docs/distribution.md">下载 SDK</a> ·
   <a href="docs/connect.md">接入手册</a> ·
   <a href="README.en.md">English</a>
 </p>
@@ -43,12 +44,28 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 想做什么 | 从这里开始 |
 | --- | --- |
 | 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) · [自动验证与恢复](docs/agent-repair.md) |
-| 在已有网站嵌入收银台 | [品牌与嵌入式收银台](#品牌与嵌入式收银台) |
+| 在已有网站嵌入收银台 | [HTML、React 和 Vue 3](#品牌与嵌入式收银台) |
+| 让 AI 按币种选择支付宝、微信支付或 Creem | [用 MCP 或 SDK 选渠道](docs/channel-selection.md) · [在工作台预览](https://onepay.runs-at.dev/merchant) |
 | 将 Python 接口接入按次收费 | [运行 Flask 与 FastAPI 示例](packages/python/README.md#flask-和-fastapi) |
 | 不用 AI 客户端，先在本机跑示例 | [生成 CopyLab 副本](#本机运行-copylab) · [启动完整工作台](#本地工作台) |
 | 跨设备查账，试微信支付或月订阅 | [创建云端项目](#创建云端项目) |
 | 检查接入、接收事件或分析订单转化 | [诊断、通知与报表](#诊断通知与报表) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
+
+### 直接安装开发包
+
+已有项目请按需选择一条命令。v1.5.0 通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.5.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+
+```sh
+# 在 React 或 Vue 项目里嵌入收银台
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-checkout-0.1.0.tgz
+
+# Node.js 服务端
+npm install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay-dev-sdk-0.9.0.tgz
+
+# Python 虚拟环境
+python3 -m pip install https://github.com/EthanAlgoX/onepay/releases/download/v1.5.0/onepay_dev-0.9.0-py3-none-any.whl
+```
 
 ### 用 AI 助手接入已有项目
 
@@ -141,7 +158,11 @@ npm run showcase
 3. 在[商户工作台](https://onepay.runs-at.dev/merchant)点 **一键验收全部渠道**。每个渠道独立演练付款、扣次和重试。看到 **已通过 2 / 2** 或 **3 / 3**，表示演练成功，项目账本保持不变。
 4. 想在账本里看到订单，用默认报价在 CopyLab 精简两次，选 Creem 并确认模拟支付。要绑定自己的 Next.js 应用，打开[接入向导](https://onepay.runs-at.dev/developer)的 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
 
-[![商户工作台已验收支付宝 ¥19.90 和 Creem $4.99 两个模拟渠道](docs/images/merchant-channels.png)](https://onepay.runs-at.dev/merchant)
+新建项目时可选 **AI 文案、图像生成、会员订阅** 模板。比如选择「图像生成」，展开 **预览 AI 选渠道**。选人民币时会等待你在支付宝和微信支付之间选择，选美元时只匹配 Creem。预览不会下单。使用源码版 MCP 的助手也能执行同样的[选渠道规则](docs/channel-selection.md)。
+
+> 调用 `onepay_select_channel`，查询这个项目支持的人民币渠道。如果有多个可选渠道，等我确认后再继续。不要创建订单。
+
+[![图像生成模板已通过三个渠道验收，预览美元价格为 5.99 美元，模拟首单待完成](docs/images/channel-preview.png)](https://onepay.runs-at.dev/merchant)
 
 **试一次模拟结算**　进入 **模拟对账**，点 **生成对账单**。按默认 1% 费率，一笔 $4.99 的订单产生 $0.05 服务费。在 **服务费账单** 点 **申请模拟结算 USD**，运营员通过后即可查看模拟收据。也可以开启自动对账，让后续每笔付款和退款分别出账。全程不划款。[查看申请、撤回与退款抵扣](deploy/sites/public-beta.md#自动对账与模拟结算)
 
@@ -170,10 +191,10 @@ npm run showcase
 
 ### 品牌与嵌入式收银台
 
-**v1.4** 支持在自己的网站展示模拟收银台。试用这条路径无需改后端。
+可以把模拟收银台嵌进自己的网站。HTML 直接粘贴 iframe。React 和 Vue 3 用户请先[安装前端组件](#直接安装开发包)。
 
 1. 到[收银台品牌设置](https://onepay.runs-at.dev/merchant#brand)填写名称、说明，选择主题色并保存。
-2. 在[支付链接与优惠码](https://onepay.runs-at.dev/merchant#links)创建链接，点 **复制嵌入代码**，将整段 iframe 粘贴到 HTTPS 网页的 HTML 中。
+2. 在[支付链接与优惠码](https://onepay.runs-at.dev/merchant#links)创建链接，选择 **组件框架**，点 **复制嵌入代码**。粘贴到 HTTPS 网页或保存为 React、Vue 组件。[查看组件参数](packages/checkout/README.md)
 3. 在网页里选渠道、输入优惠码并预览。点 **前往 OnePay 确认**，在新页面确认模拟支付。回工作台点 **刷新订单** 核对结果。
 
 <table>
@@ -195,6 +216,7 @@ npx https://onepay.runs-at.dev/cli.tgz readiness --json
 | --- | --- |
 | 应用能否接入 | 查看 `integrationReady`。多个入口可加 `--route /api/rewrite`。对已生成的副本还会核对清单和运行时文件 |
 | 模拟付款、扣次和退款能否跑通 | 进入[商户工作台](https://onepay.runs-at.dev/merchant)，点 **运行接入诊断**，可导出脱敏 JSON。检查期间不写入订单或发送通知 |
+| 商户如何接收提醒 | 进入[商户通知与邮件预览](https://onepay.runs-at.dev/merchant#notifications)，选择 **仅工作台预览**，保存后点 **生成测试预览**。公网测试站默认不外发邮件。[通知设置与限制](deploy/sites/public-beta.md#商户通知与邮件预览) |
 | 应用能否收到事件 | 开启 **Webhook 事件通知**，运行 `npx https://onepay.runs-at.dev/cli.tgz webhook --demo`，按提示输入转发令牌并发送测试事件。[配置签名接收端](docs/webhooks.md) |
 | 有多少订单转化为付款 | 打开[经营分析](https://onepay.runs-at.dev/analytics)，选择项目、日期和币种，查看付款率、退款率和环比，导出转化明细 CSV |
 

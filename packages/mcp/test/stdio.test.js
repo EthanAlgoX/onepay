@@ -37,7 +37,7 @@ const empty = { sales: 0, refunds: 0, gross: 0, reversed: 0, fee: 0, net: 0 };
 const batch = { id: 'stl_' + 'b'.repeat(32), createdAt, totals: { CNY: empty, USD: sale } };
 const report = { pending: { CNY: empty, USD: reversed }, batches: [batch] };
 
-async function fixture(t, writes = false, reportResponse = report) {
+async function fixture(t, writes = false, reportResponse = report, projectResponse = project) {
   const calls = [];
   const http = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
@@ -90,7 +90,7 @@ async function fixture(t, writes = false, reportResponse = report) {
     };
     switch (route) {
       case 'GET /v1/project':
-        return ok({ ...project, apiKey });
+        return ok({ ...projectResponse, apiKey });
       case 'GET /v1/customers/' + customerId + '/balance':
         return ok(balance);
       case 'GET /v1/customers/bad-reply/balance':
@@ -157,7 +157,7 @@ async function fixture(t, writes = false, reportResponse = report) {
   return { tools, call, calls, baseUrl };
 }
 
-test('read-only stdio advertises six tools, strips private URLs, and fetches through the SDK', async (t) => {
+test('read-only stdio advertises seven tools, strips private URLs, and fetches through the SDK', async (t) => {
   const { tools, call, calls } = await fixture(t);
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'onepay_balance',
@@ -165,6 +165,7 @@ test('read-only stdio advertises six tools, strips private URLs, and fetches thr
     'onepay_get_reservation',
     'onepay_list_orders',
     'onepay_project',
+    'onepay_select_channel',
     'onepay_settlements',
   ]);
   assert.ok(tools.every((t) => t.annotations.readOnlyHint));
@@ -189,6 +190,70 @@ test('read-only stdio advertises six tools, strips private URLs, and fetches thr
   assert.equal(calls.length, 6);
   assert.deepEqual(calls.at(-1), { route: 'GET /v1/settlements', body: {}, query: {}, key: undefined });
   assert.equal((await call('balance', { customerId: 'bad-reply' })).isError, true);
+});
+
+test('channel preview fetches the current project only and never substitutes a preference', async (t) => {
+  const config = {
+    ...project,
+    channels: ['wechat', 'creem', 'alipay'],
+    name: 'private-name',
+    checkoutUrl: 'private-link',
+  };
+  const { call, calls } = await fixture(t, false, report, config);
+  const preview = (args) => call('select_channel', args);
+  for (const args of [
+    {},
+    { currency: 'EUR' },
+    { currency: 'CNY', auto: 'true' },
+    { currency: 'CNY', preferred: 'other' },
+    { currency: 'USD', amount: 1 },
+    { currency: 'USD', customerId },
+    { currency: 'USD', idempotencyKey: 'intent' },
+    { currency: 'CNY', channels: ['wechat'] },
+  ]) {
+    assert.equal((await preview(args)).isError, true);
+  }
+  assert.equal(calls.length, 0);
+
+  const request = { currency: 'CNY' };
+  const choice = {
+    status: 'choose',
+    channel: null,
+    candidates: ['wechat', 'alipay'],
+    currency: 'CNY',
+    amount: 1990,
+    reason: 'choose_channel',
+  };
+  assert.deepEqual((await preview(request)).structuredContent, choice);
+  assert.deepEqual((await preview({ ...request, auto: true })).structuredContent, {
+    ...choice,
+    status: 'selected',
+    channel: 'wechat',
+    reason: 'project_order',
+  });
+  const explicit = { ...request, auto: true, preferred: 'alipay' };
+  assert.equal((await preview(explicit)).structuredContent.channel, 'alipay');
+  const mismatch = await preview({ ...explicit, currency: 'USD' });
+  assert.deepEqual(mismatch.structuredContent, {
+    status: 'unavailable',
+    channel: null,
+    candidates: ['creem'],
+    currency: 'USD',
+    amount: null,
+    reason: 'currency_mismatch',
+  });
+  config.channels = ['wechat'];
+  assert.equal((await preview(explicit)).structuredContent.reason, 'preference_unavailable');
+  config.enabled = false;
+  assert.equal((await preview(request)).structuredContent.reason, 'project_paused');
+  config.mode = 'live';
+  const invalid = await preview(request);
+  assert.equal(invalid.isError, true);
+  assert.equal(invalid.structuredContent.error.code, 'invalid_response');
+  assert.doesNotMatch(JSON.stringify(invalid), /private-link|private-name/);
+  assert.equal(calls.length, 7);
+  for (const call of calls)
+    assert.deepEqual(call, { route: 'GET /v1/project', body: {}, query: {}, key: undefined });
 });
 
 test('service credentials stay out of MCP requests and both result representations', async (t) => {
@@ -233,7 +298,7 @@ test('settlements allow only typed totals and never expose nested order data or 
 
 test('write opt-in enables checkout, reservation and resolution without payment or refund tools', async (t) => {
   const { tools, call, calls, baseUrl } = await fixture(t, true);
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 11);
   assert.deepEqual(
     tools
       .filter((t) => !t.annotations.readOnlyHint)
