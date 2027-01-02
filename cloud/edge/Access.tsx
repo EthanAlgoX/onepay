@@ -15,6 +15,7 @@ export default function Access({
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [passwordLength, setPasswordLength] = useState(0);
   const [visible, setVisible] = useState(false);
   const [notice, setNotice] = useState('');
   const [mailEnabled, setMailEnabled] = useState<boolean>();
@@ -117,11 +118,26 @@ export default function Access({
           )}
           <p className="sub">
             {signup
-              ? '每个账号都有独立的测试项目、订单和佣金账本。'
+              ? destination.returnTo === '/merchant'
+                ? '注册后创建测试项目，无需支付账号即可完成模拟首单。全程不会扣款。'
+                : '注册后进入「' + destination.label + '」。账号仅用于测试，无需支付信息。'
               : destination.returnTo === '/merchant'
                 ? '使用创建项目时的登录方式，查看自己的项目和账单。'
                 : '登录后返回「' + destination.label + '」。'}
           </p>
+          {signup && destination.returnTo === '/merchant' && (
+            <ol className="op-signup-path" aria-label="首次使用流程">
+              <li aria-current="step">
+                <span>1</span>注册账号
+              </li>
+              <li>
+                <span>2</span>设置报价
+              </li>
+              <li>
+                <span>3</span>模拟首单
+              </li>
+            </ol>
+          )}
           <noscript>请启用 JavaScript 以登录或注册邮箱账号。</noscript>
           <form
             method="post"
@@ -151,6 +167,12 @@ export default function Access({
                   placeholder="至少 15 个字符"
                   minLength={15}
                   maxLength={256}
+                  aria-describedby={signup ? 'op-password-hint' : undefined}
+                  onInput={
+                    signup
+                      ? (event) => setPasswordLength([...event.currentTarget.value].length)
+                      : undefined
+                  }
                 />
                 <button type="button" onClick={() => setVisible(!visible)}>
                   {visible ? '隐藏' : '显示'}
@@ -158,8 +180,17 @@ export default function Access({
               </span>
             </label>
             {signup ? (
-              <p className="sub">
-                请使用 15 至 128 个字符的独立密码。注册后到「账号安全」生成并保存恢复码。
+              <p className="sub" id="op-password-hint">
+                <span aria-live="polite" className="op-password-feedback">
+                  {passwordLength === 0
+                    ? '请使用 15 至 128 个字符的独立密码。'
+                    : passwordLength < 15
+                      ? '密码还需 ' + (15 - passwordLength) + ' 个字符。'
+                      : passwordLength > 128
+                        ? '密码最多 128 个字符。'
+                        : '密码长度符合要求。'}
+                </span>
+                注册后到「账号安全」生成并保存恢复码。
                 {mailEnabled === true && '验证邮箱后，也可用邮件找回密码。'}
                 {mailEnabled === false && '本站暂未启用邮件找回。'}
               </p>
@@ -184,8 +215,9 @@ export default function Access({
                 />
                 {referralCode && (
                   <span className="sub">
-                    仅限本次邮箱注册。首次模拟升级 Pro 后，邀请人可获 20% 模拟返佣。可清空邀请码。用
-                    ChatGPT 登录不参与本次邀请。
+                    仅限本次邮箱注册。首次模拟开通永久 Pro
+                    后，邀请人可获模拟返佣，比例以注册时为准。可清空邀请码。用 ChatGPT
+                    登录不参与本次邀请。
                   </span>
                 )}
               </label>

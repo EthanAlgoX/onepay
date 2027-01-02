@@ -152,12 +152,106 @@
 .an-sources [data-channel='wechat'] .usage-track div {
   background: #147e76;
 }
+.an-insights,
+.an-funnel,
+.an-sources {
+  scroll-margin-top: 18px;
+}
+.an-digest {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+.an-digest article,
+.an-insight-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 18px;
+  border-radius: 16px;
+  background: #f1efff;
+  gap: 6px;
+}
+.an-digest article:nth-child(2) {
+  background: #edf7f6;
+}
+.an-digest article:nth-child(3) {
+  background: #fff5e8;
+}
+.an-insight-empty {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.an-insight-empty p,
+.an-digest p {
+  font-size: 0.925rem;
+  color: #535472;
+}
+.an-digest h3 {
+  font-size: 0.925rem;
+  color: #535472;
+}
+.an-digest strong {
+  font-size: 1.35rem;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.an-insights .an-digest :is(a, button.link) {
+  display: flex;
+  align-items: center;
+  margin-top: auto;
+  min-height: 36px;
+  padding: 6px 0 0;
+  font-size: 0.925rem;
+}
+.op-analytics [data-change='1'] {
+  color: #0e7063;
+}
+.op-analytics [data-change='-1'] {
+  color: #a74626;
+}
+.an-insight-rule {
+  margin-top: 14px;
+}
+.an-share > div {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.an-mini {
+  height: 7px;
+  background: #eae8fb;
+  border-radius: 8px;
+  max-width: 112px;
+  flex: 1;
+  overflow: hidden;
+}
+.an-mini i {
+  display: block;
+  height: 100%;
+  background: #6a54e8;
+  border-radius: 8px;
+}
+.an-reference {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  margin-top: 2px;
+}
 .an-projects .between {
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 .an-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) repeat(5, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.6fr) repeat(5, minmax(0, 1fr)) minmax(0, 1.3fr);
   gap: 12px;
   text-align: right;
   padding: 14px 0;
@@ -170,7 +264,7 @@
 .an-labels {
   color: var(--muted);
   font-size: 0.9rem;
-  padding: 4px 0 10px;
+  padding: 16px 0 10px;
 }
 .an-row:last-child {
   padding-bottom: 0;
@@ -181,6 +275,13 @@
   font-size: 0;
 }
 @media (max-width: 850px) {
+  .an-digest {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .an-digest article {
+    padding: 14px 16px;
+  }
   .an-summary {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     align-items: start;
@@ -213,6 +314,15 @@
     flex: 1 1 155px;
     min-width: 0;
   }
+  .an-projects select,
+  .an-projects .actions button {
+    max-width: 100%;
+    flex: 1 1 auto;
+  }
+  .an-projects .actions {
+    width: 100%;
+    gap: 8px;
+  }
   .an-dates .actions {
     flex: 1 1 100%;
   }
@@ -244,7 +354,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     text-align: left;
   }
-  .an-row a {
+  .an-row .an-share {
     grid-column: 1/-1;
   }
   .an-row small {

@@ -89,7 +89,7 @@
 
 [![开发者文档目录、搜索和命令示例](../../docs/images/developer-docs.png)](https://onepay.runs-at.dev/docs)
 
-[定价页](https://onepay.runs-at.dev/pricing)可以比较套餐，并按单价、数量和费率试算模拟净额。单价以元或美元输入，最多两位小数，佣金先逐笔取整，再乘以订单数。试算不会保存到商户项目。新项目默认费率为 1%，实际设定请在工作台核对。
+[定价页](https://onepay.runs-at.dev/pricing)可以比较套餐，并按单价、数量和费率试算模拟净额。单价以元或美元输入，最多两位小数，佣金先逐笔取整，再乘以订单数。试算不会保存到商户项目。新项目服务费率初始为 1%，实际设定请在工作台核对。运营员可在[商业化配置](../../docs/commercial.md)试算与修改新项目、新邀请的默认费率，既有项目、邀请关系和订单保留原有规则。
 
 [AI 工具接入页](https://onepay.runs-at.dev/integrations)可以选择 Cursor、Claude Code、Codex CLI 或 Gemini CLI。在已有项目根目录使用一条命令创建工作区。公开站点的 `/cli.tgz` 只重定向到指定 GitHub 发布包。新版本发布时应同步核对固定链接与 SHA-256。配置生成后，开发者仍需在客户端信任本地工作区、允许 MCP 服务并发送收费指令。该入口只使用本机模拟账本。详细步骤见[本地 AI 工具接入](../../docs/ai-tools.md)。
 
@@ -113,7 +113,7 @@
 
 1. 通过邮箱或 ChatGPT 登录[邀请返佣](https://onepay.runs-at.dev/referrals)，点击 **生成邀请链接**。重复生成会返回同一邀请码。自行把链接或 16 位邀请码分享给受邀人。平台不会发送邀请邮件。
 2. 受邀人用新邮箱打开注册链接，核对预填的邀请码。可以清空后独立注册，也可以在注册页手动输入邀请码。使用 ChatGPT 登录不会绑定邀请关系。相同邮箱重复注册、已有账号补填和同一登录身份自邀均不可用。
-3. 30 天方案不计佣，不消耗首次资格。受邀人首次确认模拟开通永久 Pro 后，邀请人的账本记入 US$1.98（US$9.90 × 20%）。未支付或已取消的套餐订单不会计佣。首次开通退款后再购买不重复计佣。
+3. 30 天方案不计佣，不消耗首次资格。受邀人首次确认模拟开通永久 Pro 后，按注册时确定的比例给邀请人记账。以初始比例 20% 为例，US$9.90 对应 US$1.98。未支付或已取消的套餐订单不会计佣。首次开通退款后再购买不重复计佣。
 4. 独立运营员打开[运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops)的 **邀请返佣**，按邀请编号核对金额后确认模拟发放。如买家退回的是项目次数包或月订阅，商户的套餐返佣保持不变。
 
 | 记录状态 | 含义 | 后续处理 |
@@ -366,12 +366,15 @@ node deploy/sites/sync.mjs /absolute/path/to/new-site --public-beta
 
 如已确定长期主域名，在同步命令前加 `ONEPAY_PUBLIC_ORIGIN=https://app.example.com`。使用实际的 HTTPS 域名，不带路径或查询参数。它会为中英文首页和定价页、工具页与文档中心指定规范链接与分享地址，并生成 `/robots.txt` 和 `/sitemap.xml`。默认不指定主域名。此配置不会修改 DNS、重定向用户或开启真实支付。
 
-在目标站点运行 `npm run db:generate`，审阅新生成的迁移。从 v1.2 至 v1.5 升级无需新增表，域名、API 用量和通知设置等保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
+在目标站点运行 `npm run db:generate`，审阅新生成的迁移。v1.9 新增[商业化费率历史表](../../cloud/edge/commercial-schema.sql)，官网、定价、工作台和邀请页依赖此表。无需回填旧数据。从 v1.2 至 v1.5 升级无需新增表，域名、API 用量和通知设置等保存在项目账本中。更早的实例请确认已包含[套餐表](../../cloud/edge/plan-schema.sql)和[邀请关系及模拟返佣表](../../cloud/edge/referral-schema.sql)。保留既有迁移记录及项目数据，应用到本地 D1 后启动开发预览。发布时确保新迁移与代码一同上线。请只在隔离的本地预览运行下面的写入测试，它们会在本地数据库创建测试账号、项目和模拟订单。用实际预览端口替换 `5185`。
 
 ```sh
 npm --prefix tests-v4 ci --ignore-scripts
 npm run test:edge-browser -- 5185 --public-beta
 node tests-v4/security-browser.mjs http://127.0.0.1:5185
+node tests-v4/first-sale-browser.mjs http://127.0.0.1:5185
+node tests-v4/handoff-browser.mjs http://127.0.0.1:5185
+node tests-v4/insights-browser.mjs http://127.0.0.1:5185
 node tests-v4/first-steps-browser.mjs http://127.0.0.1:5185
 node tests-v4/merchant-controls-browser.mjs http://127.0.0.1:5185
 node tests-v4/stripe-browser.mjs http://127.0.0.1:5185

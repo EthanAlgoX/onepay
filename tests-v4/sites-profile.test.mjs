@@ -78,8 +78,8 @@ test('a public Site requires login at the merchant route and provisions only on 
   ]) {
     assert.doesNotMatch(read(page), /merchantEmail|requireChatGPTUser|redirect\(/);
   }
-  assert.match(read('app/page.tsx'), /<Marketing\/>/);
-  assert.match(read('app/pricing/page.tsx'), /<Marketing pricing\/>/);
+  assert.match(read('app/page.tsx'), /<Marketing rates=\{await publicRates\(env.DB\)\}/);
+  assert.match(read('app/pricing/page.tsx'), /<Marketing pricing rates=\{await publicRates\(env.DB\)\}/);
   assert.match(read('app/integrations/page.tsx'), /<Integrations\/>/);
   assert.match(read('app/docs/page.tsx'), /<Docs\/>/);
   assert.match(read('app/demo/page.tsx'), /merchantEmail/);

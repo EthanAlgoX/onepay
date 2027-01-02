@@ -1,5 +1,6 @@
 'use client';
 
+import { PLAN_PRICE } from './tiers.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const states = {
@@ -20,6 +21,7 @@ const metrics = {
   recovered: '已冲回',
 };
 type Referral = {
+  bps: number;
   id: string;
   merchantId?: string;
   status: keyof typeof states;
@@ -28,6 +30,7 @@ type Referral = {
   updatedAt: string;
 };
 type Report = {
+  referralBps: number;
   code?: string | null;
   items: Referral[];
   totals: Record<keyof typeof metrics, number>;
@@ -90,7 +93,17 @@ function exportRows(rows: Referral[], operator: boolean) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function Share({ code, busy, generate }: { code?: string | null; busy: boolean; generate: () => void }) {
+function Share({
+  code,
+  busy,
+  generate,
+  rate,
+}: {
+  rate: number;
+  code?: string | null;
+  busy: boolean;
+  generate: () => void;
+}) {
   const [message, notify] = useState('');
   const link = code ? window.location.origin + '/signup?ref=' + code : '';
   async function copy(value: string, label: string) {
@@ -105,9 +118,10 @@ function Share({ code, busy, generate }: { code?: string | null; busy: boolean; 
     <section className="ref-share" aria-label="邀请新商户">
       <div className="card ref-offer">
         <span>首次开通永久 Pro · 模拟返佣比例</span>
-        <strong>20%</strong>
+        <strong>{rate / 100}%</strong>
         <p>
-          每位受邀商户首次模拟支付 US$9.90 开通永久 Pro，你将获得 <b>US$1.98</b> 模拟返佣。
+          新受邀商户首次模拟支付 {usd(PLAN_PRICE)} 开通永久 Pro，你将获得{' '}
+          <b>{usd(Math.round((PLAN_PRICE * rate) / 10000))}</b> 模拟返佣。
         </p>
       </div>
       <div className="card stack ref-link">
@@ -188,7 +202,7 @@ function RecordRow({
         )}
         <code>{row.id}</code>
         <p className="sub">
-          注册于 <time dateTime={row.createdAt}>{localTime(row.createdAt)}</time>
+          返佣 {row.bps / 100}% · 注册于 <time dateTime={row.createdAt}>{localTime(row.createdAt)}</time>
         </p>
       </div>
       <div>
@@ -363,6 +377,7 @@ export function ReferralPanel({ onExpired }: { onExpired?: () => void }) {
           {!operator && (
             <Share
               code={report.code}
+              rate={report.referralBps}
               busy={locked}
               generate={() => void request([], { generate: true })}
             />
@@ -432,7 +447,7 @@ export function ReferralPanel({ onExpired }: { onExpired?: () => void }) {
             <h2>返佣规则</h2>
             <p>
               新商户仅可在邮箱注册时绑定一位邀请人。30 天方案不参与返佣。首次模拟开通永久 Pro 后，按
-              US$9.90 的 20% 计 US$1.98，由运营员确认模拟发放。
+              注册时的比例计佣，由运营员确认模拟发放。当前新注册比例为 {report.referralBps / 100}%。
             </p>
             <p>发放前退款会撤销返佣，发放后退款需运营员确认模拟冲回。再次开通不重复返佣。</p>
             <p>所有金额仅供测试，不可提现，不发邮件，不影响项目订单及佣金。</p>

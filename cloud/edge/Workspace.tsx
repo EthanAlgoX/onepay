@@ -9,6 +9,7 @@ import StoreCard from './StoreCard';
 import Notifications from './Notifications';
 import { Templates } from './FirstSteps';
 import MerchantSetup from './MerchantSetup';
+import AgentHandoff from './AgentHandoff';
 import Diagnostics from './Diagnostics';
 import Webhooks from './Webhooks';
 import Subscriptions from './Subscriptions';
@@ -242,6 +243,7 @@ function AgentCard({ plan, busy, project }: { plan: Project; busy: boolean; proj
           复制接入指令
         </button>
       </div>
+      {project && <AgentHandoff key={project} plan={plan} busy={busy} />}
     </section>
   );
 }
@@ -1037,6 +1039,15 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   project={p}
                   busy={busy}
                   hasSale={!!(detail.statement.revision || detail.fees.batchCount)}
+                  orders={detail.orders}
+                  available={detail.balance.available}
+                  checkoutBusy={choosing || !!pending}
+                  onFirstOrder={(channel, requestId) =>
+                    void work(async () => {
+                      setDetail(await call<Detail>(url + '/checkout', { channel, requestId }));
+                    })
+                  }
+                  onFirstDecision={(orderId, action) => void work(() => decide(orderId, action))}
                 />
               )}
               {shared && (

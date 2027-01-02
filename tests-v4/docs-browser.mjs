@@ -56,6 +56,7 @@ try {
   assert.match(await page.locator('.docs-hero').innerText(), /不会真实扣款/);
   for (const id of [
     'quickstart',
+    'first-sale',
     'cli',
     'mcp',
     'api',
@@ -105,6 +106,8 @@ try {
   await page.keyboard.press('/');
   assert.ok(await search.evaluate((input) => input === document.activeElement));
   for (const [keyword, topic] of [
+    ['模拟首单', 'first-sale'],
+    ['商业化配置', 'operations'],
     ['iframe', 'embed'],
     ['FastAPI', 'python'],
     ['Vue', 'embed'],

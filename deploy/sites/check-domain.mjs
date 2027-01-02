@@ -90,6 +90,7 @@ async function check(origin, request) {
     '/ops-api/projects',
     '/ops-api/monitor',
     '/ops-api/dashboard',
+    '/ops-api/commercial',
     '/console/projects/prj_' + '0'.repeat(32) + '/brand',
     '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
     '/console/projects/prj_' + '0'.repeat(32) + '/domain',

@@ -57,7 +57,30 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
-### v1.8 在工作台核对一笔退款
+### v1.9 从注册到第一笔模拟收款
+
+[邮箱注册](https://onepay.runs-at.dev/signup)后，在[商户工作台](https://onepay.runs-at.dev/merchant)选 **AI 文案** 创建项目。保存测试密钥，点 **一键验收全部渠道**。这一步检查支付宝和 Creem 的模拟付款与额度，项目账本保持不变。
+
+在 **模拟首单** 选 Creem，创建并确认 US$4.99 的订单。无需先用完免费额度。此时 CopyLab 应有 **3 次免费 + 20 次购买 = 23 次可用**。[查看分步演练](docs/first-sale.md)
+
+[![一键验收支付宝和 Creem，核对模拟首单金额后确认购买](docs/images/first-sale.png)](https://onepay.runs-at.dev/merchant#first-sale)
+
+| 接下来想做什么 | 从哪里开始 |
+| --- | --- |
+| 让 AI 给已有接口加上收费 | [按框架生成 AI 任务](docs/agent-handoff.md)，选助手和 POST 入口，复制指令或下载任务单，再核对 MCP 回执 |
+| 找出净额变化最大的项目 | [经营分析](docs/merchant-insights.md)按币种比较两期表现，跟进待付款和退款，导出项目对比 CSV |
+| 试算服务费与邀请返佣 | 运营员在[商业化配置](docs/commercial.md)预览和调整新项目、新邀请的费率，不改变历史记录 |
+
+<details>
+<summary>查看 AI 任务单、商户经营提醒和运营试算界面</summary>
+
+[![选择助手、框架、POST 入口和接入环境](docs/images/agent-handoff.png)](docs/agent-handoff.md)
+[![人民币和美元分开核算，定位净额变化和待跟进订单](docs/images/merchant-insights.png)](docs/merchant-insights.md)
+[![在保存前试算模拟服务费、商户净额和邀请奖励](docs/images/commercial.png)](docs/commercial.md)
+
+</details>
+
+### 在工作台核对一笔退款
 
 登录[商户工作台](https://onepay.runs-at.dev/merchant)，选一个测试项目，展开 **支付环境**。面板会显示当前模式、入驻进度、自动出账和待出账状态。演练不需要支付账号。
 
@@ -101,7 +124,7 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 ### 直接安装开发包
 
-v1.8 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+v1.9 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
 
 ```sh
 # 在 React 或 Vue 项目里嵌入收银台

@@ -30,6 +30,7 @@ async function fixture(t) {
     'ops-schema',
     'plan-schema',
     'referral-schema',
+    'commercial-schema',
   ]) {
     sql.exec(readFileSync(new URL('../cloud/edge/' + schema + '.sql', import.meta.url), 'utf8'));
   }
@@ -3272,4 +3273,89 @@ test('payment environment mismatches block early, including checkout, console, o
     headers: { 'X-OnePay-Environment': 'test' },
   });
   assert.equal(accepted.data.livePayments, false);
+});
+
+const commercial = '/ops-api/commercial';
+const rates = { feeBps: 250, referralBps: 3000, revision: 0, confirm: true };
+
+test('commercial defaults require operator access, explicit confirmation and a current revision', async (t) => {
+  const { api, cookie, apiKey, db, sql } = await fixture(t);
+  const { publicRates } = await import('../cloud/edge/commercial.mjs');
+  const request = (data) => api(commercial, data, { cookie });
+  assert.deepEqual(await publicRates(db), { feeBps: 100, referralBps: 2000 });
+  for (const options of [{}, { who: owner }, { headers: { authorization: 'Bearer ' + apiKey } }]) {
+    assert.equal((await api(commercial, undefined, options)).status, 401);
+    assert.equal((await api(commercial, rates, options)).status, 401);
+  }
+  assert.equal((await api(commercial, rates, { cookie, source: 'https://other.test' })).status, 403);
+  assert.equal((await api(commercial + '?x=1', undefined, { cookie })).status, 400);
+  for (const bad of [
+    { confirm: false },
+    { revision: -1 },
+    { feeBps: '250' },
+    { feeBps: 1001 },
+    { feeBps: -1 },
+    { referralBps: 99 },
+    { referralBps: 5001 },
+    { referralBps: 100.1 },
+    { live: true },
+  ]) {
+    assert.equal((await request({ ...rates, ...bad })).status, 400);
+  }
+  assert.equal((await request()).data.current.revision, 0);
+  const competing = await Promise.all([request(rates), request(rates)]);
+  assert.deepEqual(competing.map((r) => r.status).sort(), [200, 409]);
+  assert.deepEqual(await publicRates(db), { feeBps: 250, referralBps: 3000 });
+  const latest = (await request()).data;
+  assert.equal(latest.mode, 'test');
+  assert.deepEqual(
+    latest.history.map((r) => r.revision),
+    [1, 0],
+  );
+  assert.ok(
+    !JSON.stringify(latest).includes(
+      sql.prepare('SELECT operator FROM commercial_rates').get().operator,
+    ),
+  );
+  assert.equal((await request({ ...rates, revision: 1, feeBps: 0, referralBps: 100 })).status, 200);
+  assert.deepEqual(await publicRates(db), { feeBps: 0, referralBps: 100 });
+});
+
+test('projects and referred accounts retain their creation rates after default changes and restoration', async (t) => {
+  const { api, cookie, plan, first, report, code, merchant, create, pay } = await referred(t);
+  const oldOrder = await pay('creem');
+  assert.equal((await api(commercial, rates, { cookie })).status, 200);
+  const { project, apiKey } = await create(owner, 'New rate');
+  assert.equal(project.feeBps, 250);
+  const second = await api(signup, { ...referee(), referralCode: code });
+  assert.equal(second.status, 200);
+  const secondPlan = (action, body) =>
+    api('/console/plan/' + action, body, { cookie: second.cookie.split(';')[0] });
+  assert.equal((await report()).referralBps, 3000);
+  const restore = { ...rates, revision: 1, feeBps: 100, referralBps: 2000 };
+  assert.equal((await api(commercial, restore, { cookie })).status, 200);
+  assert.equal((await create(owner, 'After restore')).project.feeBps, 100);
+  assert.equal((await merchant()).data.orders.find((o) => o.id === oldOrder).fee, 5);
+  const path = consolePath + '/' + project.id;
+  const created = await api(path + '/checkout', { channel: 'creem', requestId: hex() }, { who: owner });
+  const paid = await api(path + '/pay', { id: created.data.selectedId }, { who: owner });
+  assert.equal(paid.data.orders[0].fee, 12);
+  assert.equal(paid.data.orders[0].net, 487);
+  assert.equal(
+    (await api('/v1/project', undefined, { headers: { authorization: 'Bearer ' + apiKey } })).data
+      .feeBps,
+    250,
+  );
+  assert.equal((await plan('pay', first)).status, 200);
+  assert.equal((await secondPlan('pay', await startPlan(secondPlan))).status, 200);
+  const result = await report();
+  assert.equal(result.referralBps, 2000);
+  assert.deepEqual(
+    result.items.map((r) => [r.bps, r.amount]),
+    [
+      [3000, 297],
+      [2000, 198],
+    ],
+  );
+  assert.equal(result.totals.pending, 495);
 });

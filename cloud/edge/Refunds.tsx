@@ -22,6 +22,7 @@ type Item = {
   refundPosted: boolean;
   refund: { reason: Reason; refundedAt: string; reclaimed: number } | null;
 };
+type Receipt = { mode: 'test'; orderId: string } & NonNullable<Item['refund']>;
 type Report = {
   mode: 'test';
   revision: number;
@@ -133,7 +134,10 @@ export default function Refunds({ id, busy, onRefresh }: Props) {
           }),
         }),
       });
-      const { data, error } = await response.json();
+      const { data, error } = (await response.json()) as {
+        data?: Report | Receipt;
+        error?: { message: string };
+      };
       if (ctrl !== active.current) return;
       if (!response.ok) {
         setReport(undefined);
@@ -142,10 +146,11 @@ export default function Refunds({ id, busy, onRefresh }: Props) {
       }
       if (data?.mode !== 'test') throw Error();
       if (order) {
+        const receipt = data as Receipt;
         if (
-          data.orderId !== order.orderId ||
-          data.reason !== reason ||
-          data.reclaimed !== order.remaining
+          receipt.orderId !== order.orderId ||
+          receipt.reason !== reason ||
+          receipt.reclaimed !== order.remaining
         )
           throw Error();
         setNotice(
@@ -154,14 +159,15 @@ export default function Refunds({ id, busy, onRefresh }: Props) {
             ' 已模拟退款 ' +
             money(order) +
             '，收回 ' +
-            data.reclaimed +
+            receipt.reclaimed +
             ' 次。',
         );
         setReport(undefined);
         onRefresh();
       } else {
-        if (!Array.isArray(data.items) || !Number.isSafeInteger(data.revision)) throw Error();
-        setReport(data);
+        const list = data as Report;
+        if (!Array.isArray(list.items) || !Number.isSafeInteger(list.revision)) throw Error();
+        setReport(list);
       }
     } catch {
       if (ctrl === active.current) {

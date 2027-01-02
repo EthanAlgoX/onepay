@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dashboardCSV, dashboardView, revenueCSV, revenueView, type dashboard } from './dashboard.mjs';
 import { currentRate, validSteps } from './commission.mjs';
 import Enrollment from './Enrollment';
+import Commercial from './Commercial';
 import { ReferralPanel } from './Referrals';
 import { monitorKeys } from './monitor.mjs';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
@@ -1516,6 +1517,7 @@ export default function Operations() {
   const [delta, setDelta] = useState<MonitorDelta | null>(null);
   const [reviewed, setReviewed] = useState<Project | null>(null);
   const [referrals, setReferrals] = useState(false);
+  const [commercial, setCommercial] = useState(false);
   const [selected, select] = useState('');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
@@ -1550,6 +1552,7 @@ export default function Operations() {
     setDelta(null);
     setReviewed(null);
     setReferrals(false);
+    setCommercial(false);
     setPage(null);
     select('');
     setFilter('all');
@@ -1790,6 +1793,13 @@ export default function Operations() {
               setWarning('');
             }}
           />
+        ) : commercial ? (
+          <>
+            <button type="button" className="link" onClick={() => setCommercial(false)}>
+              返回运营概览
+            </button>
+            <Commercial request={request} onExpired={reset} />
+          </>
         ) : referrals ? (
           <>
             <button type="button" className="link" onClick={() => setReferrals(false)}>
@@ -1806,6 +1816,16 @@ export default function Operations() {
             <div className="between head">
               <h1>运营概览</h1>
               <div className="actions ops-main-actions">
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setNote('');
+                    setWarning('');
+                    setCommercial(true);
+                  }}
+                >
+                  商业化配置
+                </button>
                 <button className="primary" disabled={busy} onClick={() => work(loadDashboard)}>
                   全站大盘
                 </button>

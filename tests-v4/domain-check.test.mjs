@@ -59,6 +59,7 @@ function fixture(url) {
       '/ops-api/projects',
       '/ops-api/monitor',
       '/ops-api/dashboard',
+      '/ops-api/commercial',
       '/console/projects/prj_' + '0'.repeat(32) + '/brand',
       '/console/projects/prj_' + '0'.repeat(32) + '/notifications',
       '/console/projects/prj_' + '0'.repeat(32) + '/domain',
@@ -86,7 +87,7 @@ test('probes both HTTPS origins independently using only anonymous GETs without 
     return fixture(url);
   });
   assert.deepEqual(verified, hosts);
-  assert.equal(new Set(calls).size, 56);
+  assert.equal(new Set(calls).size, 58);
 });
 
 test('validates both domains before issuing any requests', async () => {
@@ -147,6 +148,7 @@ test('rejects a wrong site, unsafe login destination, and public or cacheable AP
     ['/referrals', redirect('/login?next=plans'), /same-origin/],
     ['/console/referrals', Response.json({}), /expected HTTP 401/],
     ['/ops-api/monitor', Response.json({}), /expected HTTP 401/],
+    ['/ops-api/commercial', Response.json({}), /expected HTTP 401/],
     ['/pay/invalid', fixture(hosts[0] + '/embed/invalid'), /unexpected framing policy/],
     [
       '/ops-api/projects',

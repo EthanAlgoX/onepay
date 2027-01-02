@@ -116,6 +116,38 @@ const topics = [
     ),
   },
   {
+    id: 'first-sale',
+    title: '首单演练与 AI 接入任务',
+    keywords: '新商户 模拟首单 免费额度 邀请注册 任务单 回执',
+    content: (
+      <>
+        <p>
+          用 <ProductLink href="/signup">邮箱注册</ProductLink>，在商户工作台用「AI
+          文案」创建项目，单独保存测试密钥。先在「模拟渠道验收」验证两个渠道，验收不会写入订单。
+        </p>
+        <ol>
+          <li>
+            在 <ProductLink href="/merchant#first-sale">模拟首单</ProductLink> 选择 Creem，创建一笔
+            US$4.99 的模拟订单。核对金额后再确认购买，3 次免费额度加上 20 次付费额度，余额为 23 次。
+          </li>
+          <li>
+            展开 <ProductLink href="/merchant#agent-handoff">按框架生成 AI 任务</ProductLink>
+            ，选编程助手、应用框架和 POST 入口，复制任务或下载 Markdown。测试密钥只保存在自己的后端。
+          </li>
+          <li>
+            配置好本机 MCP
+            后，把任务交给助手。检查新副本，再在工作台核对工具回执。回执只在浏览器内检查字段，不能证明已上线或已收款。
+          </li>
+        </ol>
+        <p>
+          本机支持 Next.js App Router、Express 5 和 Hono 4 的双渠道次数包。云端测试项目生成副本目前支持
+          Next.js App Router。
+          <a href={source + '/blob/main/docs/agent-handoff.md'}>查看任务单和验收示例</a>
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'cli',
     title: 'CLI 接入已有项目',
     keywords: '命令行 生成 报价 定价',
@@ -532,8 +564,9 @@ const topics = [
           <code>client.cancelSubscription(customerId, orderId)</code>。
         </p>
         <p>
-          到 <ProductLink href="/analytics">经营分析</ProductLink>分币种查看模拟成交额和转化率，也可导出
-          CSV。报表按 UTC 下单日归组，退款回计至原订单日期。要核对完成的任务次数，请看{' '}
+          到 <ProductLink href="/analytics">经营分析</ProductLink>
+          分币种查看模拟成交额和转化率。点击经营提醒核对订单，按项目比较两期表现，也可导出 CSV。报表按
+          UTC 下单日归组，退款回计至原订单日期。要核对完成的任务次数，请看{' '}
           <ProductLink href="/usage">用量统计</ProductLink>。
         </p>
       </>
@@ -582,7 +615,12 @@ const topics = [
     content: (
       <>
         <p>
-          项目默认模拟费率为 1%。运营员可按项目设置最多两档降费门槛。按 UTC
+          在「商业化配置」可预览并设置新项目服务费率和新邀请返佣比例，初始值为 1% 和
+          20%。既有项目、历史订单和已经注册的邀请关系不受影响。
+          <a href={source + '/blob/main/docs/commercial.md'}>查看试算与恢复步骤</a>
+        </p>
+        <p>
+          运营员可按项目设置最多两档降费门槛。按 UTC
           当月创建、已付款且未退款的订单笔数计算。跨币种合计笔数，金额分别对账。
         </p>
         <p>

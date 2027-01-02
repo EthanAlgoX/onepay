@@ -4,7 +4,8 @@ import { check, fields, random, ownerHash } from './api.mjs';
 import { EdgeError } from './book.mjs';
 import { fail as accountFail } from './account-common.mjs';
 
-const COMMISSION_BPS = 2000;
+const signupRateSQL =
+  'COALESCE((SELECT referral_bps FROM commercial_rates ORDER BY revision DESC LIMIT 1),2000)';
 const PAGE_SIZE = 50;
 
 export async function invitation(db, code, invitedId, current, hosted, now) {
@@ -27,16 +28,16 @@ export async function invitation(db, code, invitedId, current, hosted, now) {
   // duplicate email, and no account/session if this insert fails.
   return db
     .prepare(
-      'INSERT INTO merchant_referrals(id,inviter,invitee,bps,created) SELECT ?,?,?,?,? FROM merchant_accounts WHERE id=?',
+      `INSERT INTO merchant_referrals(id,inviter,invitee,bps,created) SELECT ?,?,?,${signupRateSQL},? FROM merchant_accounts WHERE id=?`,
     )
-    .bind('ref_' + random(16), inviter, invitee, COMMISSION_BPS, now, invitedId);
+    .bind('ref_' + random(16), inviter, invitee, now, invitedId);
 }
 
 // An owner may only have one pending/paid plan order. Once paid, an order
 // can only become refunded. The first conversion therefore never moves to a
 // repurchase. This same projection drives reports and conditional writes.
 const conversions = (scope) => `WITH conversions AS (
-  SELECT r.id, r.rowid AS seq, r.inviter, r.invitee, r.created, p.id AS plan_order,
+  SELECT r.id, r.rowid AS seq, r.inviter, r.invitee, r.bps, r.created, p.id AS plan_order,
     COALESCE(s.amount, CAST((p.amount * r.bps + 5000) / 10000 AS INTEGER), 0) AS amount,
     MAX(r.created, COALESCE(p.updated,0), COALESCE(s.settled,0), COALESCE(s.recovered,0)) AS updated,
     CASE WHEN p.id IS NULL THEN 'registered'
@@ -70,7 +71,7 @@ async function report(db, owner, cursor) {
       WHERE (?='' OR seq < (SELECT seq FROM conversions WHERE id=?))
       ORDER BY seq DESC LIMIT ${PAGE_SIZE + 1}
     )
-    SELECT summary.*, page.id, page.inviter, page.status, page.amount, page.created, page.updated
+    SELECT summary.*, ${signupRateSQL} AS referralBps, page.bps, page.id, page.inviter, page.status, page.amount, page.created, page.updated
     FROM summary LEFT JOIN page ON 1 ORDER BY page.seq DESC`,
     )
     .bind(...(scoped ? [owner] : []), cursor, cursor)
@@ -83,11 +84,17 @@ async function report(db, owner, cursor) {
       id: r.id,
       status: r.status,
       amount: r.amount,
+      bps: r.bps,
       createdAt: new Date(r.created).toISOString(),
       updatedAt: new Date(r.updated).toISOString(),
       ...(scoped ? {} : { merchantId: 'm_' + r.inviter.slice(0, 16) }),
     }));
-  return { totals, items, nextCursor: results.length > PAGE_SIZE ? items.at(-1).id : null };
+  return {
+    referralBps: results[0].referralBps,
+    totals,
+    items,
+    nextCursor: results.length > PAGE_SIZE ? items.at(-1).id : null,
+  };
 }
 
 function pageCursor(url) {

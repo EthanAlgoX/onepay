@@ -1,0 +1,7 @@
+export const commercialRates = sqliteTable("commercial_rates", {
+  revision: integer("revision").primaryKey(),
+  feeBps: integer("fee_bps").notNull(),
+  referralBps: integer("referral_bps").notNull(),
+  created: integer("created").notNull(),
+  operator: text("operator").notNull(),
+});

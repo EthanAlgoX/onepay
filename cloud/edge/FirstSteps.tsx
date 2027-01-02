@@ -30,7 +30,7 @@ export function Templates({ busy, apply }: { busy: boolean; apply: (prompt: stri
   return (
     <section className="card stack guide op-starters">
       <h2>从一份报价开始</h2>
-      <p>选一个场景替换收费指令。保留你的项目名，修改价格后再创建。</p>
+      <p>可直接用当前报价创建项目，或选择下方模板替换收费指令。项目名会保留。</p>
       {examples.map((example) => (
         <button
           type="button"
@@ -54,7 +54,7 @@ export function Templates({ busy, apply }: { busy: boolean; apply: (prompt: stri
         </button>
       ))}
       <p>
-        项目订单保存在你的商户账号中。测试链接持有人可以确认模拟付款，请使用虚构数据，勿交付真实商品。
+        创建后先保存密钥，再试「模拟首单」。浏览器演练不用填写密钥。项目订单会保存，请用虚构信息，勿交付真实商品。
       </p>
       <a href="/docs#quickstart">先看接入教程 →</a>
     </section>
@@ -106,12 +106,12 @@ export function FirstSteps({ project, passed, hasSale, disabled, run }: Props) {
       <div className="op-next">
         {!project.enabled ? (
           '恢复项目后即可继续。'
+        ) : hasSale ? (
+          <a href="#links">下一步 · 创建支付链接，复制 React 或 Vue 组件</a>
         ) : !passed ? (
-          '下一步 · 验收全部渠道，核对定价和扣次。'
-        ) : !hasSale ? (
-          <a href="#demo">下一步 · 试用完免费次数，再模拟购买 →</a>
+          '验收渠道后，可直接模拟首单，无需先用完免费次数。'
         ) : (
-          <a href="#links">下一步 · 创建支付链接，复制 React 或 Vue 组件 →</a>
+          <a href="#first-sale">下一步 · 选择首单渠道，核对金额</a>
         )}
         <span>
           <a href="/docs#sdk">后端 SDK</a> · <a href="/docs#mcp">AI 工具</a> ·{' '}

@@ -384,22 +384,22 @@ function Landing() {
   );
 }
 
-const benefits = [
+const benefits = (fee: string) => [
   ['项目上限', FREE_LIMIT + ' 个', PRO_LIMIT + ' 个'],
   ['支付宝、微信支付、Creem、Stripe', '模拟', '模拟'],
   ['次数包与月订阅', '支持', '支持'],
   ['SDK 和 MCP 接入', '支持', '支持'],
   ['经营分析与 CSV 导出', '支持', '支持'],
-  ['新项目默认模拟费率', '1.00%', '1.00%'],
+  ['新项目默认模拟费率', fee, fee],
 ];
 
-const englishBenefits = [
+const englishBenefits = (fee: string) => [
   ['Project limit', String(FREE_LIMIT), String(PRO_LIMIT)],
   ['Alipay, WeChat Pay, Creem, Stripe', 'Test', 'Test'],
   ['Credit packs and monthly plans', 'Yes', 'Yes'],
   ['SDK and MCP support', 'Yes', 'Yes'],
   ['Analytics and CSV export', 'Yes', 'Yes'],
-  ['Default fee for new projects', '1.00%', '1.00%'],
+  ['Default fee for new projects', fee, fee],
 ];
 
 function Plan({ pro = false }: { pro?: boolean }) {
@@ -467,12 +467,12 @@ function minor(text: string) {
   return Number(whole) * 100 + Number(part.padEnd(2, '0'));
 }
 
-function Calculator() {
+function Calculator({ feeBps }: { feeBps: number }) {
   const en = useContext(English);
   const [usd, setUsd] = useState(false);
   const [prices, setPrices] = useState({ CNY: '19.90', USD: '4.99' });
   const [count, setCount] = useState('100');
-  const [rate, setRate] = useState('1.00');
+  const [rate, setRate] = useState((feeBps / 100).toFixed(2));
   const currency = usd ? 'USD' : 'CNY';
   const symbol = usd ? '$' : '¥';
   const price = minor(prices[currency]);
@@ -516,8 +516,8 @@ function Calculator() {
       </div>
       <p>
         {en
-          ? 'New projects start at 1%. Operators can set project rates from 0% to 10%. Each order keeps the rate in effect when it was created.'
-          : '新项目默认费率为 1%，运营员可在 0% 到 10% 之间按项目调整。原订单保留下单时的费率。'}
+          ? `New projects start at ${feeBps / 100}%. Operators can set project rates from 0% to 10%. Each order keeps the rate in effect when it was created.`
+          : `新项目默认费率为 ${feeBps / 100}%，运营员可在 0% 到 10% 之间按项目调整。原订单保留下单时的费率。`}
       </p>
       <div className="mk-inputs">
         <label>
@@ -582,7 +582,7 @@ function Calculator() {
   );
 }
 
-function Pricing() {
+function Pricing({ feeBps }: { feeBps: number }) {
   const en = useContext(English);
   const [compare, setCompare] = useState(false);
   return (
@@ -613,16 +613,18 @@ function Pricing() {
             </tr>
           </thead>
           <tbody>
-            {(en ? englishBenefits : benefits).map(([key, free, pro]) => (
-              <tr key={key}>
-                <th scope="row">{key}</th>
-                <td>{free}</td>
-                <td>{pro}</td>
-              </tr>
-            ))}
+            {(en ? englishBenefits : benefits)((feeBps / 100).toFixed(2) + '%').map(
+              ([key, free, pro]) => (
+                <tr key={key}>
+                  <th scope="row">{key}</th>
+                  <td>{free}</td>
+                  <td>{pro}</td>
+                </tr>
+              ),
+            )}
           </tbody>
         </table>
-        <Calculator />
+        <Calculator feeBps={feeBps} />
         <section className="mk-faq">
           <h2>{en ? 'Frequently asked questions' : '常见问题'}</h2>
           <details>
@@ -685,7 +687,8 @@ function Pricing() {
   );
 }
 
-function Invitation() {
+function Invitation({ rate }: { rate: number }) {
+  const reward = 'US$' + (Math.round((PLAN_PRICE * rate) / 10000) / 100).toFixed(2);
   const en = useContext(English);
   return (
     <section className="mk-wrap mk-invite">
@@ -695,17 +698,17 @@ function Invitation() {
       <div>
         <h2>
           {en ? (
-            'Test a 20% referral reward'
+            `Test a ${rate / 100}% referral reward`
           ) : (
             <>
-              邀请开发者，<span>体验 20% 模拟返佣</span>
+              邀请开发者，<span>体验 {rate / 100}% 模拟返佣</span>
             </>
           )}
         </h2>
         <p>
           {en
-            ? 'Earn US$1.98 in test credit when a friend signs up by email through your link and first tries the one-time Pro option. The 30-day option is excluded. Refunds reverse the credit. No cash value.'
-            : '好友通过你的链接用邮箱注册，首次模拟购买一次性 Pro 后，你将获得 US$1.98 模拟返佣。30 天方案不计佣。退款即撤销，不重复计佣，不可提现。'}
+            ? `Earn ${reward} in test credit when a friend signs up by email through your link and first tries the one-time Pro option. The 30-day option is excluded. Refunds reverse the credit. No cash value.`
+            : `好友通过你的链接用邮箱注册，首次模拟购买一次性 Pro 后，你将获得 ${reward} 模拟返佣。30 天方案不计佣。退款即撤销，不重复计佣，不可提现。`}
         </p>
       </div>
       <ProductLink className="mk-action" href="/referrals">
@@ -716,16 +719,18 @@ function Invitation() {
 }
 
 export default function Marketing({
+  rates = { feeBps: 100, referralBps: 2000 },
   pricing = false,
   english = false,
 }: {
   pricing?: boolean;
+  rates?: { feeBps: number; referralBps: number };
   english?: boolean;
 }) {
   return (
     <ProductPage english={english} current={pricing ? 'pricing' : 'home'}>
-      {pricing ? <Pricing /> : <Landing />}
-      <Invitation />
+      {pricing ? <Pricing feeBps={rates.feeBps} /> : <Landing />}
+      <Invitation rate={rates.referralBps} />
     </ProductPage>
   );
 }

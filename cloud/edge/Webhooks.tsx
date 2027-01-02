@@ -78,12 +78,15 @@ export default function Webhooks({ id, busy }: { id: string; busy: boolean }) {
         signal: ctrl.signal,
         credentials: 'same-origin',
       });
-      const result = await r.json();
+      const result = (await r.json()) as {
+        data: Ledger & { token?: string };
+        error?: { message: string };
+      };
       if (!r.ok) {
         setError(result.error?.message || '通知状态已变化，请刷新。');
         return;
       }
-      const next = result.data as Ledger & { token?: string };
+      const next = result.data;
       const { token: issued, ...ledger } = next;
       if (!ledger.active || issued)
         setToken(panel.current?.open && version === generation.current ? (issued ?? '') : '');

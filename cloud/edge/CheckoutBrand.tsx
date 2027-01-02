@@ -62,7 +62,7 @@ export default function CheckoutBrand({ project, busy }: { project: Project; bus
             }
           : {}),
       });
-      const result = await response.json();
+      const result = (await response.json()) as { data: Report; error?: { message: string } };
       if (!response.ok) {
         if ([401, 403, 404].includes(response.status)) setReport(undefined);
         setError(result.error?.message || '请刷新后重试。');

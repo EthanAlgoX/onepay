@@ -319,7 +319,7 @@ function Snapshot({ id }: { id: string }) {
           signal: ctrl.signal,
         });
         if (!response.ok) throw Error();
-        const { data } = await response.json();
+        const { data } = (await response.json()) as { data?: Report };
         if (
           data?.mode !== 'test' ||
           !data.pending ||

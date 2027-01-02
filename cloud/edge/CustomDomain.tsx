@@ -66,7 +66,7 @@ export default function CustomDomain({ id, busy }: { id: string; busy: boolean }
             }
           : {}),
       });
-      const data = await res.json();
+      const data = (await res.json()) as { data?: Report; error?: { message: string } };
       if (!res.ok || !data.data) {
         if ([401, 403, 404].includes(res.status)) setReport(undefined);
         setError(data.error?.message ?? '无法更新域名，请刷新核对。');

@@ -68,7 +68,7 @@ export default function PaymentEnvironment({ id, refreshKey }: { id: string; ref
         signal: controller.signal,
       });
       if (!res.ok || res.headers.get('X-OnePay-Environment') !== 'test') throw Error();
-      const { data } = await res.json();
+      const { data } = (await res.json()) as { data: Report };
       if (!valid(data)) throw Error();
       if (current) setReport(data);
     }

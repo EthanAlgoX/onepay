@@ -54,7 +54,21 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | Review a merchant application or check refunds | [Onboarding](docs/enrollment.md) · [Refunds](docs/refunds.md) · [Reconciliation](docs/reconciliation.md) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
-### Check a refund in v1.8
+### Run your first test order in v1.9
+
+[Sign up by email](https://onepay.runs-at.dev/signup). In the [merchant console](https://onepay.runs-at.dev/merchant), choose **AI 文案**, create a test project and store its test key privately. Click **一键验收全部渠道** to check Alipay and Creem in isolation. Your project balance stays unchanged.
+
+Under **模拟首单**, choose Creem and confirm a simulated US$4.99 purchase. CopyLab should show **23 uses left**. You keep all 3 free uses and gain 20 paid uses. [Follow the walkthrough](docs/first-sale.md).
+
+[![Review the two simulated channels and confirm a test order](docs/images/first-sale.png)](https://onepay.runs-at.dev/merchant#first-sale)
+
+| Next step | Where to go |
+| --- | --- |
+| Connect an existing POST route | [Generate an AI task](docs/agent-handoff.md) for your framework and assistant. Copy or download the task and check the MCP result locally. |
+| Find changes in net revenue | [Compare projects](docs/merchant-insights.md) by currency and period, review refunds and export a CSV. |
+| Set simulated fees and rewards | [Operator settings](docs/commercial.md) preview changes for future projects and referral signups. Existing records keep their rates. |
+
+### Check a refund
 
 Sign in to the [merchant console](https://onepay.runs-at.dev/merchant), choose a test project and open **支付环境** to check its environment. Use sample data. The console is in Chinese.
 
@@ -87,7 +101,7 @@ The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes 
 
 ### Install a package
 
-The v1.8 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
+The v1.9 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout

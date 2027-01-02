@@ -82,6 +82,8 @@ for (const file of [
   'cloud/edge/Diagnostics.tsx',
   'cloud/edge/Webhooks.tsx',
   'cloud/edge/Workspace.tsx',
+  'cloud/edge/AgentHandoff.tsx',
+  'cloud/edge/agent-handoff.mjs',
   'cloud/edge/PaymentLinks.tsx',
   'cloud/edge/Subscriptions.tsx',
   'cloud/edge/MerchantSetup.tsx',
@@ -110,6 +112,9 @@ for (const file of [
         'cloud/edge/domains.mjs',
         'cloud/edge/shop-worker.mjs',
         'cloud/edge/Analytics.tsx',
+        'cloud/edge/merchant-insights.mjs',
+        'cloud/edge/Commercial.tsx',
+        'cloud/edge/commercial.mjs',
         'cloud/edge/analytics.mjs',
         'cloud/edge/Plans.tsx',
         'cloud/edge/plan-orders.mjs',
@@ -174,6 +179,8 @@ const styles = [
         'api-meter.css',
         'plans.css',
         'analytics.css',
+        'commercial.css',
+        'handoff.css',
       ]
     : []),
 ];
@@ -186,7 +193,14 @@ await emit(
 const schemas = [
   'schema',
   ...(publicBeta
-    ? ['email-schema', 'store-schema', 'ops-schema', 'plan-schema', 'referral-schema']
+    ? [
+        'email-schema',
+        'store-schema',
+        'ops-schema',
+        'plan-schema',
+        'referral-schema',
+        'commercial-schema',
+      ]
     : []),
 ];
 await emit(
@@ -289,21 +303,30 @@ export default async function Demo(){
     'app/pricing/page.tsx',
     `import Marketing from '../../onepay/cloud/edge/Marketing';
 export const metadata={title:'公开定价 · OnePay',description:'比较 Free 和 Pro，试算支付宝、微信支付和 Creem 的模拟服务费和净额。',...${indexing('/pricing')}};
-export default function Pricing(){return <Marketing pricing/>;}
+import {env} from 'cloudflare:workers';
+import {publicRates} from '../../onepay/cloud/edge/commercial.mjs';
+export const dynamic='force-dynamic';
+export default async function Pricing(){return <Marketing pricing rates={await publicRates(env.DB)}/>;}
 `,
   );
   await emit(
     'app/en/page.tsx',
     `import Marketing from '../../onepay/cloud/edge/Marketing';
 export const metadata={title:'OnePay · Billing for AI apps',description:'Add a free trial, credit packs and simulated checkout to an AI app with one pricing prompt.',...${indexing('/en')}};
-export default function Home(){return <Marketing english/>;}
+import {env} from 'cloudflare:workers';
+import {publicRates} from '../../onepay/cloud/edge/commercial.mjs';
+export const dynamic='force-dynamic';
+export default async function Home(){return <Marketing english rates={await publicRates(env.DB)}/>;}
 `,
   );
   await emit(
     'app/en/pricing/page.tsx',
     `import Marketing from '../../../onepay/cloud/edge/Marketing';
 export const metadata={title:'Pricing · OnePay',description:'Compare Free and Pro, then estimate simulated fees and net revenue in CNY or USD.',...${indexing('/en/pricing')}};
-export default function Pricing(){return <Marketing english pricing/>;}
+import {env} from 'cloudflare:workers';
+import {publicRates} from '../../../onepay/cloud/edge/commercial.mjs';
+export const dynamic='force-dynamic';
+export default async function Pricing(){return <Marketing english pricing rates={await publicRates(env.DB)}/>;}
 `,
   );
   await emit(
@@ -381,7 +404,10 @@ await emit(
   publicBeta
     ? `import Marketing from '../onepay/cloud/edge/Marketing';
 export const metadata={title:'OnePay · 一句话给 AI 应用接入收费',description:'开源支付接入工具，帮开发者为已有应用添加免费试用、次数包和月订阅，模拟支付宝、微信支付和 Creem 收费。',...${indexing('/')}};
-export default function Home(){return <Marketing/>;}
+import {env} from 'cloudflare:workers';
+import {publicRates} from '../onepay/cloud/edge/commercial.mjs';
+export const dynamic='force-dynamic';
+export default async function Home(){return <Marketing rates={await publicRates(env.DB)}/>;}
 `
     : `import {requireChatGPTUser} from './chatgpt-auth';
 import Workspace from '../onepay/cloud/edge/Workspace';

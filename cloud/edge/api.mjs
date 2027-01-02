@@ -251,11 +251,17 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     const cap = publicPlans
       ? `CASE WHEN EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND ${activePlanSQL()}) THEN ${PRO_LIMIT} ELSE ${FREE_LIMIT} END`
       : String(FREE_LIMIT);
+    // Snapshot the default inside the same statement as the quota check. The
+    // private worker has no commercial tables and retains the original 1%.
+    const rate = publicPlans
+      ? 'COALESCE((SELECT fee_bps FROM commercial_rates ORDER BY revision DESC LIMIT 1),100)'
+      : '100';
     const result = await db
       .prepare(
-        `INSERT INTO projects(id,owner,name,offer,auth,created)
-    SELECT ?,?,?,?,?,? WHERE (SELECT count(*) FROM projects WHERE owner=?) < ${cap}
-    ON CONFLICT(owner,name) DO NOTHING`,
+        `INSERT INTO projects(id,owner,name,offer,auth,created,state)
+    SELECT ?,?,?,?,?,?, CASE WHEN bps=100 THEN '{}' ELSE json_object('projectId',?,'free',json('{}'),'orders',json('[]'),'holds',json('[]'),'feeBps',bps) END
+    FROM (SELECT ${rate} AS bps) WHERE (SELECT count(*) FROM projects WHERE owner=?) < ${cap}
+    ON CONFLICT(owner,name) DO NOTHING RETURNING COALESCE(json_extract(state,'$.feeBps'),100) AS feeBps`,
       )
       .bind(
         id,
@@ -264,12 +270,16 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
         JSON.stringify(offer),
         await hash(key),
         Date.now(),
+        id,
         owner,
         ...(publicPlans ? [owner] : []),
       )
-      .run();
-    if (!result.meta.changes) fail(409, 'project_conflict', '项目重名或已达到当前套餐的项目上限。');
-    return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
+      .first();
+    if (!result) fail(409, 'project_conflict', '项目重名或已达到当前套餐的项目上限。');
+    return {
+      project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1, feeBps: result.feeBps }),
+      apiKey: key,
+    };
   }
   const route = path.match(
     /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect|reconcile|request|withdraw|end-subscription))?$/,
@@ -423,7 +433,7 @@ export async function handle(
       return json({
         ok: true,
         version: '0.8.0',
-        release: '1.8.0',
+        release: '1.9.0',
         mode: 'test',
         planMode: 'mock',
         storage: 'd1',

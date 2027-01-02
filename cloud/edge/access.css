@@ -171,3 +171,53 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.op-signup-path {
+  margin: 0;
+  padding: 12px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  background: #f5f4ff;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.op-signup-path li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.op-signup-path li[aria-current] {
+  color: #4935ba;
+  font-weight: 650;
+}
+.op-signup-path span {
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  background: #fff;
+  text-align: center;
+  line-height: 22px;
+  font-weight: 600;
+}
+.op-signup-path [aria-current] span {
+  background: var(--brand);
+  color: white;
+}
+.op-password-feedback {
+  display: block;
+}
+@media (max-width: 390px) {
+  .op-signup-path {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .op-signup-path li {
+    flex-direction: column;
+    text-align: center;
+  }
+}

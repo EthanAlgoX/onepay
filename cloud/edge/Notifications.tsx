@@ -90,7 +90,7 @@ export default function Notifications({ id, busy }: { id: string; busy: boolean 
             }
           : {}),
       });
-      const result = await response.json();
+      const result = (await response.json()) as { data?: Report; error?: { message: string } };
       if (!response.ok || !result.data) {
         if ([401, 403, 404].includes(response.status)) setReport(undefined);
         setInfo(result.error?.message || '读取失败，请刷新通知。');

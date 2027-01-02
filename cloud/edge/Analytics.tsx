@@ -1,4 +1,10 @@
 'use client';
+import {
+  merchantInsights,
+  insightSorts,
+  projectComparisonCSV,
+  sortInsights,
+} from './merchant-insights.mjs';
 import { channelLabels as methods } from './pricing.mjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -43,15 +49,20 @@ const short = (date: string) => date.slice(5).replace('-', '/');
 
 function download({ days, rows, details }: View, funnel = false) {
   const csv = funnel ? conversionCSV(details) : analyticsCSV(rows);
+  saveCSV(
+    csv,
+    (funnel ? 'onepay-conversion-' : 'onepay-analytics-') +
+      days[0].day +
+      '-' +
+      days[days.length - 1].day +
+      '.csv',
+  );
+}
+function saveCSV(csv: string, filename: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download =
-    (funnel ? 'onepay-conversion-' : 'onepay-analytics-') +
-    days[0].day +
-    '-' +
-    days[days.length - 1].day +
-    '.csv';
+  link.download = filename;
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
@@ -65,7 +76,7 @@ function netDelta(value: number, previous: number) {
   return '环比' + (value > previous ? '增加 ' : '减少 ') + percent(Math.abs(value - previous), previous);
 }
 
-function rateDelta(current: Orders, prior: Orders) {
+function rateDelta(current: Orders, prior: Pick<Orders, 'paid' | 'placed'>) {
   if (!current.placed || !prior.placed) return '暂无可比数据';
   const points = 100 * (current.paid / current.placed - prior.paid / prior.placed);
   if (Math.abs(points) < 0.05) return '与上期持平';
@@ -138,7 +149,7 @@ function Funnel({ view, unit, busy }: { view: View; unit: Currency; busy: boolea
     ['cancelled', '已取消'],
   ] as const;
   return (
-    <section className="card an-funnel" aria-label="订单转化">
+    <section id="conversion" className="card an-funnel" aria-label="订单转化">
       <div className="between">
         <h2>订单转化 · {unit}</h2>
         <button
@@ -262,6 +273,156 @@ function Trend({ days, unit }: { days: Day[]; unit: Currency }) {
   );
 }
 
+const difference = (unit: Currency, delta: number) =>
+  (delta > 0 ? '+' : delta < 0 ? '−' : '') + money(unit, Math.abs(delta));
+type Comparison = Project &
+  Summary & {
+    placed: number;
+    pending: number;
+    cancelled: number;
+    share: string;
+    previous: number;
+    change: number;
+  };
+type Insights = {
+  projects: Comparison[];
+  total: number;
+  movement: Comparison;
+  channel?: Orders & { key: Channel; prior: Pick<Orders, 'paid' | 'placed'>; delta: number | null };
+  pending?: Comparison;
+  refunds?: Comparison;
+};
+
+function Highlights({
+  view,
+  unit,
+  insights,
+  project,
+  changeProject,
+}: {
+  view: View;
+  unit: Currency;
+  insights: Insights;
+  project: string;
+  changeProject: (id: string) => void;
+}) {
+  const { movement, channel, refunds, pending } = insights;
+  const counts = view.conversion[unit];
+  const noOrders = !counts.placed;
+  const selected = project ? '/merchant?project=' + project : '/merchant';
+  return (
+    <section className="card an-insights" aria-label="经营提醒">
+      <div className="between">
+        <h2>经营提醒 · {unit}</h2>
+        {project ? (
+          <button className="link" onClick={() => changeProject('')}>
+            返回全部项目
+          </button>
+        ) : (
+          <span className="sub">
+            本期有订单的项目 {insights.projects.filter((p) => p.placed > 0).length} /{' '}
+            {insights.projects.length}
+          </span>
+        )}
+      </div>
+      {noOrders ? (
+        <div className="an-insight-empty">
+          <div>
+            <b>本期暂无 {unit} 订单</b>
+            <p>
+              {view.previous.conversion[unit].placed
+                ? '上期有 ' +
+                  view.previous.conversion[unit].placed +
+                  ' 笔订单，净额 ' +
+                  money(unit, view.previous.totals[unit].net) +
+                  '。'
+                : '本期和上期均无下单记录。'}
+              可以切换币种、调整统计日期或在工作台试下一单。
+            </p>
+          </div>
+          <a href={selected}>打开工作台</a>
+        </div>
+      ) : (
+        <div className="an-digest">
+          <article>
+            <h3>{project ? '项目净额变化' : movement.change ? '净额变化最大' : '项目净额持平'}</h3>
+            <strong data-change={Math.sign(movement.change)}>{difference(unit, movement.change)}</strong>
+            <p>
+              {movement.name} · 上期 {money(unit, movement.previous)}，本期 {money(unit, movement.net)}。
+            </p>
+            {!project && insights.projects.length > 1 ? (
+              <button className="link" onClick={() => changeProject(movement.id)}>
+                只看该项目
+              </button>
+            ) : (
+              <a href={'/usage?project=' + movement.id}>查看项目用量</a>
+            )}
+          </article>
+          {channel && (
+            <article>
+              <h3>{methods[channel.key]} · 付款率</h3>
+              <strong>{percent(channel.paid, channel.placed)}</strong>
+              <p>
+                下单 {channel.placed} 笔，已付 {channel.paid} 笔。{rateDelta(channel, channel.prior)}。
+              </p>
+              <a href="#channel-analysis">对比渠道</a>
+            </article>
+          )}
+          <article>
+            <h3>订单跟进</h3>
+            <strong>
+              {counts.pending} 笔待付 · {counts.refunds} 笔退款
+            </strong>
+            {refunds ? (
+              <>
+                <p>
+                  {refunds.name} 有 {refunds.refunds} 笔退款，共 {money(unit, refunds.refunded)}
+                  ，可复核冲回金额。
+                </p>
+                <a href={'/merchant?project=' + refunds.id + '#refunds'}>核对退款</a>
+              </>
+            ) : pending ? (
+              <>
+                <p>
+                  {pending.name} 有 {pending.pending} 笔待付，可核对订单状态。
+                </p>
+                <a href={'/merchant?project=' + pending.id}>打开项目</a>
+              </>
+            ) : (
+              <>
+                <p>
+                  {counts.cancelled
+                    ? '本期另有 ' + counts.cancelled + ' 笔已取消订单。可按渠道复核下单与付款记录。'
+                    : '本期订单均已付款，可按项目复核收款和服务费。'}
+                </p>
+                <a
+                  href={
+                    counts.cancelled
+                      ? '#conversion'
+                      : '/merchant?project=' + movement.id + '#reconciliation'
+                  }
+                >
+                  {counts.cancelled ? '查看订单转化' : '核对账单'}
+                </a>
+              </>
+            )}
+          </article>
+        </div>
+      )}
+      {channel && (
+        <p className="sub an-insight-rule">
+          {channel.delta === null
+            ? '两期没有共同的下单渠道，优先显示本期待付款最多的渠道。'
+            : channel.delta < 0
+              ? '在两期均有下单的渠道中，优先显示付款率降幅最大的渠道。'
+              : '可比较的渠道付款率均未下降，优先显示增幅最小的渠道。'}
+          订单量少时，单笔交易也会明显影响比率。
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => void; busy: boolean }) {
   const [project, setProject] = useState('');
   const [range, setRange] = useState<Range>(7);
@@ -270,7 +431,9 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
   const view: View = useMemo(() => analyticsView(report, range, project), [report, range, project]);
   const { days, totals } = view;
   const summary = totals[unit];
-  const projects = [...view.projects].sort((a, b) => b[unit].net - a[unit].net);
+  const [order, setOrder] = useState('net');
+  const insights: Insights = useMemo(() => merchantInsights(report, view, unit), [report, view, unit]);
+  const projects: Comparison[] = sortInsights(insights.projects, order);
   return (
     <>
       <div className="between an-controls">
@@ -370,7 +533,7 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
         })}
       </div>
       <div className="between an-switch">
-        <p className="sub">按币种查看转化、趋势、渠道与项目排名</p>
+        <p className="sub">按币种查看经营提醒、转化与项目贡献</p>
         <div className="usage-tabs" role="group" aria-label="明细币种">
           {currencies.map((u) => (
             <button key={u} onClick={() => setUnit(u)} aria-pressed={unit === u}>
@@ -379,10 +542,17 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
           ))}
         </div>
       </div>
+      <Highlights
+        view={view}
+        unit={unit}
+        insights={insights}
+        project={project}
+        changeProject={setProject}
+      />
       <Funnel view={view} unit={unit} busy={busy} />
       <div className="usage-grid">
         <Trend key={view.period.from + view.period.to + project + unit} days={days} unit={unit} />
-        <section className="card an-sources">
+        <section id="channel-analysis" className="card an-sources">
           <h2>渠道成交额</h2>
           {channels[unit].map((key) => {
             const total = view.channels[key];
@@ -411,42 +581,78 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
       </div>
       <section className="card an-projects">
         <div className="between">
-          <h2>项目净额排名 · {unit}</h2>
-          <span className="sub">{projects.length} 个项目</span>
+          <h2>
+            {order === 'net' ? '项目净额排名' : '项目对比'} · {unit}
+          </h2>
+          <div className="actions">
+            <select aria-label="项目对比排序" value={order} onChange={(e) => setOrder(e.target.value)}>
+              {Object.entries(insightSorts).map(([key, title]) => (
+                <option key={key} value={key}>
+                  {title}
+                </option>
+              ))}
+            </select>
+            <button
+              disabled={busy || !projects.length}
+              onClick={() =>
+                saveCSV(
+                  projectComparisonCSV(view.period, unit, projects),
+                  'onepay-projects-' + unit + '-' + view.period.from + '-' + view.period.to + '.csv',
+                )
+              }
+            >
+              导出项目对比
+            </button>
+          </div>
         </div>
+        <p className="sub">
+          净额占比按本期全部项目的 {unit} 净额 {money(unit, insights.total)}{' '}
+          计算。选择单个项目时仍使用全部项目作分母。
+        </p>
         <div className="an-columns an-labels" aria-hidden="true">
-          <span>项目</span>
-          <span>付款率</span>
-          <span>成交额</span>
-          <span>退款额</span>
-          <span>佣金</span>
-          <span>净额</span>
+          {['项目 / 净额占比', '付款率', '成交额', '退款额', '佣金', '净额', '较上期'].map((label) => (
+            <span key={label}>{label}</span>
+          ))}
         </div>
         {projects.map((p) => (
           <div className="an-columns an-row" key={p.id} data-project={p.id}>
-            <a href={'/usage?project=' + p.id} title="查看项目用量">
-              {p.name}
-            </a>
+            <div className="an-share">
+              <a href={'/usage?project=' + p.id} title="查看项目用量">
+                {p.name}
+              </a>
+              <div>
+                <div className="an-mini" aria-hidden="true">
+                  <i style={{ width: (p.share || '0') + '%' }} />
+                </div>
+                <span data-project-share>{p.share ? p.share + '%' : '—'}</span>
+              </div>
+            </div>
             <span>
               <small>付款率</small>
-              {percent(p.conversion[unit].paid, p.conversion[unit].placed)}
+              {percent(p.orders, p.placed)}
+              <span className="an-reference">待付 {p.pending} 笔</span>
             </span>
             <span>
               <small>成交额</small>
-              {money(unit, p[unit].gross)}
+              {money(unit, p.gross)}
             </span>
             <span>
               <small>退款额</small>
-              {money(unit, p[unit].refunded)}
+              {money(unit, p.refunded)}
             </span>
             <span>
               <small>佣金</small>
-              {money(unit, p[unit].fee)}
+              {money(unit, p.fee)}
             </span>
             <b>
               <small>净额</small>
-              {money(unit, p[unit].net)}
+              {money(unit, p.net)}
             </b>
+            <span>
+              <small>较上期</small>
+              <b data-change={Math.sign(p.change)}>{difference(unit, p.change)}</b>
+              <span className="an-reference">上期 {money(unit, p.previous)}</span>
+            </span>
           </div>
         ))}
       </section>
@@ -458,8 +664,8 @@ function Dashboard({ report, refresh, busy }: { report: Report; refresh: () => v
           成交额含已退款订单，不含待付款和已取消订单。佣金按下单时的费率逐笔取整，退款订单佣金清零。净额为成交额减退款额和佣金。
         </p>
         <p>
-          两份 CSV
-          均按所选项目、日期、渠道和币种汇总，金额以分或美分计。转化明细还包含待付款、已取消及转化率。无分母的比率留空。模拟数据仅供分析。
+          成交与转化 CSV 按项目、日期、渠道和币种汇总，包含两种货币。项目对比 CSV
+          仅含所选币种和项目，按上表顺序导出。金额以分或美分计，无分母的比率留空。模拟数据仅供分析。
         </p>
       </div>
     </>

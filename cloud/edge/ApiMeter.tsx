@@ -83,7 +83,7 @@ export default function ApiMeter({ id }: { id: string }) {
             }
           : {}),
       });
-      const { data, error } = await response.json();
+      const { data, error } = (await response.json()) as { data?: Report; error?: { message: string } };
       if (controller !== pending.current) return;
       if (!response.ok || !data) {
         if (response.status === 401 || response.status === 404) setReport(undefined);

@@ -56,3 +56,59 @@
     padding: 9px 12px;
   }
 }
+.op-first-sale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  background: #f2f0ff;
+  border-radius: 14px;
+  padding: 18px;
+  gap: 14px;
+  scroll-margin-top: 16px;
+  min-width: 0;
+}
+.op-first-sale > div:first-child {
+  flex: 1 1 300px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.op-first-sale h3 {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #382e84;
+  font-variant-numeric: tabular-nums;
+}
+.op-first-sale p {
+  margin: 5px 0 0;
+  font-size: 0.9rem;
+  color: #565477;
+  line-height: 1.6;
+}
+.op-first-sale .actions {
+  gap: 8px;
+  max-width: 100%;
+}
+.op-first-sale select {
+  background: white;
+  min-height: 44px;
+  max-width: 100%;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.op-first-success {
+  background: #effaf6;
+}
+.op-first-success h3 {
+  color: #076444;
+}
+@media (max-width: 530px) {
+  .op-first-sale {
+    padding: 14px;
+  }
+  .op-first-sale .actions,
+  .op-first-sale button,
+  .op-first-sale select {
+    width: 100%;
+  }
+}

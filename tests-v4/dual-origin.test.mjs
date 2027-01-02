@@ -16,7 +16,7 @@ function worker(t) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   sql.exec('PRAGMA foreign_keys=ON');
-  for (const schema of ['schema', 'email-schema', 'plan-schema']) {
+  for (const schema of ['schema', 'email-schema', 'plan-schema', 'commercial-schema']) {
     sql.exec(readFileSync(new URL('../cloud/edge/' + schema + '.sql', import.meta.url), 'utf8'));
   }
   const prepare = (statement, args = []) => ({

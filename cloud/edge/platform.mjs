@@ -24,6 +24,7 @@ import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
 import { quota, activePlanSQL } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
+import { manageRates } from './commercial.mjs';
 import { monitor } from './monitor.mjs';
 import { qualified, validSteps, currentRate } from './commission.mjs';
 import { withNotifications, merchantNotifications } from './notifications.mjs';
@@ -228,6 +229,12 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
 async function operations(request, db, url, headers, secret, actor) {
   const principal = await operator(request, db, url, headers, secret);
   if (!principal) return { ok: true };
+  if (url.pathname === '/ops-api/commercial') {
+    const post = request.method === 'POST';
+    const data = post ? await body(request) : undefined;
+    if (post) fields(data, ['revision', 'feeBps', 'referralBps', 'confirm']);
+    return manageRates(db, principal, data);
+  }
   const application = url.pathname.match(/^\/ops-api\/projects\/(prj_[a-f0-9]{32})\/enrollment$/);
   if (application)
     return enrollment(

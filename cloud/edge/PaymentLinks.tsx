@@ -98,7 +98,7 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
           : {}),
       });
       if ([401, 403, 404].includes(response.status)) setReport(undefined);
-      const result = await response.json();
+      const result = (await response.json()) as { data?: Report; error?: { message: string } };
       if (!response.ok || !result.data) throw Error(result.error?.message || '暂时无法获取列表。');
       setReport(result.data);
       if (data) setNotice(notices[data.action]);
