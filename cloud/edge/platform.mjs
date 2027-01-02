@@ -139,7 +139,13 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
       if (!revision || revision !== data.revision) stale();
       book.closeStatement();
       event = 'close';
+    } else if (action === 'resolve') {
+      if (row.owner === actor) fail(403, 'self_settlement', '请使用独立运营员身份审核结算。');
+      book.resolveSettlement(data);
+      event = data.action;
+      details = { requestId: data.requestId, currency: data.currency, amount: data.amount };
     } else if (action === 'collect') {
+      if (row.owner === actor) fail(403, 'self_settlement', '请使用独立运营员身份确认模拟收款。');
       fields(data, ['currency', 'amount', 'batchId', 'confirm']);
       const { currency, amount, batchId, confirm } = data;
       check(
@@ -171,6 +177,7 @@ async function operatorProject(db, origin, id, principal, actor, action, data, t
       blocked: !!state.operatorBlocked,
       store: await getStore(db, id),
       fees: book.fees(),
+      settlement: book.settlement(),
       audit: state.operatorEvents || [],
       statement: { revision: await statementRevision(id, book), pending: book.report().pending },
     };
@@ -213,7 +220,7 @@ async function operations(request, db, url, headers, secret, actor) {
     return { items, nextCursor: results.length > 10 ? items.at(-1).id : null };
   }
   const route = url.pathname.match(
-    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect|rate)$/,
+    /^\/ops-api\/projects\/(prj_[0-9a-f]{32})\/(status|review|close|collect|resolve|rate)$/,
   );
   if (request.method !== 'POST' || !route) missing();
   return operatorProject(db, url.origin, route[1], principal, actor, route[2], await body(request));

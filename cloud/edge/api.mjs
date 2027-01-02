@@ -228,7 +228,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     return { project: dto({ id, name, offer: JSON.stringify(offer), enabled: 1 }), apiKey: key };
   }
   const route = path.match(
-    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect|end-subscription))?$/,
+    /^\/console\/projects\/(prj_[a-f0-9]{32})(?:\/(rotate|status|run|checkout|pay|cancel|refund|close|collect|reconcile|request|withdraw|end-subscription))?$/,
   );
   if (!route || post !== !!route[2]) missing();
   const action = route[2];
@@ -238,12 +238,20 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     const summary = async () => ({
       statement: { ...book.report(), revision: await revision() },
       fees: book.fees(),
+      ...(publicPlans ? { settlement: book.settlement() } : {}),
       project,
       balance: book.balance(buyer),
       totals: book.totals(),
       orders: book.listOrders({ limit: '50' }).items.map(({ checkoutUrl, ...o }) => o),
     });
     if (!post) return summary();
+    if (['reconcile', 'request', 'withdraw'].includes(action)) {
+      if (!publicPlans) missing();
+      if (action === 'reconcile') book.reconcile(data);
+      else if (action === 'request') book.requestSettlement(data);
+      else book.withdrawSettlement(data);
+      return summary();
+    }
     if (action === 'end-subscription') {
       fields(data, ['orderId']);
       check(

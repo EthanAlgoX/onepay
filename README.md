@@ -128,8 +128,12 @@ npm run showcase
 
 1. 打开[收银台预览](https://onepay.runs-at.dev/demo)，确认报价后点 **免费创建项目**。用邮箱或 ChatGPT 登录，命名并创建项目。
 2. 保存只显示一次的项目密钥。只在服务端使用，勿写入前端、Git 仓库或 AI 指令。
-3. 要保留订单，请在[商户工作台](https://onepay.runs-at.dev/merchant)用默认报价精简两次并确认模拟支付。打开订单列表即可查账或退款。
-4. 在[接入向导](https://onepay.runs-at.dev/developer)选择项目，点 **运行演练**。演练使用临时账本，不会写入项目订单。要绑定自己的 Next.js 应用，打开 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
+3. 在[商户工作台](https://onepay.runs-at.dev/merchant)点 **一键验收全部渠道**。每个渠道独立演练付款、扣次和重试。看到 **已通过 2 / 2** 或 **3 / 3**，表示演练成功，项目账本保持不变。
+4. 想在账本里看到订单，用默认报价在 CopyLab 精简两次，选 Creem 并确认模拟支付。要绑定自己的 Next.js 应用，打开[接入向导](https://onepay.runs-at.dev/developer)的 **接入应用**，按[云端配置步骤](docs/connect.md#用向导配置-ai-助手)操作。
+
+[![商户工作台已验收支付宝 ¥19.90 和 Creem $4.99 两个模拟渠道](docs/images/merchant-channels.png)](https://onepay.runs-at.dev/merchant)
+
+**试一次模拟结算**　进入 **模拟对账**，点 **生成对账单**。按默认 1% 费率，一笔 $4.99 的订单产生 $0.05 服务费。在 **服务费账单** 点 **申请模拟结算 USD**，运营员通过后即可查看模拟收据。也可以开启自动对账，让后续每笔付款和退款分别出账。全程不划款。[查看申请、撤回与退款抵扣](deploy/sites/public-beta.md#自动对账与模拟结算)
 
 | [选择 AI 工具](https://onepay.runs-at.dev/integrations) | [查看云端演练](docs/images/developer-flow.png) |
 | :---: | :---: |

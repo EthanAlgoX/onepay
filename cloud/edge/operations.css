@@ -188,6 +188,22 @@
 .ops-danger {
   color: #ab3141;
 }
+.ops-request summary {
+  line-height: 2;
+  overflow-wrap: anywhere;
+}
+.ops-request-actions {
+  margin-top: 12px;
+  gap: 8px;
+}
+.ops-request-actions button {
+  flex: 1 1 120px;
+  margin: 0;
+  padding-inline: 6px;
+}
+.ops-history > summary {
+  padding-block: 7px;
+}
 .ops-post,
 .ops-store {
   padding: 14px 16px;
@@ -321,14 +337,11 @@
   .ops-overview .card:first-child dl {
     grid-column: 1 / -1;
     margin-top: 4px;
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
   .ops-overview .card:first-child dl div {
-    display: grid;
-    gap: 2px;
+    gap: 4px;
   }
   .ops-overview span,
   .ops-overview dl {

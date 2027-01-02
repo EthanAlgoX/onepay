@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { parsePrompt } from '../lib/prompt.ts';
 import { publicApi } from '../cloud/edge/platform.mjs';
+import { OnePay } from '../packages/sdk/index.js';
 
 const origin = 'https://onepay.example.test';
 const owner = 'hosted-owner';
@@ -116,7 +117,7 @@ async function fixture(t) {
     assert.equal((await merchant('/pay', { id })).status, 200);
     return id;
   };
-  return { api, sql, cookie, secret, login, merchant, ops, summary, pay, pid, create, apiKey };
+  return { api, db, sql, cookie, secret, login, merchant, ops, summary, pay, pid, create, apiKey };
 }
 
 const refs = '/console/referrals',
@@ -865,4 +866,231 @@ test('explorer output masks checkout links in project names and pasted tokens in
   assert.equal(orders.steps[0].result.items[0].customerId, '[已隐藏]');
   assert.ok(!JSON.stringify(orders).includes(state.orders[0].token));
   assert.equal(writes(sql), count);
+});
+
+const enableAutomatic = { automatic: true, revision: 0, confirm: true };
+function feeRequest({ settlement, fees }, currency = 'USD') {
+  return {
+    currency,
+    amount: fees.buckets[currency].due,
+    batchId: fees.batchId,
+    revision: settlement.revision,
+    confirm: true,
+  };
+}
+function decision({ id, currency, batchId, amount }, action = 'approve') {
+  return { currency, requestId: id, amount, batchId, action, confirm: true };
+}
+
+test('automatic reconciliation is opt-in, requires a clean statement and rejects stale switches', async (t) => {
+  const { merchant, pay, summary, api, pid } = await fixture(t);
+  const initial = (await merchant()).data.settlement;
+  assert.deepEqual(initial, { automatic: false, revision: 0, requests: {}, history: [] });
+  assert.deepEqual((await summary()).settlement, initial);
+  const path = consolePath + '/' + pid + '/reconcile';
+  assert.equal((await api(path, enableAutomatic)).status, 401);
+  assert.equal((await api(path, enableAutomatic, { who: owner, source: 'null' })).status, 403);
+  assert.equal((await merchant('/reconcile', enableAutomatic, 'other')).status, 404);
+  for (const patch of [{ confirm: false }, { automatic: 1 }, { revision: '0' }, { collect: true }])
+    assert.equal((await merchant('/reconcile', { ...enableAutomatic, ...patch })).status, 400);
+  await pay('alipay');
+  const open = await summary();
+  assert.equal(
+    (await merchant('/reconcile', { ...enableAutomatic, revision: open.settlement.revision })).status,
+    409,
+  );
+  assert.equal((await merchant('/close', { revision: open.statement.revision })).status, 200);
+  const on = { ...enableAutomatic, revision: (await summary()).settlement.revision };
+  const switches = await Promise.all([merchant('/reconcile', on), merchant('/reconcile', on)]);
+  assert.deepEqual(switches.map((r) => r.status).sort(), [200, 409]);
+  const after = await summary();
+  assert.equal(after.settlement.automatic, true);
+  assert.equal(after.fees.buckets.CNY.due, 20);
+  assert.equal(after.fees.batchCount, 1);
+  const off = { ...on, automatic: false };
+  assert.equal((await merchant('/reconcile', off)).status, 409);
+  assert.equal(
+    (await merchant('/reconcile', { ...off, revision: after.settlement.revision })).status,
+    200,
+  );
+  await pay('creem');
+  const manual = (await merchant()).data;
+  assert.equal(manual.statement.pending.USD.fee, 5);
+  assert.equal(manual.fees.batchCount, 1);
+  assert.equal((await merchant('/request', feeRequest(manual, 'CNY'))).status, 409);
+});
+
+test('hosted checkout and SDK refund each close once on replay, never auto-collect and preserve the checkout rate', async (t) => {
+  const { db, apiKey, merchant, ops, summary } = await fixture(t);
+  const dispatch = (url, init) => {
+    const request = new Request(url, init);
+    assert.equal(new URL(request.url).origin, origin);
+    return publicApi(request, db, undefined, parsePrompt, (text) => text);
+  };
+  const client = new OnePay({ apiKey, baseUrl: origin, fetch: dispatch });
+  assert.equal((await merchant('/reconcile', enableAutomatic)).status, 200);
+  const order = await client.createCheckout({
+    customerId: 'sdk',
+    channel: 'creem',
+    idempotencyKey: 'one',
+  });
+  const page = await (await dispatch(order.checkoutUrl)).text();
+  const nonce = page.match(/name="nonce" value="([^"]+)"/)?.[1];
+  assert.ok(nonce);
+  assert.equal((await ops('rate', { feeBps: 0, revision: 0, confirm: true })).status, 200);
+  assert.equal((await summary()).fees.batchCount, 0);
+  const submit = () =>
+    dispatch(order.checkoutUrl, {
+      method: 'POST',
+      headers: { origin },
+      body: new URLSearchParams({ nonce, action: 'pay' }),
+    });
+  const pair = await Promise.all([submit(), submit()]);
+  assert.deepEqual(
+    pair.map((r) => r.status),
+    [303, 303],
+  );
+  const paid = (await merchant()).data;
+  assert.equal(paid.statement.revision, null);
+  assert.equal(paid.fees.batchCount, 1);
+  assert.deepEqual(paid.fees.buckets.USD, { fee: 5, collected: 0, due: 5, credit: 0 });
+  const pending = (await merchant('/request', feeRequest(paid))).data.settlement.requests.USD;
+  assert.equal((await submit()).status, 303);
+  assert.deepEqual((await summary()).settlement.requests.USD, pending);
+  await Promise.all([client.refund(order.id), client.refund(order.id)]);
+  const report = await client.settlements();
+  assert.deepEqual(
+    report.batches.map((b) => b.totals.USD.fee),
+    [-5, 5],
+  );
+  assert.deepEqual(report.batches[1], paid.statement.batches[0]);
+  assert.ok(!JSON.stringify(report).includes(pending.id));
+  const reversed = await summary();
+  assert.equal(reversed.settlement.history[0].status, 'stale');
+  assert.equal(reversed.fees.buckets.USD.due, 0);
+  assert.deepEqual(reversed.fees.receipts, []);
+  assert.equal((await ops('resolve', decision(pending))).status, 409);
+});
+
+test('commission requests bind owner, batch, currency and amount and require an independent operator', async (t) => {
+  const { api, merchant, ops, pay, summary, pid, apiKey } = await fixture(t);
+  await merchant('/reconcile', enableAutomatic);
+  await pay('alipay');
+  const due = feeRequest(await summary(), 'CNY');
+  const collect = { currency: 'CNY', amount: 20, batchId: due.batchId, confirm: true };
+  assert.equal((await ops('collect', collect, { who: owner })).status, 403);
+  const path = consolePath + '/' + pid + '/request';
+  assert.equal((await api(path, due, { headers: { authorization: 'Bearer ' + apiKey } })).status, 401);
+  assert.equal((await merchant('/request', due, 'other')).status, 404);
+  for (const patch of [
+    { confirm: false },
+    { amount: 0 },
+    { currency: 'EUR' },
+    { amount: '20' },
+    { to: 'third-party' },
+  ])
+    assert.equal((await merchant('/request', { ...due, ...patch })).status, 400);
+  for (const patch of [{ amount: 19 }, { currency: 'USD' }, { batchId: 'stl_' + hex().slice(0, 32) }])
+    assert.equal((await merchant('/request', { ...due, ...patch })).status, 409);
+  const race = await Promise.all([merchant('/request', due), merchant('/request', due)]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  const current = await summary();
+  const request = current.settlement.requests.CNY;
+  assert.equal(request.status, 'pending');
+  assert.deepEqual((await merchant()).data.settlement, current.settlement);
+  assert.equal((await merchant('/request', feeRequest(current, 'CNY'))).status, 409);
+  const approval = decision(request);
+  assert.equal((await api(adminPath + '/' + pid + '/resolve', approval, { who: owner })).status, 401);
+  assert.equal((await ops('resolve', approval, { who: owner })).status, 403);
+  assert.equal((await ops('resolve', approval, { source: 'null' })).status, 403);
+  assert.equal((await ops('resolve', { ...approval, action: 'pay' })).status, 400);
+  assert.equal((await ops('resolve', { ...approval, confirm: false })).status, 400);
+  for (const patch of [{ amount: 21 }, { currency: 'USD' }, { batchId: 'stl_' + hex().slice(0, 32) }])
+    assert.equal((await ops('resolve', { ...approval, ...patch })).status, 409);
+  assert.equal((await ops('collect', collect)).status, 409);
+  assert.deepEqual(await summary(), current);
+});
+
+test('concurrent approvals produce one receipt, leaving the other currency independent and refunds as credits', async (t) => {
+  const { merchant, ops, pay, summary } = await fixture(t);
+  await merchant('/reconcile', enableAutomatic);
+  const id = await pay('creem');
+  await pay('alipay');
+  const usd = await merchant('/request', feeRequest(await summary()));
+  const both = (await merchant('/request', feeRequest(usd.data, 'CNY'))).data;
+  const { CNY, USD } = both.settlement.requests;
+  const resolve = () => ops('resolve', decision(USD));
+  const approvals = await Promise.all([resolve(), resolve()]);
+  assert.deepEqual(approvals.map((r) => r.status).sort(), [200, 409]);
+  const approved = approvals.find((r) => r.status === 200).data;
+  assert.deepEqual(approved.settlement.requests, { CNY });
+  const [entry] = approved.settlement.history;
+  assert.equal(entry.status, 'approved');
+  assert.equal(entry.id, USD.id);
+  assert.ok(entry.resolvedAt);
+  assert.equal(approved.fees.receipts.length, 1);
+  assert.equal(entry.receiptId, approved.fees.receipts[0].id);
+  assert.equal(approved.audit.filter((e) => e.action === 'approve').length, 1);
+  assert.equal(approved.fees.buckets.USD.collected, 5);
+  assert.equal(approved.fees.buckets.CNY.due, 20);
+  const refund = (await merchant('/refund', { id })).data;
+  assert.deepEqual(refund.fees.buckets.USD, { fee: 0, collected: 5, due: 0, credit: 5 });
+  assert.deepEqual(refund.settlement.requests, {});
+  assert.equal(refund.settlement.history.find((r) => r.id === CNY.id).status, 'stale');
+  assert.equal((await ops('resolve', decision(CNY))).status, 409);
+  await pay('creem');
+  const after = await summary();
+  assert.deepEqual(after.fees.buckets.USD, { fee: 5, collected: 5, due: 0, credit: 0 });
+  assert.equal(after.fees.buckets.CNY.due, 20);
+});
+
+test('withdrawal and rejection allow fresh requests only, and new sales invalidate a manual request before close', async (t) => {
+  const { merchant, pay, ops, summary } = await fixture(t);
+  await pay('creem');
+  const closed = (await merchant('/close', { revision: (await summary()).statement.revision })).data;
+  const original = feeRequest(closed);
+  const first = (await merchant('/request', original)).data.settlement.requests.USD;
+  const withdraw = { currency: 'USD', requestId: first.id, confirm: true };
+  assert.equal((await merchant('/withdraw', withdraw, 'other')).status, 404);
+  assert.equal((await merchant('/withdraw', { ...withdraw, confirm: false })).status, 400);
+  const cancelled = (await merchant('/withdraw', withdraw)).data;
+  assert.equal(cancelled.settlement.history[0].status, 'withdrawn');
+  assert.equal((await merchant('/request', original)).status, 409);
+  const second = (await merchant('/request', feeRequest(cancelled))).data.settlement.requests.USD;
+  assert.notEqual(first.id, second.id);
+  assert.equal((await merchant('/withdraw', withdraw)).status, 409);
+  assert.equal((await ops('resolve', decision(first))).status, 409);
+  const denied = (await ops('resolve', decision(second, 'reject'))).data;
+  assert.equal(denied.settlement.history[0].status, 'rejected');
+  assert.equal(denied.fees.buckets.USD.due, 5);
+  const third = (await merchant('/request', feeRequest(denied))).data.settlement.requests.USD;
+  await pay('alipay');
+  const changed = await summary();
+  assert.equal(changed.fees.batchId, original.batchId);
+  assert.equal(changed.statement.pending.CNY.sales, 1);
+  assert.deepEqual(changed.settlement.requests, {});
+  assert.equal(changed.settlement.history.find((r) => r.id === third.id).status, 'stale');
+  assert.deepEqual(changed.fees.receipts, []);
+  assert.equal((await ops('resolve', decision(third))).status, 409);
+});
+
+test('approval racing a merchant withdrawal finalizes the application exactly once', async (t) => {
+  const { merchant, ops, pay, summary } = await fixture(t);
+  await merchant('/reconcile', enableAutomatic);
+  await pay('creem');
+  const submitted = await merchant('/request', feeRequest(await summary()));
+  const request = submitted.data.settlement.requests.USD;
+  const race = await Promise.all([
+    ops('resolve', decision(request)),
+    merchant('/withdraw', { currency: 'USD', requestId: request.id, confirm: true }),
+  ]);
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+  const approved = race[0].status === 200;
+  const { fees, settlement } = await summary();
+  assert.deepEqual(settlement.requests, {});
+  assert.equal(settlement.history.length, 1);
+  assert.equal(settlement.history[0].status, approved ? 'approved' : 'withdrawn');
+  assert.equal(fees.receipts.length, approved ? 1 : 0);
+  assert.equal(fees.buckets.USD.due, approved ? 0 : 5);
+  assert.deepEqual((await merchant()).data.settlement, settlement);
 });

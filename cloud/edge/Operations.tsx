@@ -7,6 +7,23 @@ import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfoli
 const units = ['CNY', 'USD'] as const;
 type Unit = (typeof units)[number];
 const statuses = { pending: '待审核', approved: '已通过', rejected: '已拒绝', suspended: '绑定暂停' };
+const settlementStatuses = {
+  pending: '待审结算',
+  approved: '已模拟收讫',
+  rejected: '已拒绝',
+  withdrawn: '商户已撤回',
+  stale: '账单变动，申请失效',
+};
+type SettlementRequest = {
+  id: string;
+  currency: Unit;
+  amount: number;
+  batchId: string;
+  createdAt: string;
+  status: keyof typeof settlementStatuses;
+  resolvedAt?: string;
+  receiptId?: string;
+};
 type Store = {
   id: string;
   source: 'demo' | 'creem';
@@ -26,7 +43,15 @@ type Project = {
   blocked: boolean;
   feeBps: number;
   feeRevision: number;
-  audit: { action: string; at: number; fromBps?: number; toBps?: number }[];
+  audit: {
+    action: string;
+    at: number;
+    fromBps?: number;
+    toBps?: number;
+    requestId?: string;
+    currency?: Unit;
+    amount?: number;
+  }[];
   offer: { usd: number; cny: number; pack: number; free: number };
   store: Store | null;
   fees: {
@@ -35,9 +60,15 @@ type Project = {
     receipts: { id: string; amount: number; currency: Unit; createdAt: string }[];
   };
   statement: { revision: string | null; pending: Record<Unit, { fee: number }> };
+  settlement: {
+    automatic: boolean;
+    revision: number;
+    requests: Partial<Record<Unit, SettlementRequest>>;
+    history: SettlementRequest[];
+  };
 };
 type Page = { items: Project[]; nextCursor: string | null };
-type Action = 'status' | 'review' | 'close' | 'collect' | 'rate';
+type Action = 'status' | 'review' | 'close' | 'collect' | 'rate' | 'resolve';
 type Update = (action: Action, data: object, confirmation: string, message: string) => void;
 const money = (currency: Unit, cents: number) =>
   (cents < 0 ? '−' : '') + (currency === 'USD' ? '$' : '¥') + (Math.abs(cents) / 100).toFixed(2);
@@ -51,8 +82,10 @@ function parseBps(raw: string) {
   return bps <= 1000 ? bps : null;
 }
 const time = (value: string | number) => new Date(value).toLocaleString('zh-CN', { hour12: false });
+const requestCount = (p: Project) => units.filter((u) => p.settlement.requests[u]).length;
 const filters: Record<string, [string, (project: Project) => boolean]> = {
   all: ['全部项目', () => true],
+  requests: ['结算待审', (p) => requestCount(p) > 0],
   pending: ['待审核', (p) => p.store?.status === 'pending'],
   approved: ['已通过', (p) => p.store?.status === 'approved'],
   rejected: ['已拒绝', (p) => p.store?.status === 'rejected'],
@@ -113,6 +146,7 @@ function exportFees(projects: Project[]) {
 
 function FeeLine({ p }: { p: Project }) {
   const { buckets } = p.fees;
+  const requests = requestCount(p);
   const amount = (field: 'credit' | 'due') =>
     units
       .filter((u) => buckets[u][field] > 0)
@@ -120,6 +154,11 @@ function FeeLine({ p }: { p: Project }) {
       .join(' · ');
   return (
     <span className="ops-fee-line">
+      {requests > 0 && (
+        <span className="ops-state" data-state="pending">
+          结算待审 {requests} 笔
+        </span>
+      )}
       {feeFilters.unposted(p) && <span>待对账</span>}
       {feeFilters.ready(p) && <span>待收讫 {amount('due')}</span>}
       {feeFilters.credit(p) && <span>有抵扣 {amount('credit')}</span>}
@@ -146,8 +185,12 @@ function Overview({ projects }: { projects: Project[] }) {
             <dd>{toCollect} 个</dd>
           </div>
           <div>
-            <dt>待审核申请</dt>
+            <dt>店铺待审</dt>
             <dd>{toReview} 个</dd>
+          </div>
+          <div>
+            <dt>结算待审</dt>
+            <dd>{projects.reduce((sum, p) => sum + requestCount(p), 0)} 笔</dd>
           </div>
         </dl>
       </div>
@@ -351,11 +394,87 @@ function RateControl({ p, busy, update }: { p: Project; busy: boolean; update: U
   );
 }
 
+function RequestDetails({ item }: { item: SettlementRequest }) {
+  return (
+    <details className="receipt ops-request">
+      <summary>
+        <span className="ops-state" data-state={item.status}>
+          {settlementStatuses[item.status]}
+        </span>{' '}
+        {item.currency} {money(item.currency, item.amount)} · {time(item.resolvedAt ?? item.createdAt)}
+      </summary>
+      <div className="sub">
+        <p>申请时间 {time(item.createdAt)}</p>
+        <p>
+          申请编号 <code>{item.id}</code>
+        </p>
+        <p>
+          账单批次 <code>{item.batchId}</code>
+        </p>
+        {item.receiptId && (
+          <p>
+            收据编号 <code>{item.receiptId}</code>
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function RequestReview({
+  item,
+  busy,
+  update,
+}: {
+  item: SettlementRequest;
+  busy: boolean;
+  update: Update;
+}) {
+  const { currency, id: requestId, amount, batchId } = item;
+  function resolve(action: 'approve' | 'reject') {
+    const verb = action === 'approve' ? '通过' : '拒绝';
+    const total = currency + ' ' + money(currency, amount);
+    update(
+      'resolve',
+      { currency, requestId, amount, batchId, action, confirm: true },
+      '确认' +
+        verb +
+        ' ' +
+        total +
+        ' 结算申请？\n申请编号 ' +
+        requestId +
+        '\n账单批次 ' +
+        batchId +
+        (action === 'approve' ? '\n仅生成模拟收据，不会扣款。' : '\n保留应收余额，商户可以重新申请。'),
+      action === 'approve'
+        ? '已通过结算并记录模拟收款 ' + total + '。'
+        : '已拒绝结算申请 ' + total + '。',
+    );
+  }
+  return (
+    <>
+      <RequestDetails item={item} />
+      <div className="actions ops-request-actions">
+        <button disabled={busy} className="primary" onClick={() => resolve('approve')}>
+          通过结算 {currency}
+        </button>
+        <button disabled={busy} className="ops-danger" onClick={() => resolve('reject')}>
+          拒绝结算 {currency}
+        </button>
+      </div>
+    </>
+  );
+}
+
 function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
   const { revision, pending } = p.statement;
+  const { automatic, requests, history } = p.settlement;
   return (
     <section className="card stack">
-      <h2>佣金管理</h2>
+      <div className="between">
+        <h2>佣金管理</h2>
+        <span className="pill">{automatic ? '自动对账' : '手动对账'}</span>
+      </div>
       <RateControl p={p} busy={busy} update={update} />
       {revision ? (
         <div className="ops-post between">
@@ -383,6 +502,7 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
       <div className="fee-grid">
         {units.map((unit) => {
           const b = p.fees.buckets[unit];
+          const item = requests[unit];
           return (
             <div key={unit} className="figures">
               <h3>{unit} 应收</h3>
@@ -399,28 +519,43 @@ function Billing({ p, busy, update }: { p: Project; busy: boolean; update: Updat
                 <span>可抵扣</span>
                 <span>{money(unit, b.credit)}</span>
               </div>
-              <button
-                disabled={busy || !!revision || !b.due}
-                onClick={() =>
-                  update(
-                    'collect',
-                    { currency: unit, amount: b.due, batchId: p.fees.batchId, confirm: true },
-                    '确认记录 ' +
-                      unit +
-                      ' ' +
-                      money(unit, b.due) +
-                      ' 模拟收款？\n仅记录模拟收据，不会扣款。',
-                    '已记录模拟收款 ' + money(unit, b.due) + '。',
-                  )
-                }
-              >
-                模拟收款 {unit}
-              </button>
+              {item ? (
+                <RequestReview key={item.id} item={item} busy={busy || !!revision} update={update} />
+              ) : (
+                <button
+                  disabled={busy || !!revision || !b.due}
+                  onClick={() =>
+                    update(
+                      'collect',
+                      { currency: unit, amount: b.due, batchId: p.fees.batchId, confirm: true },
+                      '确认记录 ' +
+                        unit +
+                        ' ' +
+                        money(unit, b.due) +
+                        ' 模拟收款？\n仅记录模拟收据，不会扣款。',
+                      '已记录模拟收款 ' + money(unit, b.due) + '。',
+                    )
+                  }
+                >
+                  模拟收款 {unit}
+                </button>
+              )}
             </div>
           );
         })}
       </div>
       {revision && <p className="sub">请先生成对账单，再确认模拟收款。</p>}
+      {requestCount(p) > 0 && (
+        <p className="sub">结算申请须由独立运营员审核。通过后生成模拟收据，不会实际扣款。</p>
+      )}
+      {history.length > 0 && (
+        <details className="ops-history">
+          <summary>最近结算申请 · {history.length} 笔</summary>
+          {history.map((item) => (
+            <RequestDetails item={item} key={item.id} />
+          ))}
+        </details>
+      )}
       {p.fees.receipts.length > 0 && (
         <div>
           <h3>最近模拟收据</h3>
@@ -459,9 +594,15 @@ export default function Operations() {
     .filter(
       (p) =>
         filters[filter][1](p) &&
-        [p.name, p.id, p.merchantId, p.store?.storeLabel, p.store?.productLabel].some((x) =>
-          x?.toLowerCase().includes(search),
-        ),
+        [
+          p.name,
+          p.id,
+          p.merchantId,
+          p.store?.storeLabel,
+          p.store?.productLabel,
+          ...units.map((u) => p.settlement.requests[u]?.id),
+          ...p.settlement.history.map((item) => item.id),
+        ].some((x) => x?.toLowerCase().includes(search)),
     )
     .sort((a, b) => compareProjects(a, b, sort));
   const active = visible.find((p) => p.id === selected) ?? visible[0];
@@ -732,7 +873,7 @@ export default function Operations() {
                 <input
                   type="search"
                   aria-label="搜索已加载项目"
-                  placeholder="搜索项目、商户编号或店铺"
+                  placeholder="项目、商户、店铺或结算申请编号"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   disabled={busy}
@@ -829,7 +970,13 @@ export default function Operations() {
                       {active.audit.map((log, i) => (
                         <div className="between" key={i}>
                           <span>
-                            {auditNames[log.action] || '运营操作'}
+                            {log.requestId && log.currency && log.amount !== undefined
+                              ? (log.action === 'approve' ? '通过结算' : '拒绝结算') +
+                                ' · ' +
+                                money(log.currency, log.amount) +
+                                ' · ' +
+                                log.requestId.slice(-8)
+                              : auditNames[log.action] || '运营操作'}
                             {log.action === 'rate' &&
                               log.fromBps !== undefined &&
                               log.toBps !== undefined &&

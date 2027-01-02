@@ -298,6 +298,7 @@ export function createBook(project, state, origin, now = Date.now()) {
         }
         row.status = action === 'pay' ? 'paid' : 'cancelled';
         row.remaining = action === 'pay' ? row.pack : 0;
+        if (action === 'pay') postMovement();
       }
     }
     return {
@@ -341,6 +342,7 @@ export function createBook(project, state, origin, now = Date.now()) {
       fail(409, 'active_reservation', 'Settle active reservations before refund');
     row.status = 'refunded';
     row.remaining = 0;
+    postMovement();
     return orderJson(row);
   }
   function holdJson(r) {
@@ -453,24 +455,119 @@ export function createBook(project, state, origin, now = Date.now()) {
       receipts: receipts.slice(-5).reverse(),
     };
   }
-  function collect(data) {
+  // One statement ID covers both currencies. Any new posting invalidates
+  // every outstanding quote, even when the amount in one currency is unchanged.
+  // Read-only calls must leave legacy D1 snapshots untouched.
+  function settlement() {
+    return state.settlement ?? { automatic: false, revision: 0, requests: {}, history: [] };
+  }
+  function changed() {
+    fail(409, 'settlement_changed', '账单或申请已变化，请刷新订单后重新核对。');
+  }
+  function updateFlow(flow) {
+    flow.revision++;
+    state.settlement = flow;
+  }
+  function finishRequest(request, status, receiptId) {
+    const flow = settlement();
+    delete flow.requests[request.currency];
+    flow.history = [
+      { ...request, status, resolvedAt: iso(now), ...(receiptId ? { receiptId } : {}) },
+      ...flow.history,
+    ].slice(0, 24);
+    updateFlow(flow);
+  }
+  function postMovement() {
+    const flow = settlement();
+    for (const request of Object.values(flow.requests)) finishRequest(request, 'stale');
+    if (flow.automatic) closeStatement();
+  }
+  function reconcile(data) {
+    fields(data, ['automatic', 'revision', 'confirm']);
+    const { automatic, revision, confirm } = data;
+    check(typeof automatic === 'boolean' && Number.isSafeInteger(revision) && confirm === true);
+    const flow = settlement();
+    if (revision !== flow.revision || automatic === flow.automatic) changed();
+    if (automatic && unposted().length)
+      fail(409, 'statement_pending', '请先为现有交易生成对账单，再开启自动对账。');
+    flow.automatic = automatic;
+    updateFlow(flow);
+  }
+  function checkBill(data) {
+    const { currency, amount, batchId, confirm } = data;
+    check(
+      (currency === 'USD' || currency === 'CNY') &&
+        Number.isSafeInteger(amount) &&
+        amount > 0 &&
+        typeof batchId === 'string' &&
+        confirm === true,
+    );
+    const bill = fees();
+    if (bill.batchId !== batchId || unposted().length || amount !== bill.buckets[currency].due)
+      changed();
+  }
+  function requestSettlement(data) {
+    fields(data, ['currency', 'amount', 'batchId', 'revision', 'confirm']);
+    const { currency, amount, batchId, revision } = data;
+    check(Number.isSafeInteger(revision));
+    checkBill(data);
+    const flow = settlement();
+    if (revision !== flow.revision || flow.requests[currency]) changed();
+    flow.requests[currency] = {
+      id: 'req_' + hex(),
+      currency,
+      amount,
+      batchId,
+      createdAt: iso(now),
+      status: 'pending',
+    };
+    updateFlow(flow);
+  }
+  function pendingRequest(data) {
+    const { currency, requestId, confirm } = data;
+    check(
+      (currency === 'USD' || currency === 'CNY') && typeof requestId === 'string' && confirm === true,
+    );
+    const request = settlement().requests[currency];
+    if (!request || request.id !== requestId) changed();
+    return request;
+  }
+  function withdrawSettlement(data) {
+    fields(data, ['currency', 'requestId', 'confirm']);
+    finishRequest(pendingRequest(data), 'withdrawn');
+  }
+  function resolveSettlement(data) {
+    fields(data, ['currency', 'requestId', 'amount', 'batchId', 'action', 'confirm']);
+    const { currency, amount, batchId, action, confirm } = data;
+    check(action === 'approve' || action === 'reject');
+    const request = pendingRequest(data);
+    checkBill(data);
+    if (request.amount !== amount || request.batchId !== batchId) changed();
+    // Both changes share the same project CAS. No independent payment side effect.
+    const receiptId = action === 'approve' ? collect({ currency, batchId, confirm }, request.id) : null;
+    finishRequest(request, receiptId ? 'approved' : 'rejected', receiptId);
+  }
+  function collect(data, requestId) {
     fields(data, ['currency', 'batchId', 'confirm']);
     const { currency, batchId, confirm } = data;
     check(currency === 'CNY' || currency === 'USD', '请选择币种。');
     check(confirm === true, '请先确认模拟收款。');
+    if (settlement().requests[currency]?.id !== requestId) changed();
     // Each CAS retry rechecks the last closed batch and recomputes the entire balance.
     const bill = fees();
     if (!batchId || batchId !== bill.batchId || unposted().length)
       fail(409, 'fees_changed', '账单已变化，请刷新订单并先完成对账。');
     const amount = bill.buckets[currency].due;
     if (!amount) fail(409, 'nothing_due', '该币种暂无应收，请刷新订单。');
+    const id = 'fee_' + hex();
     (state.feeReceipts ??= []).push({
-      id: 'fee_' + hex(),
+      id,
       currency,
       amount,
       batchId,
       createdAt: iso(now),
     });
+    return id;
   }
   function csv(batchId) {
     const batch = state.batches?.find((b) => b.id === batchId);
@@ -481,6 +578,11 @@ export function createBook(project, state, origin, now = Date.now()) {
     report,
     unposted,
     closeStatement,
+    settlement,
+    reconcile,
+    requestSettlement,
+    withdrawSettlement,
+    resolveSettlement,
     fees,
     collect,
     csv,

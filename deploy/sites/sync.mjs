@@ -44,9 +44,11 @@ for (const file of [
   'cloud/edge/api.mjs',
   'cloud/edge/tiers.mjs',
   'cloud/edge/pricing.mjs',
+  'cloud/edge/quote.ts',
   'cloud/edge/usage.mjs',
   'cloud/edge/book.mjs',
   'cloud/edge/Workspace.tsx',
+  'cloud/edge/MerchantSetup.tsx',
   'cloud/edge/onboarding.ts',
   'cloud/edge/StoreCard.tsx',
   ...(publicBeta
@@ -96,6 +98,7 @@ const styles = [
   ...(publicBeta
     ? [
         'public-home.css',
+        'merchant-setup.css',
         'marketing.css',
         'integrations.css',
         'referrals.css',

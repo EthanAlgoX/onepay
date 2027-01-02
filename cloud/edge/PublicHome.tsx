@@ -1,9 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { parsePrompt, type Offer as Pack } from '../../lib/prompt';
-import { cloudPricing } from './pricing.mjs';
-type Offer = Pack & { monthly: boolean; wechat: boolean };
+import { readOffer, type Offer } from './quote';
 
 const examples = [
   ['20 次包', '每人免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。'],
@@ -14,15 +12,6 @@ const examples = [
 const methods = { cny: '国内 · 支付宝', wechat: '国内 · 微信支付', usd: '海外 · Creem' };
 type Method = keyof typeof methods;
 const docs = 'https://github.com/EthanAlgoX/onepay/tree/main/packages/';
-
-function readOffer(text: string) {
-  try {
-    const { pricing, monthly, wechat } = cloudPricing(text);
-    return { ...parsePrompt(pricing), monthly, wechat };
-  } catch (error) {
-    return error instanceof Error ? error.message : '请检查免费次数、每包次数和两地价格。';
-  }
-}
 
 // Keep a single tab-local quote across the sign-in redirect. Never store the user's text.
 function stageOffer(offer?: Offer) {

@@ -132,6 +132,9 @@ try {
   assert.ok(initial.project.channels.includes('wechat'));
   assert.equal(initial.balance.free, 1);
   await show('尚未开通');
+  await click('一键验收全部渠道');
+  await show('已通过 3 / 3');
+  assert.deepEqual(await detail(), initial);
   await fits();
 
   stage = 'trial, 402, simulated WeChat and original task retry';

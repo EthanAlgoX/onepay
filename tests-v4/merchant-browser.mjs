@@ -13,6 +13,8 @@ assert.ok(
 const operator = readFileSync(process.argv[3], 'utf8').trim();
 assert.ok(/^op_ops_[a-f0-9]{64}$/.test(operator));
 const sandbox = process.argv.includes('--local-creem') && local;
+const settlement = process.argv.includes('--settlement');
+if (settlement) assert.ok(local && !sandbox, 'Settlement rehearsal requires a local simulated ledger');
 const password = randomBytes(24).toString('hex');
 const tag = randomBytes(6).toString('hex');
 const email = 'onepay-' + tag + '@example.test';
@@ -48,6 +50,21 @@ async function capture(p, name) {
     await p.screenshot({ path: 'docs/images/' + name + '.png', fullPage: true });
   }
 }
+async function captureFlow(page, selector, name) {
+  if (!settlement || !process.argv.includes('--flow-images')) return;
+  const card = page.locator(selector);
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 1180, height: 980 });
+  try {
+    await fits(page);
+    assert.ok(
+      !/@|op_(test|ops|service)_|creem_test_|prj_|ord_|req_|fee_|stl_/.test(await card.innerText()),
+    );
+    await card.screenshot({ path: 'docs/images/' + name + '.png', animations: 'disabled' });
+  } finally {
+    await page.setViewportSize(viewport);
+  }
+}
 let stage = 'signup';
 try {
   const m = await openPage('/signup', 390);
@@ -59,6 +76,28 @@ try {
   await credentials();
   await click(m, '注册并进入工作台');
   await m.waitForURL(base + '/merchant');
+  if (settlement) {
+    stage = 'quote preview';
+    const prompt = m.getByLabel('收费指令');
+    const initial = await prompt.inputValue();
+    await prompt.fill('每人免费 3 次，每包 40 次，支付宝 23.90 元，Creem 6.99 美元。');
+    await click(m, '加微信支付');
+    await click(m, '月订阅');
+    const quote = m.getByRole('status', { name: '项目报价' });
+    for (const text of ['终身免费 3 次 · 每月 40 次', '支付宝 / 微信支付', '¥23.90', '$6.99'])
+      await quote.getByText(text, { exact: true }).waitFor();
+    await click(m, '移除微信支付');
+    await click(m, '次数包');
+    assert.match(
+      await prompt.inputValue(),
+      /免费 3 次，每包 40 次，国内支付宝 23.90 元，海外 Creem 6.99 美元/,
+    );
+    await prompt.fill('每月自动扣费');
+    assert.equal(await m.getByRole('button', { name: '创建项目' }).isEnabled(), false);
+    await click(m, '使用示例报价');
+    assert.equal(await prompt.inputValue(), initial);
+    await fits(m);
+  }
   await m.getByLabel('项目名').fill(name);
   await click(m, '创建项目');
   await click(m, '已保存，隐藏密钥');
@@ -67,9 +106,24 @@ try {
   assert.ok(/^prj_[a-f0-9]{32}$/.test(projectId));
   assert.equal((await m.request.get(base + '/ops-api/projects')).status(), 401);
   console.log('PASS independent email signup, isolated merchant and operator permissions');
+  if (settlement) {
+    stage = 'channel rehearsal';
+    const readLedger = async () =>
+      (await (await m.request.get(base + '/console/projects/' + projectId)).json()).data;
+    const before = await readLedger();
+    await click(m, '验收支付宝');
+    await show(m, '已通过 1 / 2');
+    await click(m, '一键验收全部渠道');
+    await show(m, '已通过 2 / 2');
+    assert.deepEqual(await readLedger(), before);
+    await captureFlow(m, '.op-setup', 'merchant-channels');
+    await fits(m);
+    console.log('PASS isolated channel checks leave project ledger unchanged');
+  }
   stage = 'store';
   const openStore = () => m.locator('.op-store summary').click();
-  await openStore();
+  if (settlement) await m.getByRole('link', { name: '查看 Creem 店铺' }).click();
+  else await openStore();
   if (sandbox) {
     // Only a loopback Worker may receive the existing test credential.
     const { CREEM_TEST_API_KEY: key, CREEM_TEST_PRODUCT_ID: productId } = JSON.parse(
@@ -156,8 +210,46 @@ try {
   await filter.selectOption('all');
   await select.click();
   await capture(ops, 'merchant-operations');
-  await click(ops, '模拟收款 USD');
-  await show(ops, '已记录模拟收款 $0.05。');
+  if (settlement) {
+    stage = 'request, withdraw and resubmit';
+    await click(m, '刷新订单');
+    await click(m, '申请模拟结算 USD');
+    await click(m, '撤回申请 USD');
+    const history = (text) => m.locator('#fees summary').filter({ hasText: text }).waitFor();
+    await history('已撤回');
+    await click(m, '申请模拟结算 USD');
+    await m.getByRole('button', { name: '撤回申请 USD' }).waitFor();
+    await fits(m);
+    await captureFlow(m, '#fees', 'merchant-request');
+    const refreshPending = async () => {
+      await click(ops, '刷新列表');
+      await ops.getByRole('button', { name: '通过结算 USD' }).waitFor();
+      await filter.selectOption('requests');
+      assert.equal(await select.count(), 1);
+      assert.equal(await ops.getByRole('button', { name: '模拟收款 USD' }).count(), 0);
+    };
+    stage = 'operator rejects a request';
+    await refreshPending();
+    await click(ops, '拒绝结算 USD');
+    await show(ops, '已拒绝结算申请 USD $0.05。');
+    await click(m, '刷新结算状态');
+    await history('已拒绝');
+    stage = 'operator approves new request';
+    await click(m, '申请模拟结算 USD');
+    await m.getByRole('button', { name: '撤回申请 USD' }).waitFor();
+    await refreshPending();
+    await click(ops, '通过结算 USD');
+    await show(ops, '已通过结算并记录模拟收款 USD $0.05。');
+    await click(m, '刷新结算状态');
+    await history('已模拟结算');
+    await click(m, '开启自动对账');
+    await show(m, '自动对账已开启');
+    await fits(m);
+    console.log('PASS withdrawal, rejection, retry, matching operator receipt and opt-in auto-close');
+  } else {
+    await click(ops, '模拟收款 USD');
+    await show(ops, '已记录模拟收款 $0.05。');
+  }
   await filter.selectOption('settled');
   assert.equal(await select.count(), 1);
   assert.equal(await usd.locator('dd').nth(2).innerText(), '$0.05');
@@ -178,7 +270,11 @@ try {
   await m.locator('#fees summary').filter({ hasText: '模拟收讫 $0.05' }).waitFor();
   await click(m, '模拟退款');
   await show(m, '已退款');
-  await click(m, '生成对账单');
+  if (!settlement) await click(m, '生成对账单');
+  else {
+    assert.equal(await m.locator('#statements .receipt').count(), 2);
+    await show(m, '当前没有待对账的交易。');
+  }
   await m.locator('#fees small').filter({ hasText: '可抵扣 $0.05' }).waitFor();
   stage = 'relogin';
   await click(m, '退出登录');

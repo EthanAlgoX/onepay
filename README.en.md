@@ -130,8 +130,12 @@ The local demo supports simulated Alipay and Creem credit packs. The [public bet
 
 1. Check your offer in the [pricing preview](https://onepay.runs-at.dev/demo). Click **免费创建项目** (create project), sign in with email or ChatGPT, name your project and save it.
 2. Save the project key when it appears. Keep it on the server and out of prompts, frontend code and Git.
-3. For a recorded test order, use the default offer in the [merchant console](https://onepay.runs-at.dev/merchant), run two rewrites and confirm the simulated purchase. You can now inspect or refund that order.
-4. For an isolated rehearsal, select a project in the [integration wizard](https://onepay.runs-at.dev/developer) and click **运行演练**. This leaves the project ledger unchanged. Choose **接入应用** to [connect your Next.js app](docs/guide.en.md#bind-a-public-beta-project).
+3. In the [merchant console](https://onepay.runs-at.dev/merchant), click **一键验收全部渠道** (check all channels). Each channel gets its own temporary ledger to test a purchase, one credit and a retry. Look for **已通过 2 / 2** or **3 / 3**. Your project balance stays unchanged.
+4. To record a test order, run two CopyLab rewrites with the default offer, choose Creem and confirm the simulated purchase. To [connect your Next.js app](docs/guide.en.md#bind-a-public-beta-project), choose **接入应用** in the [integration wizard](https://onepay.runs-at.dev/developer).
+
+[![Both simulated channels passed the purchase and retry checks](docs/images/merchant-channels.png)](https://onepay.runs-at.dev/merchant)
+
+**Rehearse a fee settlement.** Click **生成对账单** to close the statement. At the default 1% rate, a $4.99 order adds a $0.05 fee. Click **申请模拟结算 USD** to submit it for operator review. Approval creates a simulated receipt. You can also enable **开启自动对账** to close a separate statement for each future payment or refund. No funds move. [View a pending request](docs/images/merchant-request.png)
 
 | [Choose a client](https://onepay.runs-at.dev/integrations) | [Inspect a rehearsal](docs/images/developer-flow.png) |
 | :---: | :---: |

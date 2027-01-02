@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import StoreCard from './StoreCard';
-import { agentPrompt, offerText, type Project as TestProject } from './onboarding';
+import MerchantSetup from './MerchantSetup';
+import { agentPrompt, hasCredential, offerText, type Project as TestProject } from './onboarding';
+import { readOffer } from './quote';
 
 type Project = TestProject & { blocked?: boolean; feeBps: number };
 type Plan = { tier: 'free' | 'pro'; limit: number };
@@ -41,8 +43,32 @@ type Fees = {
   buckets: Record<Unit, { fee: number; collected: number; due: number; credit: number }>;
   receipts: { id: string; currency: Unit; amount: number; batchId: string; createdAt: string }[];
 };
+const requestStatus = {
+  pending: '待运营审核',
+  approved: '已模拟结算',
+  rejected: '已拒绝',
+  withdrawn: '已撤回',
+  stale: '账单变动，申请已失效',
+};
+type FeeRequest = {
+  id: string;
+  currency: Unit;
+  amount: number;
+  batchId: string;
+  createdAt: string;
+  status: keyof typeof requestStatus;
+  resolvedAt?: string;
+  receiptId?: string;
+};
+type Settlement = {
+  automatic: boolean;
+  revision: number;
+  requests: Partial<Record<Unit, FeeRequest>>;
+  history: FeeRequest[];
+};
 type Detail = {
   fees: Fees;
+  settlement?: Settlement;
   statement: Statement;
   project: Project;
   orders: Order[];
@@ -201,11 +227,13 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
   const { statement, fees } = detail;
   const step = statement.revision
     ? '有交易待对账'
-    : fees.buckets.CNY.due || fees.buckets.USD.due
-      ? '有服务费待模拟收款'
-      : fees.batchCount
-        ? '已完成本轮核对'
-        : '先模拟下单';
+    : Object.keys(detail.settlement?.requests ?? {}).length
+      ? '结算申请待审核'
+      : fees.buckets.CNY.due || fees.buckets.USD.due
+        ? '有服务费待模拟收款'
+        : fees.batchCount
+          ? '已完成本轮核对'
+          : '先模拟下单';
   return (
     <details className="card onboarding">
       <summary>
@@ -217,11 +245,13 @@ function Guide({ detail, shared }: { detail: Detail; shared: boolean }) {
           到 <a href="#demo">CopyLab</a> 选用当前项目的支付渠道，确认模拟支付。
         </li>
         <li>
-          到 <a href="#statements">模拟对账</a> 生成对账单，下载 CSV 核对交易。
+          到 <a href="#statements">模拟对账</a>{' '}
+          {detail.settlement?.automatic ? '查看自动生成的对账单' : '生成对账单'}，下载 CSV 核对交易。
         </li>
         <li>
           到 <a href="#fees">服务费账单</a>{' '}
-          {shared ? '查看平台确认的模拟收款。' : '分币种确认模拟收款。'}退款后再出账，查看抵扣。
+          {shared ? '按币种申请模拟结算，运营审核后查看收据。' : '分币种确认模拟收款。'}
+          退款后再出账，查看抵扣。
         </li>
       </ol>
       {shared ? (
@@ -251,8 +281,14 @@ function FeeBill({
   pending,
   busy,
   onCollect,
+  settlement,
+  onRequest,
+  onRefresh,
 }: {
   fees: Fees;
+  settlement?: Settlement;
+  onRequest: (currency: Unit) => void;
+  onRefresh: () => void;
   pending: boolean;
   busy: boolean;
   onCollect?: (currency: Unit) => void;
@@ -265,16 +301,18 @@ function FeeBill({
       </div>
       <p className="sub">
         按已生成的对账单累计。退款冲减服务费，多收部分抵扣同币种后续账单。
-        {onCollect ? '确认只记录模拟收讫' : '模拟收款由平台运营员确认'}，不会扣款或转账。
+        {onCollect ? '确认只记录模拟收讫' : '提交申请后由运营员审核，新增收款或退款会使所有待审申请失效'}
+        ，不会扣款或转账。
       </p>
       {pending && (
         <p className="sub">
-          有交易待对账，请先<a href="#statements">生成对账单</a>再模拟收款。
+          有交易待对账，请先<a href="#statements">生成对账单</a>再继续。
         </p>
       )}
       <div className="fee-grid">
         {(['CNY', 'USD'] as const).map((unit) => {
           const b = fees.buckets[unit];
+          const request = settlement?.requests[unit];
           return (
             <article className="figures" key={unit}>
               <div className="between">
@@ -286,6 +324,31 @@ function FeeBill({
               <p className="sub">
                 累计计费 {money(unit, b.fee)}　模拟已收 {money(unit, b.collected)}
               </p>
+              {settlement &&
+                (request ? (
+                  <>
+                    <p role="status">
+                      <b>待运营审核</b> · {request.createdAt.slice(0, 16).replace('T', ' ')} UTC
+                    </p>
+                    <details>
+                      <summary>申请编号</summary>
+                      <code>{request.id}</code>
+                    </details>
+                    <button disabled={busy} onClick={() => onRequest(unit)}>
+                      撤回申请 {unit}
+                    </button>
+                  </>
+                ) : (
+                  b.due > 0 && (
+                    <button
+                      className="primary"
+                      disabled={busy || pending}
+                      onClick={() => onRequest(unit)}
+                    >
+                      申请模拟结算 {unit}
+                    </button>
+                  )
+                ))}
               {onCollect && (
                 <button disabled={busy || pending || !b.due} onClick={() => onCollect(unit)}>
                   模拟收款 {unit}
@@ -295,6 +358,35 @@ function FeeBill({
           );
         })}
       </div>
+      {settlement && (Object.keys(settlement.requests).length > 0 || settlement.history.length > 0) && (
+        <div className="history">
+          <div className="between">
+            <h3>结算申请记录</h3>
+            <button className="link" disabled={busy} onClick={onRefresh}>
+              刷新结算状态
+            </button>
+          </div>
+          {settlement.history.map((r) => (
+            <details className="receipt" key={r.id}>
+              <summary>
+                {requestStatus[r.status]} · {money(r.currency, r.amount)} ·{' '}
+                {r.resolvedAt?.slice(0, 19).replace('T', ' ')} UTC
+              </summary>
+              <p className="sub">
+                申请编号 <code>{r.id}</code>
+              </p>
+              <p className="sub">
+                截至批次 <code>{r.batchId}</code>
+              </p>
+              {r.receiptId && (
+                <p className="sub">
+                  收据编号 <code>{r.receiptId}</code>
+                </p>
+              )}
+            </details>
+          ))}
+        </div>
+      )}
       {fees.receipts.length > 0 && (
         <div className="history">
           <h3>最近模拟收据</h3>
@@ -381,9 +473,23 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
   }, [email]);
   const [busy, setBusy] = useState(false);
   const [alert, setAlert] = useState('');
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (alert) alertRef.current?.focus();
+  }, [alert]);
   const [key, setKey] = useState('');
   const [name, setName] = useState('CopyLab');
   const [prompt, setPrompt] = useState(offer);
+  const quote = !newProject || hasCredential.test(prompt) ? '请勿填写支付密钥。' : readOffer(prompt);
+  function configure(monthly: boolean, wechat: boolean) {
+    if (typeof quote === 'string') return;
+    setPrompt(
+      offerText(quote, {
+        billing: monthly ? 'monthly' : undefined,
+        channels: wechat ? ['alipay', 'wechat', 'creem'] : ['alipay', 'creem'],
+      }),
+    );
+  }
   const [text, setText] = useState(samples[0]);
   const [result, setResult] = useState('');
   const [note, setNote] = useState('');
@@ -517,6 +623,52 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
     setDetail(d);
     select(d.selectedId);
     choose(false);
+  }
+  async function toggleAutomatic() {
+    const flow = detail?.settlement;
+    if (!flow) return;
+    const message = flow.automatic
+      ? '关闭后，新交易需要手动生成对账单。已出账的批次保留。'
+      : '之后每笔模拟收款或退款都会立即生成独立对账单，不会自动收取服务费。';
+    if (!confirm(p?.name + ' · ' + message + '确认切换吗？')) return;
+    setDetail(
+      await call<Detail>(url + '/reconcile', {
+        automatic: !flow.automatic,
+        revision: flow.revision,
+        confirm: true,
+      }),
+    );
+  }
+  async function requestFees(currency: Unit) {
+    if (!detail?.settlement || !detail.fees.batchId) return;
+    const { fees, settlement } = detail;
+    const request = settlement.requests[currency];
+    const amount = fees.buckets[currency].due;
+    const label = request ? '撤回模拟结算申请' : '向平台提交模拟结算申请';
+    if (
+      !confirm(
+        p?.name +
+          ' · ' +
+          currency +
+          ' 服务费 ' +
+          money(currency, amount) +
+          '。确认' +
+          label +
+          '？不会扣款或转账。',
+      )
+    )
+      return;
+    setDetail(
+      request
+        ? await call<Detail>(url + '/withdraw', { currency, requestId: request.id, confirm: true })
+        : await call<Detail>(url + '/request', {
+            currency,
+            amount,
+            batchId: fees.batchId,
+            revision: settlement.revision,
+            confirm: true,
+          }),
+    );
   }
   async function collect(currency: Unit) {
     const fees = detail?.fees;
@@ -679,7 +831,7 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
           )}
         </div>
         {alert && (
-          <div role="alert" tabIndex={-1} className="alert">
+          <div role="alert" tabIndex={-1} className="alert" ref={alertRef}>
             {alert}{' '}
             <button disabled={busy} onClick={() => work(() => load(id))}>
               刷新
@@ -750,28 +902,68 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   onChange={(e) => setPrompt(e.target.value)}
                 />
               </label>
-              <div className="op-examples actions" aria-label="定价示例">
-                <button type="button" disabled={busy} onClick={() => setPrompt(offer)}>
-                  双渠道次数包
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setPrompt(offer.replace('支付宝', '支付宝和微信支付'))}
-                >
-                  加微信支付
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    setPrompt(offer.replace('每包', '每月').replace('支付宝', '支付宝和微信支付'))
-                  }
-                >
-                  月订阅示例
-                </button>
-              </div>
-              <button className="primary" disabled={busy || projects.length >= plan.limit}>
+              {typeof quote === 'string' ? (
+                <div className="between">
+                  <p role="status" className="sub">
+                    {quote}
+                  </p>
+                  <button
+                    className="link"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setPrompt(offer)}
+                  >
+                    使用示例报价
+                  </button>
+                </div>
+              ) : (
+                <div className="op-quote">
+                  <div className="op-examples actions" role="group" aria-label="计费周期与渠道">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={!quote.monthly}
+                      onClick={() => configure(false, quote.wechat)}
+                    >
+                      次数包
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={quote.monthly}
+                      onClick={() => configure(true, quote.wechat)}
+                    >
+                      月订阅
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={quote.wechat}
+                      onClick={() => configure(quote.monthly, !quote.wechat)}
+                    >
+                      {quote.wechat ? '移除微信支付' : '加微信支付'}
+                    </button>
+                  </div>
+                  <div role="status" aria-label="项目报价">
+                    <strong>
+                      终身免费 {quote.free} 次 · {quote.monthly ? '每月' : '每包'} {quote.pack} 次
+                    </strong>
+                    <div className="between">
+                      <span>支付宝{quote.wechat && ' / 微信支付'}</span>
+                      <b>{money('CNY', quote.cny)}</b>
+                    </div>
+                    <div className="between">
+                      <span>Creem</span>
+                      <b>{money('USD', quote.usd)}</b>
+                    </div>
+                  </div>
+                  <p className="sub">切换选项会按当前价格和次数重写上方指令。所有渠道仅供模拟。</p>
+                </div>
+              )}
+              <button
+                className="primary"
+                disabled={busy || typeof quote === 'string' || projects.length >= plan.limit}
+              >
                 创建项目
               </button>
             </form>
@@ -805,6 +997,14 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                   刷新订单
                 </button>
               </div>
+              {shared && (
+                <MerchantSetup
+                  key={p.id}
+                  project={p}
+                  busy={busy}
+                  hasSale={!!(detail.statement.revision || detail.fees.batchCount)}
+                />
+              )}
               <AgentCard key={id} plan={p} busy={busy} project={shared ? id : undefined} />
               {p.blocked && <p className="alert">平台已暂停此项目。新订单和扣次已停用。</p>}
               {shared && !monthly && (
@@ -1081,18 +1281,43 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
               <section className="card stack orders statement" id="statements" aria-label="模拟对账">
                 <div className="between">
                   <h2>模拟对账</h2>
-                  <button
-                    className="primary"
-                    disabled={!detail.statement.revision || busy}
-                    onClick={() => {
-                      const rev = detail.statement.revision;
-                      if (rev) void work(() => closeStatement(rev));
-                    }}
-                  >
-                    生成对账单
-                  </button>
+                  {!detail.settlement?.automatic && (
+                    <button
+                      className="primary"
+                      disabled={!detail.statement.revision || busy}
+                      onClick={() => {
+                        const rev = detail.statement.revision;
+                        if (rev) void work(() => closeStatement(rev));
+                      }}
+                    >
+                      生成对账单
+                    </button>
+                  )}
                 </div>
-                <p className="sub">收入和退款分币种核算。已出账的退款计入下一批，不会实际转账。</p>
+                {detail.settlement ? (
+                  <div className="between reconcile-setting">
+                    <div>
+                      <strong role="status">
+                        {detail.settlement.automatic ? '自动对账已开启' : '手动对账'}
+                      </strong>
+                      <p className="sub">
+                        {detail.statement.revision
+                          ? '请先为待对账的交易生成对账单，之后可开启自动对账。'
+                          : detail.settlement.automatic
+                            ? '每笔模拟付款、退款均单独出账。服务费需另行确认。'
+                            : '开启后，每笔模拟付款或退款自动生成一批，不会自动收款。'}
+                      </p>
+                    </div>
+                    <button
+                      disabled={busy || !!detail.statement.revision}
+                      onClick={() => work(toggleAutomatic)}
+                    >
+                      {detail.settlement.automatic ? '关闭自动对账' : '开启自动对账'}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="sub">收入和退款分币种核算。已出账的退款计入下一批，不会实际转账。</p>
+                )}
                 {detail.statement.revision ? (
                   <Figures totals={detail.statement.pending} />
                 ) : (
@@ -1123,6 +1348,9 @@ export default function Workspace({ signOut, email }: { signOut?: string; email?
                 fees={detail.fees}
                 pending={!!detail.statement.revision}
                 busy={busy}
+                settlement={shared ? detail.settlement : undefined}
+                onRequest={(unit) => void work(() => requestFees(unit))}
+                onRefresh={() => void work(() => load(id))}
                 onCollect={shared ? undefined : (unit) => void work(() => collect(unit))}
               />
               <details className="card manage">

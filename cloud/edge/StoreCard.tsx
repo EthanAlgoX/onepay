@@ -66,7 +66,7 @@ export default function StoreCard({ id, usd, enabled }: { id: string; usd: numbe
   }
   const price = '$' + (usd / 100).toFixed(2);
   return (
-    <details className="card op-store">
+    <details className="card op-store" id="creem-store">
       <summary>
         绑定 Creem 测试店铺{' '}
         <span>{store ? labels[store.status] : store === null ? '未绑定' : '查看状态'}</span>

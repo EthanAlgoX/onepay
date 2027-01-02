@@ -37,6 +37,7 @@ test('a private OnePay Site keeps sign-in at the root and cannot enable service 
   assert.throws(() => read('app/developer/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('onepay/cloud/edge/explorer.mjs'), { code: 'ENOENT' });
   assert.match(read('onepay/cloud/edge/onboarding.ts'), /onepay_check_connect/);
+  assert.match(read('onepay/cloud/edge/quote.ts'), /function readOffer/);
   assert.match(read('onepay/lib/agent-route.mjs'), /validRoute/);
   assert.throws(() => read('app/recover/page.tsx'), { code: 'ENOENT' });
   assert.throws(() => read('app/security/page.tsx'), { code: 'ENOENT' });
@@ -83,6 +84,8 @@ test('a public Site requires login at the merchant route and provisions only on 
     );
   }
   assert.match(read('onepay/cloud/edge/explorer.mjs'), /export async function explore/);
+  assert.match(read('onepay/cloud/edge/MerchantSetup.tsx'), /一键验收全部渠道/);
+  assert.match(read('app/globals.css'), /\.op-setup-grid/);
   for (const page of ['Security', 'Access', 'Workspace', 'Developer'])
     assert.doesNotMatch(
       read('onepay/cloud/edge/' + page + '.tsx'),
