@@ -1,0 +1,225 @@
+.market-intro,
+.market-filters,
+.market-filters > div,
+.market-row,
+.market-links {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.market-intro,
+.market-filters {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.market-intro {
+  padding-block: clamp(34px, 5vw, 62px);
+  gap: 28px;
+}
+.market-intro h1 {
+  font-size: clamp(2rem, 4.2vw, 3.25rem);
+  margin: 12px 0 8px;
+}
+.market-search {
+  position: relative;
+  flex: 1 1 300px;
+  max-width: 400px;
+}
+.market-search svg {
+  position: absolute;
+  left: 18px;
+  top: calc(50% - 11px);
+  color: var(--violet);
+}
+.market-search input {
+  margin-top: 0;
+  padding: 16px 16px 16px 52px;
+  border: 1px solid #c3bfec;
+  background: white;
+  border-radius: 15px;
+  box-shadow: 0 8px 20px #3324800b;
+}
+.market-search input::placeholder {
+  color: #686880;
+}
+.market-catalog {
+  padding-block: 30px 72px;
+}
+.market-filters {
+  margin-bottom: 22px;
+  color: var(--dim);
+  font-size: 0.92rem;
+}
+.market-filters > div {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.market-filters button {
+  border: 0;
+  border-radius: 40px;
+  padding: 8px 17px;
+}
+.market-filters button[aria-pressed='true'] {
+  color: white;
+  background: var(--ink);
+}
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 20px;
+}
+.market-grid article,
+.market-empty {
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  box-shadow: 0 4px 12px #26175d07;
+  padding: 26px;
+}
+.market-grid article {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.market-grid article:is(:hover, :focus-within) {
+  border-color: #b9b0ff;
+  box-shadow: 0 10px 24px #26175d0e;
+}
+.market-grid .market-row {
+  justify-content: space-between;
+}
+.market-row > span:not(.market-icon) {
+  color: var(--dim);
+  font-size: 0.86rem;
+}
+.market-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  flex-shrink: 0;
+}
+.market-app {
+  color: var(--violet);
+  background: #eeebff;
+}
+.market-component {
+  color: #076e5e;
+  background: #ddf7f0;
+}
+.market-tool {
+  color: #2452b8;
+  background: #e6eeff;
+}
+.mk .market-grid h2 {
+  margin: 20px 0 8px;
+  font-size: 1.28rem;
+}
+.mk .market-grid p,
+.mk .market-details p {
+  line-height: 1.7;
+  font-size: 0.96rem;
+  overflow-wrap: anywhere;
+}
+.mk .market-grid a {
+  margin-top: auto;
+  padding-top: 24px;
+  font-size: 0.95rem;
+  align-self: flex-start;
+}
+.market-grid a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+}
+.market-empty {
+  text-align: center;
+  padding-block: 56px;
+}
+.market-empty button {
+  margin-top: 18px;
+}
+body:has(.market-details[open]) {
+  overflow: hidden;
+}
+.market-details {
+  color: var(--ink);
+  width: min(580px, 92%);
+  max-height: 90dvh;
+  padding: clamp(18px, 4vw, 32px);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 30px 120px #0c064033;
+  overscroll-behavior: contain;
+}
+.market-details::backdrop {
+  background: #12112c66;
+}
+.market-details .market-row:first-child {
+  margin-bottom: 16px;
+  gap: 12px;
+}
+.mk .market-details h2 {
+  font-size: 1.45rem;
+}
+.market-details button[aria-label] {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  border: 0;
+  padding: 0;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.market-details pre {
+  background: var(--ink);
+  color: white;
+  padding: 18px;
+  margin-block: 16px;
+}
+.market-details pre + .market-row,
+.market-links {
+  flex-wrap: wrap;
+}
+.market-details .market-row .mk-action {
+  min-height: 44px;
+  padding: 10px 16px;
+  font-size: 0.93rem;
+}
+.mk .market-details h3 {
+  margin: 22px 0 6px;
+  font-size: 1.08rem;
+}
+.market-links {
+  gap: 12px 26px;
+  border-top: 1px solid var(--line);
+  margin-top: 20px;
+  padding-top: 16px;
+}
+.market-links a {
+  font-size: 0.93rem;
+}
+@media (max-width: 650px) {
+  .market-catalog {
+    padding-block: 22px 44px;
+  }
+  .market-search {
+    max-width: none;
+  }
+  .market-filters > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .market-filters button {
+    padding-inline: 5px;
+    font-size: 0.88rem;
+  }
+  .market-grid article {
+    padding: 20px;
+  }
+  .market-details .market-icon {
+    display: none;
+  }
+}

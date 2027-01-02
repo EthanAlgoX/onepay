@@ -24,7 +24,7 @@ const outputs = Object.keys(result.metafile.outputs);
 const script = basename(outputs.find((name) => name.endsWith('.js'))!);
 const styles = await build({
   stdin: {
-    contents: ['workspace', 'public-home', 'marketing', 'integrations']
+    contents: ['workspace', 'public-home', 'marketing', 'marketplace', 'integrations']
       .map((name) => '@import "./' + name + '.css";')
       .join('\n'),
     resolveDir: 'cloud/edge',
@@ -41,6 +41,16 @@ await copyFile('LICENSE', join(outdir, 'LICENSE'));
 for (const [path, title, description] of [
   ['/', 'OnePay · 一句话给 AI 应用接入收费'],
   ['/pricing', '公开定价 · OnePay'],
+  [
+    '/marketplace',
+    '开发者应用市场 · OnePay',
+    '按框架或场景选择示例应用、收银台组件和开发工具，复制本地接入命令。',
+  ],
+  [
+    '/en/marketplace',
+    'Developer marketplace · OnePay',
+    'Browse example apps, checkout components and developer tools, then copy the setup commands for your stack.',
+  ],
   ['/integrations', 'AI 开发工具接入 · OnePay'],
   [
     '/en',
@@ -54,12 +64,12 @@ for (const [path, title, description] of [
   ],
 ]) {
   const body = renderToString(<Site path={path} />);
-  const price = path.endsWith('/pricing');
+  const slug = path.replace(/^\/en(\/|$)/, '/');
   const alternates =
     path === '/integrations'
       ? ''
-      : `<link rel="alternate" hreflang="zh-CN" href="${website}${price ? '/pricing' : '/'}">
-<link rel="alternate" hreflang="en" href="${website}${price ? '/en/pricing' : '/en'}">`;
+      : `<link rel="alternate" hreflang="zh-CN" href="${website}${slug}">
+<link rel="alternate" hreflang="en" href="${website}/en${slug === '/' ? '' : slug}">`;
   await mkdir(join(outdir, path), { recursive: true });
   await writeFile(
     join(outdir, path, 'index.html'),
@@ -85,4 +95,4 @@ ${alternates}
 for (const name of await readdir(outdir)) {
   if (name !== script && /^site-[A-Z0-9]{8}\.js$/.test(name)) await unlink(join(outdir, name));
 }
-console.log('Built the five public pages in ' + outdir);
+console.log('Built the seven public pages in ' + outdir);

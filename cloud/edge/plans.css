@@ -145,3 +145,21 @@
     text-align: center;
   }
 }
+.plan-select {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: #f1f2fa;
+  padding: 4px;
+  border-radius: 14px;
+}
+.plan-select button {
+  border: 0;
+  background: transparent;
+  color: #575772;
+}
+.plan-select button[aria-pressed='true'] {
+  background: white;
+  color: #4434c9;
+  box-shadow: 0 1px 6px #312c6821;
+}

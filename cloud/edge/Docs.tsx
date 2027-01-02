@@ -79,12 +79,16 @@ const topics = [
     id: 'quickstart',
     group: '开始使用',
     title: '快速开始',
-    keywords: '体验 试用 入门 demo 新手 安装 快速上手',
+    keywords: '体验 试用 入门 demo 新手 安装 快速上手 应用市场 模板',
     content: (
       <>
         <p>
           用自带的 CopyLab
           文案工具，看看用户用完免费次数后如何购买，再继续刚才的任务。全程无需账号或支付密钥。
+        </p>
+        <p>
+          已经有项目？在 <ProductLink href="/marketplace">应用市场</ProductLink> 按框架挑选示例、组件或
+          SDK，复制对应命令到本地运行。
         </p>
         <div className="docs-callout">
           <div>
@@ -208,7 +212,7 @@ const topics = [
     group: '云端接入',
     title: 'REST API',
     keywords:
-      'HTTP Bearer 鉴权 认证 创建订单 余额 任务号 Stripe API 计量 额度 上限 429 账单 onepay_api_meter',
+      'HTTP Bearer 鉴权 认证 创建订单 余额 任务号 Stripe API 计量 额度 上限 429 账单 预付 充值 api_prepaid_exhausted onepay_api_meter',
     content: (
       <>
         <p>
@@ -239,6 +243,10 @@ const topics = [
         <p>
           用 <code>GET /v1/meter</code> 或只读工具 <code>onepay_api_meter</code> 查询。收到 429 和{' '}
           <code>api_quota_exceeded</code> 后暂停新建请求，等待下月重置或由商户调整上限。
+        </p>
+        <p>
+          想测试余额不足的处理流程？在同一页开启「预付模式」。从此刻起，超额请求会抵扣项目的模拟余额。余额不足时会返回
+          429 和 <code>api_prepaid_exhausted</code>。可模拟充值，或关闭预付模式。月度上限仍然生效。
         </p>
         <h3>一次任务如何扣次</h3>
         <ol>
@@ -429,7 +437,7 @@ const topics = [
     id: 'links',
     group: '商户工具',
     title: '支付链接与优惠码',
-    keywords: '优惠券 折扣 收款链接 分享 促销 coupon',
+    keywords: '优惠券 折扣 收款链接 分享 促销 优惠活动 排期 coupon',
     content: (
       <>
         <p>
@@ -444,7 +452,8 @@ const topics = [
           </li>
           <li>
             选择「优惠码」，填写名称、减免比例、有效期和可用名额。例如创建 <code>WELCOME20</code>，减免
-            20%，7 天内可兑 10 次。同一项目的所有支付链接都可使用。
+            20%，7 天内可兑 10
+            次。同一项目的所有支付链接都可使用。需要指定起止时间时，选「优惠活动」。在列表中可暂停或恢复，并按币种查看实付和减免金额。
           </li>
           <li>
             选择渠道，按需输入优惠码，点「预览实付金额」。原价 ¥19.90 减免 20% 后应显示{' '}
@@ -506,12 +515,16 @@ const topics = [
   {
     id: 'subscriptions',
     title: '订阅与经营报表',
-    keywords: '月订阅 续订 取消 经营分析 订单 用量统计 CSV',
+    keywords: '月订阅 续订 取消 经营分析 订单 用量统计 CSV 开发者套餐 Pro',
     content: (
       <>
         <p>
           在 <ProductLink href="/merchant#subscriptions">工作台</ProductLink>
-          选择月订阅项目，点「查看订阅」核对当前周期和剩余用量。确认要取消时，选择「期末取消」。本期余量保留至到期，届时需手动续订，不会自动扣款。
+          商户可在 <ProductLink href="/plans">开发者套餐</ProductLink> 选择 30 天或永久 Pro。30
+          天方案到期后可手动续期，不会自动扣费。此处只影响商户项目上限。
+        </p>
+        <p>
+          管理买家订阅时，选择月订阅项目，点「查看订阅」核对当前周期和剩余用量。确认要取消时，选择「期末取消」。本期余量保留至到期，届时需手动续订，不会自动扣款。
         </p>
         <p>
           在后端用 <code>client.subscription(customerId)</code>{' '}
@@ -542,7 +555,7 @@ const topics = [
         </p>
         <p>
           运营员可到 <ProductLink href="/ops">运营后台</ProductLink>
-          查看「异常监控」并复核订单突增、重复购买和高退款率的项目。告警不会自动暂停商户。
+          查看「异常监控」并复核订单突增、重复购买和高退款率的项目。可开启每分钟自动刷新。告警不会自动暂停商户。
           <a href={source + '/blob/main/deploy/sites/public-beta.md'}>查看规则和运营流程</a>
         </p>
       </>

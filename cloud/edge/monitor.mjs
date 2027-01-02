@@ -40,6 +40,51 @@ const sql = `
   GROUP BY id
   HAVING volume >= ? OR peak >= ? OR (payments >= ? AND refunded * 100 >= payments * ?)`;
 
+function flagsFor({ id, volume, peak, payments, refunded }) {
+  if (
+    typeof id !== 'string' ||
+    !/^prj_[0-9a-f]{32}$/.test(id) ||
+    [volume, peak, payments, refunded].some((n) => !Number.isSafeInteger(n) || n < 0) ||
+    peak > Math.min(volume, payments) ||
+    refunded > payments
+  )
+    throw Error('Invalid monitor row');
+  return {
+    burst: volume >= rules.burstOrders,
+    repeat: peak >= rules.repeatPayments,
+    refunds: payments >= rules.minPayments && refunded * 100 >= payments * rules.refundPercent,
+  };
+}
+
+// Validate a complete snapshot before comparing it with a previous one. A bad
+// response must never be mistaken for a clean report that clears all alerts.
+export function monitorKeys(report) {
+  if (
+    typeof report?.asOf !== 'string' ||
+    new Date(report.asOf).toISOString() !== report.asOf ||
+    Object.entries(rules).some(([name, value]) => report.rules?.[name] !== value) ||
+    !Array.isArray(report.items)
+  )
+    throw Error('Invalid monitor report');
+  const projects = new Set();
+  const keys = new Set();
+  for (const row of report.items) {
+    const expected = flagsFor(row);
+    if (
+      projects.has(row.id) ||
+      typeof row.enabled !== 'boolean' ||
+      typeof row.blocked !== 'boolean' ||
+      (row.blocked && row.enabled) ||
+      !Object.values(expected).some(Boolean) ||
+      Object.entries(expected).some(([key, value]) => row.flags?.[key] !== value)
+    )
+      throw Error('Invalid monitor item');
+    projects.add(row.id);
+    for (const [key, value] of Object.entries(expected)) if (value) keys.add(row.id + ':' + key);
+  }
+  return keys;
+}
+
 // The endpoint is observational. It never creates a book, changes the
 // project, contacts a payment provider or triggers automatic enforcement.
 export async function monitor(db, now = Date.now()) {
@@ -57,21 +102,8 @@ export async function monitor(db, now = Date.now()) {
     )
     .all();
   const items = results.map(({ id, enabled, blocked, volume, peak, payments, refunded }) => {
-    if (
-      typeof id !== 'string' ||
-      !/^prj_[0-9a-f]{32}$/.test(id) ||
-      ![0, 1].includes(enabled) ||
-      ![0, 1].includes(blocked) ||
-      [volume, peak, payments, refunded].some((n) => !Number.isSafeInteger(n) || n < 0) ||
-      peak > Math.min(volume, payments) ||
-      refunded > payments
-    )
-      throw Error('Invalid monitor row');
-    const flags = {
-      burst: volume >= rules.burstOrders,
-      repeat: peak >= rules.repeatPayments,
-      refunds: payments >= rules.minPayments && refunded * 100 >= payments * rules.refundPercent,
-    };
+    if (![0, 1].includes(enabled) || ![0, 1].includes(blocked)) throw Error('Invalid monitor row');
+    const flags = flagsFor({ id, volume, peak, payments, refunded });
     return {
       id,
       enabled: !!enabled && !blocked,

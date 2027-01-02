@@ -14,6 +14,7 @@
   margin-top: 16px;
 }
 .op-links-create {
+  container-type: inline-size;
   padding: 18px;
   background: #f6f5ff;
   border-radius: 16px;
@@ -45,6 +46,32 @@
   background: white;
   height: 47px;
 }
+.op-links-create .op-campaign-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.op-campaign-form input[type='datetime-local'] {
+  padding-inline: 8px;
+  font-size: 0.92rem;
+}
+@container (min-width: 555px) {
+  .op-links-create .op-campaign-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .op-campaign-form button {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 850px) {
+  .op-links-create .op-campaign-form {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .op-campaign-form label:has(input[type='datetime-local']),
+  .op-campaign-form label:has(input:not([type])),
+  .op-campaign-form button {
+    grid-column: span 2;
+  }
+}
 .op-links h3 {
   font-size: 0.98rem;
   color: var(--muted);
@@ -55,6 +82,7 @@
   padding-top: 14px;
 }
 .op-links article p,
+.op-links .op-coupon-info,
 .op-links-create p {
   font-size: 0.88rem;
   color: var(--muted);
@@ -78,6 +106,31 @@
 .op-links article[data-status='active'] span {
   background: #e2f8ed;
   color: #107052;
+}
+.op-links article[data-status='scheduled'] span {
+  background: #eeeaff;
+  color: #513acf;
+}
+.op-links article[data-status='paused'] span {
+  background: #fff2d3;
+  color: #8f5706;
+}
+.op-links article h4 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+}
+.op-coupon-results {
+  font-variant-numeric: tabular-nums;
+}
+.op-coupon-results progress {
+  display: block;
+  width: min(100%, 260px);
+  accent-color: var(--brand);
+  height: 10px;
+  margin: 7px 0;
+}
+.op-coupon-results strong {
+  color: #2d284c;
 }
 .op-links > [role='status'] {
   color: #107052;

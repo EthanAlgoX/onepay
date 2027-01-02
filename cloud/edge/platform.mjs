@@ -18,7 +18,7 @@ import {
 import { EdgeError } from './book.mjs';
 import { merchantPlan } from './plan-orders.mjs';
 import { merchantReferrals, operatorReferrals } from './referrals.mjs';
-import { quota } from './tiers.mjs';
+import { quota, activePlanSQL } from './tiers.mjs';
 import { merchantAnalytics } from './analytics.mjs';
 import { monitor } from './monitor.mjs';
 import { qualified, validSteps, currentRate } from './commission.mjs';
@@ -240,7 +240,7 @@ async function operations(request, db, url, headers, secret, actor) {
     check(!url.search || (url.searchParams.size === 1 && /^prj_[0-9a-f]{32}$/.test(cursor)));
     const { results } = await db
       .prepare(
-        "SELECT id, EXISTS(SELECT 1 FROM merchant_plan_orders p WHERE p.owner=projects.owner AND p.status='paid') AS pro FROM projects WHERE id>? ORDER BY id LIMIT 11",
+        `SELECT id, EXISTS(SELECT 1 FROM merchant_plan_orders p WHERE p.owner=projects.owner AND ${activePlanSQL()}) AS pro FROM projects WHERE id>? ORDER BY id LIMIT 11`,
       )
       .bind(cursor)
       .all();

@@ -5,6 +5,8 @@ const pages = {
   '/pricing': '公开定价 · OnePay',
   '/en': 'OnePay · Billing for AI apps',
   '/en/pricing': 'Pricing · OnePay',
+  '/marketplace': '开发者应用市场 · OnePay',
+  '/en/marketplace': 'Developer marketplace · OnePay',
   '/integrations': 'AI 开发工具接入 · OnePay',
   '/docs': '开发者文档 · OnePay',
   '/demo': '交互演示 · OnePay',

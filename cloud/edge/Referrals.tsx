@@ -104,10 +104,10 @@ function Share({ code, busy, generate }: { code?: string | null; busy: boolean; 
   return (
     <section className="ref-share" aria-label="邀请新商户">
       <div className="card ref-offer">
-        <span>首次开通 Pro · 模拟返佣比例</span>
+        <span>首次开通永久 Pro · 模拟返佣比例</span>
         <strong>20%</strong>
         <p>
-          每位受邀商户首次模拟支付 US$9.90 开通 Pro，你将获得 <b>US$1.98</b> 模拟返佣。
+          每位受邀商户首次模拟支付 US$9.90 开通永久 Pro，你将获得 <b>US$1.98</b> 模拟返佣。
         </p>
       </div>
       <div className="card stack ref-link">
@@ -431,8 +431,8 @@ export function ReferralPanel({ onExpired }: { onExpired?: () => void }) {
           <div className="sub ref-rules">
             <h2>返佣规则</h2>
             <p>
-              新商户仅可在邮箱注册时绑定一位邀请人。首次模拟开通 Pro 后，按 US$9.90 的 20% 计
-              US$1.98，由运营员确认模拟发放。
+              新商户仅可在邮箱注册时绑定一位邀请人。30 天方案不参与返佣。首次模拟开通永久 Pro 后，按
+              US$9.90 的 20% 计 US$1.98，由运营员确认模拟发放。
             </p>
             <p>发放前退款会撤销返佣，发放后退款需运营员确认模拟冲回。再次开通不重复返佣。</p>
             <p>所有金额仅供测试，不可提现，不发邮件，不影响项目订单及佣金。</p>

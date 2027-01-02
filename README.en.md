@@ -7,6 +7,7 @@
   <a href="#quick-start">Quick start</a> ·
   <a href="https://onepay.runs-at.dev/en">Website</a> ·
   <a href="https://onepay.runs-at.dev/en/pricing">Pricing</a> ·
+  <a href="https://onepay.runs-at.dev/en/marketplace">Marketplace</a> ·
   <a href="https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0">Downloads</a> ·
   <a href="https://onepay.runs-at.dev/docs">Developer docs (中文)</a> ·
   <a href="docs/guide.en.md">Full guide</a> ·
@@ -44,6 +45,7 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 
 | Goal | Start here |
 | --- | --- |
+| Find an example or a package for your stack | [Browse the developer marketplace](https://onepay.runs-at.dev/en/marketplace) |
 | Add billing with a coding assistant | [Configure your tool](#connect-an-ai-coding-tool) · [Verify and recover a copy](docs/agent-repair.md) |
 | Embed a checkout on an existing website | [Brand and embed a checkout](#brand-and-embed-a-checkout) |
 | Meter a Python endpoint | [Flask and FastAPI examples](packages/python/README.md#flask-和-fastapi) |
@@ -51,9 +53,28 @@ To change prices or choose **月订阅** (monthly), open the [pricing preview](h
 | View hosted reports or try WeChat Pay and monthly plans | [Public beta](#try-the-public-beta) |
 | Connect an existing backend or host the service | [SDKs and deployment](#sdks-and-deployment) |
 
+### Try the v1.7 features
+
+The [developer marketplace](https://onepay.runs-at.dev/en/marketplace) includes nine examples, components and tools. Search by framework, open the setup steps and copy the command to run locally. Try [CopyLab](https://onepay.runs-at.dev/en/marketplace#copylab) for a complete demo, or add a [React](https://onepay.runs-at.dev/en/marketplace#react) or [Vue](https://onepay.runs-at.dev/en/marketplace#vue) checkout to your site.
+
+| Goal | What to try |
+| --- | --- |
+| Simulate prepaid API usage | [Add ¥1 in test funds](https://onepay.runs-at.dev/usage) and enable prepaid mode. The first 100 units per UTC month are free. Unit 101 leaves ¥0.99. [Handling 429 responses](docs/api-meter.md) |
+| Schedule a discount | Open [payment links](https://onepay.runs-at.dev/merchant#links) and select **优惠活动**. Set a 20% discount and an end time. Preview ¥19.90 → ¥15.92, pause the offer and compare currency totals. [Walkthrough](docs/campaigns.md) |
+| Try a larger project limit | [Choose Pro](https://onepay.runs-at.dev/plans) for 30 days or for the account lifetime. Both raise the limit from 10 to 30 projects. Renew manually after expiry. Existing projects stay available. |
+| Track unusual activity | Enable one-minute refresh in the operator console. On a host you manage, run `npm run ops:alerts` to record new, ongoing and resolved alerts. [Scheduling and optional notifications](docs/alerts.md) |
+
+<details>
+<summary>Preview the merchant console (Chinese)</summary>
+
+[![A ¥1 test deposit leaves ¥0.99 after one extra API unit](docs/images/api-wallet.png)](docs/api-meter.md)
+[![Pro for 30 days with manual renewal](docs/images/term-plan.png)](https://onepay.runs-at.dev/plans)
+
+</details>
+
 ### Install a package
 
-Choose the command for your stack. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
+The v1.7 website and console use the existing SDK and checkout packages. These [v1.6.0 downloads](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) come from GitHub Releases. Publication to npm and PyPI is pending. Keep project keys on your server. [Checksums](https://github.com/EthanAlgoX/onepay/releases/download/v1.6.0/SHA256SUMS)
 
 ```sh
 # React or Vue checkout
@@ -112,7 +133,7 @@ The [automation guide](docs/cli.md) covers listing routes with `onepay inspect -
 
 </details>
 
-**Generate and verify a copy in one step.** Configure the [v1.6 MCP workflow](docs/agent-repair.md) from source, with separate input and output directories. The workflow checks the generated files against the current source and stops if the two diverge.
+**Generate and verify a copy in one step.** Configure the [MCP workflow](docs/agent-repair.md) from source, with separate input and output directories. The workflow checks the generated files against the current source and stops if the two diverge.
 
 > Use `onepay_integrate` to create a separate copy with simulated billing and verify it. Use this price rule exactly. 每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。
 

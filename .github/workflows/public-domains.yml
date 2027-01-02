@@ -24,4 +24,5 @@ jobs:
           node tests-v4/marketing-browser.mjs https://onepay.runs-at.dev
           node tests-v4/english-browser.mjs https://onepay.runs-at.dev
           node tests-v4/docs-browser.mjs https://onepay.runs-at.dev
+          node tests-v4/marketplace-browser.mjs https://onepay.runs-at.dev
           node tests-v4/integrations-browser.mjs https://onepay.runs-at.dev

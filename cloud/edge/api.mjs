@@ -3,8 +3,8 @@
 import { containsCredential, createBook, EdgeError } from './book.mjs';
 import { currentRate, monthStart, qualified } from './commission.mjs';
 import { cloudPricing, enabledChannels } from './pricing.mjs';
-import { apiMeter, setLimit, meteredCall } from './meter.mjs';
-import { FREE_LIMIT, PRO_LIMIT, planInfo } from './tiers.mjs';
+import { apiMeter, setLimit, meteredCall, apiWallet, changeWallet } from './meter.mjs';
+import { FREE_LIMIT, PRO_LIMIT, activePlanSQL, planInfo } from './tiers.mjs';
 import { usageReport } from './usage.mjs';
 import { checkoutPage } from '../pages.mjs';
 
@@ -203,7 +203,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
       // even for a Pro merchant who has not created any projects yet.
       const now = Date.now();
       const membership = publicPlans
-        ? "SELECT EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND status='paid') AS pro"
+        ? `SELECT EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND ${activePlanSQL()}) AS pro`
         : 'SELECT 0 AS pro';
       const { results } = await db
         .prepare(
@@ -248,7 +248,7 @@ async function portal(db, origin, path, post, data, owner, parsePrompt, rewrite,
     // Check the current plan and the project count in the INSERT itself.
     // Concurrent refunds and project creations cannot bypass this limit.
     const cap = publicPlans
-      ? `CASE WHEN EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND status='paid') THEN ${PRO_LIMIT} ELSE ${FREE_LIMIT} END`
+      ? `CASE WHEN EXISTS(SELECT 1 FROM merchant_plan_orders WHERE owner=? AND ${activePlanSQL()}) THEN ${PRO_LIMIT} ELSE ${FREE_LIMIT} END`
       : String(FREE_LIMIT);
     const result = await db
       .prepare(
@@ -419,7 +419,7 @@ export async function handle(
       return json({
         ok: true,
         version: '0.8.0',
-        release: '1.6.0',
+        release: '1.7.0',
         mode: 'test',
         planMode: 'mock',
         storage: 'd1',
@@ -442,22 +442,35 @@ export async function handle(
         },
       });
     }
-    const meterPath = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/meter$/);
+    const meterPath = path.match(/^\/console\/projects\/(prj_[a-f0-9]{32})\/(meter|wallet)$/);
     if (meterPath) {
+      const wallet = meterPath[2] === 'wallet';
       const owner = await ownerHash(ownerId);
       if (!post)
         return json({
-          data: await stateOp(db, 'id=? AND owner=?', [meterPath[1], owner], (state) => apiMeter(state)),
+          data: await stateOp(db, 'id=? AND owner=?', [meterPath[1], owner], (state) =>
+            wallet ? apiWallet(state) : apiMeter(state),
+          ),
         });
       originCheck(request, origin);
       const input = await body(request);
-      fields(input, ['revision', 'month', 'limit', 'confirm']);
+      fields(
+        input,
+        wallet
+          ? [
+              'revision',
+              'confirm',
+              'action',
+              ...(input?.action === 'topup' ? ['amount', 'requestId'] : ['enabled']),
+            ]
+          : ['revision', 'month', 'limit', 'confirm'],
+      );
       const report = await projectOp(
         db,
         origin,
         'id=? AND owner=?',
         [meterPath[1], owner],
-        (_book, _project, _row, state) => setLimit(state, input),
+        (_book, _project, _row, state) => (wallet ? changeWallet(state, input) : setLimit(state, input)),
       );
       return json({ data: report });
     }

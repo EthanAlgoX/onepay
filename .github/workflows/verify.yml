@@ -116,6 +116,7 @@ jobs:
           curl --retry 10 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:5197/ -o /dev/null
           node tests-v4/marketing-static.mjs http://127.0.0.1:5197
           node tests-v4/english-browser.mjs http://127.0.0.1:5197 --static
+          node tests-v4/marketplace-browser.mjs http://127.0.0.1:5197 --static
       - name: Next.js workbench and generated application
         run: |
           npm run check

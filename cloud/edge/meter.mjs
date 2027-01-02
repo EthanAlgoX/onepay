@@ -70,6 +70,85 @@ export function meteredCall(state, call) {
       'api_quota_exceeded',
       '本项目本月 API 额度已用完，请在用量统计中调整上限。',
     );
+  if (row.checkouts + row.reservations >= included) debitOverage(state, month);
   row[order ? 'checkouts' : 'reservations']++;
   return result;
+}
+
+// Test funds are project-local, independent of sales, buyer credits and payouts.
+// Retain every accepted deposit key for the lifetime of this bounded demo ledger.
+const depositLimit = 50;
+export function apiWallet(state) {
+  const { enabled = false, revision = 0, deposits = [], spent = 0, months = [] } = state.apiWallet ?? {};
+  const credited = deposits.reduce((total, entry) => total + entry.amount, 0);
+  return {
+    mode: 'test',
+    currency: 'CNY',
+    enabled,
+    revision,
+    credited,
+    spent,
+    balance: credited - spent,
+    depositLimit,
+    deposits: deposits.map(({ created, amount }) => ({ created, amount })),
+    months,
+  };
+}
+
+export function changeWallet(state, input, now = Date.now()) {
+  const { action, amount, enabled, requestId, revision, confirm } = input;
+  const wallet = (state.apiWallet ??= {
+    enabled: false,
+    revision: 0,
+    deposits: [],
+    spent: 0,
+    months: [],
+  });
+  const invalid = () => {
+    throw new EdgeError(400, 'invalid_wallet', '请核对模拟金额和确认选项。');
+  };
+  if (confirm !== true || !Number.isSafeInteger(revision) || revision < 0) invalid();
+  if (action === 'topup') {
+    if (
+      ![100, 500, 1000].includes(amount) ||
+      typeof requestId !== 'string' ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(requestId)
+    )
+      invalid();
+    const prior = wallet.deposits.find((d) => d.requestId === requestId);
+    if (prior) {
+      if (prior.amount !== amount)
+        throw new EdgeError(409, 'wallet_conflict', '同一笔模拟充值的金额不能更改。');
+      return apiWallet(state);
+    }
+  } else if (action !== 'mode' || typeof enabled !== 'boolean') invalid();
+  if (wallet.revision !== revision)
+    throw new EdgeError(409, 'wallet_changed', '余额或设置已变化，请刷新核对。');
+  if (action === 'topup') {
+    if (wallet.deposits.length >= depositLimit)
+      throw new EdgeError(409, 'wallet_full', '测试项目已达到模拟充值次数上限。');
+    wallet.deposits.unshift({ amount, requestId, created: new Date(now).toISOString() });
+  } else wallet.enabled = enabled;
+  wallet.revision++;
+  return apiWallet(state);
+}
+
+function debitOverage(state, month) {
+  const wallet = state.apiWallet;
+  if (!wallet?.enabled) return;
+  if (apiWallet(state).balance < unitPrice)
+    throw new EdgeError(
+      429,
+      'api_prepaid_exhausted',
+      '模拟预付余额不足，请在用量统计中充值或关闭预付模式。',
+    );
+  wallet.spent += unitPrice;
+  wallet.revision++;
+  let bill = wallet.months.find((m) => m.month === month);
+  if (!bill) {
+    bill = { month, amount: 0 };
+    wallet.months.unshift(bill);
+    wallet.months = wallet.months.slice(0, 12);
+  }
+  bill.amount += unitPrice;
 }

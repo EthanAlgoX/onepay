@@ -45,6 +45,7 @@ try {
       '/',
       '/pricing/',
       '/integrations/',
+      '/marketplace/',
       ...(path === '/integrations/' ? [] : [path === '/' ? '/en/' : '/en/pricing/']),
     ];
     for (const route of routes)

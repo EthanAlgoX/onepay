@@ -72,6 +72,22 @@ try {
     }
     return route.continue();
   });
+  // Advance only the minute poll. Keep auth deadlines and all other timers real.
+  await ops.addInitScript(() => {
+    const callbacks = new Map();
+    const interval = window.setInterval.bind(window);
+    const clear = window.clearInterval.bind(window);
+    let id = -1;
+    window.setInterval = (fn, delay, ...args) => {
+      if (delay !== 60000) return interval(fn, delay, ...args);
+      callbacks.set(--id, () => fn(...args));
+      return id;
+    };
+    window.clearInterval = (key) => {
+      if (!callbacks.delete(key)) clear(key);
+    };
+    window.monitorPoll = callbacks;
+  });
   const button = (name) => ops.getByRole('button', { name, exact: true });
   await ops.goto(base + '/ops', { waitUntil: 'networkidle' });
   await ops.getByLabel('运营口令').fill(token);
@@ -93,6 +109,36 @@ try {
   await item.waitFor();
   assert.equal(await item.locator('li').count(), 3);
   assert.match(await item.innerText(), /50\.0%/);
+  const automatic = button('每分钟自动刷新');
+  assert.equal(await automatic.getAttribute('aria-pressed'), 'false');
+  const tick = async () => {
+    await ops.waitForFunction(() => window.monitorPoll.size === 1);
+    const [result] = await Promise.all([
+      ops.waitForResponse(endpoint),
+      ops.evaluate(() => window.monitorPoll.forEach((fn) => fn())),
+    ]);
+    assert.equal(result.request().method(), 'GET');
+  };
+  await automatic.click();
+  // Simulate one expired project window, then read the unmodified local Worker.
+  await ops.route(
+    endpoint,
+    (route) =>
+      route.fulfill({
+        json: { data: { ...report, items: report.items.filter((i) => i.id !== projectId) } },
+      }),
+    { times: 1 },
+  );
+  await tick();
+  const changes = ops.locator('.ops-monitor-watch summary');
+  await changes.filter({ hasText: /新增 0 条 · 解除 3 条/ }).waitFor();
+  await item.waitFor({ state: 'hidden' });
+  await tick();
+  await changes.filter({ hasText: /新增 3 条 · 解除 0 条/ }).click();
+  await ops.locator('.ops-monitor-watch details').getByText('新增 · 退款率偏高').waitFor();
+  await item.waitFor();
+  assert.equal(await search.inputValue(), projectId);
+  assert.equal(writes, 0);
   for (const signal of ['短时集中下单', '同一买家多次付款', '退款率偏高']) {
     const card = ops.locator('.ops-monitor-signals button').filter({ hasText: signal });
     await card.click();
@@ -104,6 +150,8 @@ try {
   await ops.getByLabel('监控项目状态').selectOption('all');
   await Promise.all([ops.waitForResponse(review), button('复核项目').click()]);
   await item.getByText('CopyLab · 监控测试', { exact: true }).waitFor();
+  await ops.getByText('复核期间暂停刷新，收起后继续。').waitFor();
+  await ops.waitForFunction(() => window.monitorPoll.size === 0);
   assert.equal(writes, 0);
   for (const width of [1280, 768, 390, 320]) {
     await ops.setViewportSize({ width, height: 880 });
@@ -137,13 +185,16 @@ try {
   assert.deepEqual(await orders(), initial);
   await Promise.all([ops.waitForResponse(endpoint), button('刷新监控').click()]);
   await item.getByRole('button', { name: '复核项目' }).waitFor();
+  await ops.getByText('本次刷新无告警变化。').waitFor();
+  await ops.waitForFunction(() => window.monitorPoll.size === 1);
   await button('返回运营概览').click();
+  await ops.waitForFunction(() => window.monitorPoll.size === 0);
   await button('退出登录').click();
   await ops.getByLabel('运营口令').waitFor();
   assert.equal((await ops.request.get(endpoint)).status(), 401);
   assert.equal(errors, 0);
   console.log(
-    'PASS isolated monitor thresholds, privacy, filters, mobile, pause confirmation, recovery, audit and logout',
+    'PASS isolated monitor thresholds, privacy, automatic alerts, filters, mobile, pause confirmation, recovery, audit and logout',
   );
 } finally {
   if (projectId)

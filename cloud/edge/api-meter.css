@@ -62,3 +62,21 @@
 .op-meter details .between {
   margin-top: 10px;
 }
+.op-meter .wallet-warning,
+.wallet-confirm {
+  border-radius: 12px;
+  padding: 14px;
+  background: #fff6e0;
+  color: #8a4816;
+}
+.wallet-confirm {
+  background: #f4f2ff;
+  color: #383071;
+  display: grid;
+  gap: 10px;
+}
+#api-wallet details .between {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--edge);
+  font-size: 0.9rem;
+}

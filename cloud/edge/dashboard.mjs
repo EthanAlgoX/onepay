@@ -49,7 +49,7 @@ const sql = `
     -- As in referrals.mjs, only the first conversion qualifies, even if it
     -- was outside both comparison windows and has since been refunded.
     SELECT owner, min(rowid) AS sale FROM merchant_plan_orders
-    WHERE status IN ('paid','refunded') GROUP BY owner
+    WHERE id NOT GLOB 'pln_30d_*' AND status IN ('paid','refunded') GROUP BY owner
   ), plans AS (
     SELECT CAST(p.created / 86400000 AS INTEGER) AS utcDay,
            SUM(p.amount) AS planGross,
@@ -63,7 +63,7 @@ const sql = `
     LEFT JOIN firstSales f ON f.owner=p.owner AND f.sale=p.rowid
     LEFT JOIN merchant_referrals r ON r.invitee=f.owner
     LEFT JOIN referral_settlements s ON s.referral=r.id AND s.plan_order=p.id
-    WHERE p.status IN ('paid','refunded') AND p.created BETWEEN ? AND ?
+    WHERE p.status IN ('paid','refunded','expired') AND p.created BETWEEN ? AND ?
     GROUP BY utcDay
   ), activity AS (
     -- Union keeps Pro independent from the number of channels or projects.

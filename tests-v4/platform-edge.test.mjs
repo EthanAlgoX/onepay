@@ -2842,3 +2842,314 @@ test('removing a domain invalidates old proxies immediately, even after re-bindi
   assert.equal((await newShop(fresh.url.replace(origin, 'https://' + shopHost))).status, 404);
   assert.equal((await merchant()).data.orders.length, 0);
 });
+
+function newCampaign(now) {
+  return {
+    action: 'campaign',
+    revision: 1,
+    code: 'Early25',
+    name: '春日 & 新客',
+    percentOff: 25,
+    limit: 2,
+    startsAt: null,
+    expiresAt: now + 300_000,
+  };
+}
+
+test('campaign schedule validates merchant, inputs and exact time window at preview and confirmation', async (t) => {
+  const { merchant, db } = await fixture(t);
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const link = (await merchant('/links', newLink)).data.links[0];
+  const data = { ...newCampaign(now), startsAt: now + 60_000 };
+  assert.equal((await merchant('/links', data, 'other')).status, 404);
+  for (const bad of [
+    { name: ' ' },
+    { name: 'a'.repeat(33) },
+    { name: '<script>' },
+    { name: 'https://example.test' },
+    { name: 'op_test_' + 'x'.repeat(18) },
+    { startsAt: now - 1 },
+    { startsAt: String(now) },
+    { startsAt: now + 91 * 86400000, expiresAt: now + 92 * 86400000 },
+    { expiresAt: data.startsAt },
+    { expiresAt: null },
+    { expiresAt: data.startsAt + 30 * 86400000 + 1 },
+    { days: 1 },
+    { paused: true },
+    { generation: 3 },
+    { used: 1 },
+    { percentOff: 0 },
+    { limit: 101 },
+  ])
+    assert.equal((await merchant('/links', { ...data, ...bad })).status, 400);
+  const item = (await merchant('/links', data)).data.coupons[0];
+  assert.equal(item.status, 'scheduled');
+  assert.equal(item.startsAt, data.startsAt);
+  assert.equal((await merchant('/links', { ...newCoupon, code: 'EARLY25', revision: 2 })).status, 409);
+  assert.equal((await merchant('/links', { action: 'pause', id: link.id, revision: 2 })).status, 400);
+  const change = (action, revision) => merchant('/links', { action, id: item.id, revision });
+  assert.equal((await change('pause', 1)).status, 409);
+  assert.equal((await change('pause', 2)).data.coupons[0].status, 'paused');
+  assert.equal((await change('resume', 3)).data.coupons[0].status, 'scheduled');
+  const buyer = await storefront(db, link.url);
+  assert.doesNotMatch(buyer.first.html, /春日|EARLY25/);
+  const form = { action: 'preview', channel: 'creem', code: 'early25' };
+  now = data.startsAt - 1;
+  assert.equal((await buyer.send(form)).status, 409);
+  assert.equal((await widget(db, link.url.replace('/pay/', '/embed/'), form)).status, 409);
+  now = data.startsAt;
+  const q = await buyer.preview('creem', 'early25');
+  assert.match(q.html, /春日 &amp; 新客/);
+  assert.match(q.html, /−US\$1\.25/);
+  now = data.expiresAt;
+  assert.equal((await buyer.send(q.confirm)).status, 409);
+  assert.equal((await buyer.send(form)).status, 409);
+  const expired = (await merchant('/links')).data.coupons[0];
+  assert.equal(expired.used, 0);
+  assert.equal(expired.status, 'expired');
+  assert.equal((await change('pause', 4)).status, 409);
+  assert.equal((await merchant()).data.orders.length, 0);
+});
+
+test('campaign pause rejects direct and embedded offers after resume, leaving other codes valid', async (t) => {
+  const { merchant, db } = await fixture(t);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  await merchant('/links', newCoupon);
+  const buyer = await storefront(db, url);
+  const legacy = await buyer.preview('alipay', 'launch25');
+  const { id } = (await merchant('/links', { ...newCampaign(Date.now()), revision: 2 })).data.coupons[0];
+  const change = (action, revision) => merchant('/links', { action, id, revision });
+  const { confirm } = await buyer.preview('creem', 'EARLY25');
+  const form = { action: 'preview', channel: 'creem', code: 'EARLY25' };
+  const embed = await widget(db, url.replace('/pay/', '/embed/'), form);
+  const next = origin + embed.html.match(/href="(\/pay\/[^"]+)"/)[1];
+  assert.equal((await widget(db, next)).status, 200);
+  assert.equal((await change('resume', 3)).status, 409);
+  assert.equal((await change('pause', 3)).data.coupons[0].status, 'paused');
+  assert.equal((await buyer.send(form)).status, 409);
+  assert.equal((await buyer.send(confirm)).status, 409);
+  assert.equal((await widget(db, next)).status, 409);
+  assert.equal((await change('resume', 4)).data.coupons[0].status, 'active');
+  assert.equal((await buyer.send(confirm)).status, 400);
+  assert.equal((await widget(db, next)).status, 400);
+  assert.equal((await merchant()).data.orders.length, 0);
+  const fresh = await buyer.preview('creem', 'early25');
+  assert.equal((await change('disable', 5)).status, 200);
+  assert.equal((await change('resume', 6)).status, 409);
+  assert.equal((await buyer.send(fresh.confirm)).status, 409);
+  assert.equal((await buyer.send(legacy.confirm)).status, 200);
+  const { coupons } = (await merchant('/links')).data;
+  assert.equal(coupons[0].used, 0);
+  assert.equal(coupons[1].totals.CNY.discount, 498);
+  assert.equal(
+    (await merchant('/links', { action: 'pause', id: coupons[1].id, revision: 6 })).status,
+    409,
+  );
+});
+
+test('campaign totals separate currencies, deduplicate confirmations and remove refunds without restoring slots', async (t) => {
+  const { merchant, db } = await fixture(t);
+  const { url } = (await merchant('/links', newLink)).data.links[0];
+  const created = (await merchant('/links', newCampaign(Date.now()))).data.coupons[0];
+  assert.equal(created.status, 'active');
+  const buyer = await storefront(db, url);
+  const { confirm } = await buyer.preview('creem', 'early25');
+  const yuan = await buyer.preview('alipay', 'early25');
+  const repeat = await Promise.all([buyer.send(confirm), buyer.send(confirm)]);
+  assert.equal(repeat[0].status, 200);
+  assert.equal(repeat[0].html, repeat[1].html);
+  assert.equal((await buyer.send(yuan.confirm)).status, 200);
+  const read = async () => (await merchant('/links')).data.coupons[0];
+  const used = await read();
+  assert.equal(used.used, 2);
+  assert.equal(used.status, 'full');
+  assert.deepEqual(used.totals, {
+    USD: { paid: 1, refunded: 0, amount: 374, discount: 125 },
+    CNY: { paid: 1, refunded: 0, amount: 1492, discount: 498 },
+  });
+  const order = (await merchant()).data.orders.find((o) => o.channel === 'creem');
+  assert.equal((await merchant('/refund', { id: order.id })).status, 200);
+  const refunded = await read();
+  assert.equal(refunded.used, 2);
+  assert.equal(refunded.status, 'full');
+  assert.deepEqual(refunded.totals.USD, { paid: 0, refunded: 1, amount: 0, discount: 0 });
+  assert.deepEqual(refunded.totals.CNY, used.totals.CNY);
+  assert.doesNotMatch(JSON.stringify(refunded), /guest_|ord_|generation|secret|token/);
+  assert.equal(
+    (await buyer.send({ action: 'preview', channel: 'alipay', code: 'early25' })).status,
+    409,
+  );
+});
+
+test('30-day Pro starts on confirmation and expires at the project creation boundary without a cron job', async (t) => {
+  let now = Date.UTC(2028, 0, 1);
+  t.mock.method(Date, 'now', () => now);
+  const { api, merchant, sql } = await fixture(t);
+  const call = planApi(api);
+  const body = { cycle: '30d', requestId: randomUUID() };
+  assert.equal((await call('checkout', { ...body, cycle: 'year' })).status, 400);
+  const offer = (await call('checkout', body)).data.orders[0];
+  assert.equal(offer.amount, 299);
+  assert.equal(offer.cycle, '30d');
+  assert.equal(offer.expiresAt, undefined);
+  assert.equal((await call('checkout', { requestId: body.requestId })).status, 409);
+  now += 86400000;
+  const confirm = { orderId: offer.id, confirm: true };
+  const active = (await call('pay', confirm)).data;
+  const end = now + 30 * 86400000;
+  assert.equal(active.orders[0].expiresAt, new Date(end).toISOString());
+  now = end - 1;
+  assert.equal((await call('pay', confirm)).data.orders[0].expiresAt, active.orders[0].expiresAt);
+  for (let i = 0; i < 10; i++)
+    assert.equal(
+      (await api(consolePath, { ...input, name: 'Monthly ' + i }, { who: owner })).status,
+      200,
+    );
+  now++;
+  const expired = (await call()).data;
+  assert.equal(expired.tier, 'free');
+  assert.equal(expired.orders[0].status, 'expired');
+  assert.equal(expired.projects, 11);
+  assert.equal((await api(consolePath, undefined, { who: owner })).data.plan.tier, 'free');
+  assert.equal((await api(consolePath, { ...input, name: 'After expiry' }, { who: owner })).status, 409);
+  assert.equal((await merchant()).status, 200);
+  assert.equal((await call('refund', confirm)).status, 409);
+  assert.equal((await call('pay', confirm)).status, 409);
+  assert.equal(sql.prepare('SELECT status FROM merchant_plan_orders').get().status, 'paid');
+  const renew = await Promise.all(
+    [1, 2].map(() => call('checkout', { cycle: '30d', requestId: randomUUID() })),
+  );
+  assert.deepEqual(renew.map((r) => r.status).sort(), [200, 409]);
+  const renewal = renew.find((r) => r.status === 200).data.orders[0];
+  const renewed = (await call('pay', { orderId: renewal.id, confirm: true })).data;
+  assert.equal(renewed.tier, 'pro');
+  assert.equal(renewed.orders[0].expiresAt, new Date(end + 30 * 86400000).toISOString());
+  assert.equal(renewed.orders[1].status, 'expired');
+  assert.equal(
+    sql.prepare("SELECT COUNT(*) n FROM merchant_plan_orders WHERE status='expired'").get().n,
+    1,
+  );
+});
+
+test('term Pro does not consume the first lifetime referral or allow repeated rewards', async (t) => {
+  const { plan, report, first } = await referred(t);
+  await plan('cancel', first);
+  const term = await plan('checkout', { cycle: '30d', requestId: randomUUID() });
+  const confirm = { orderId: term.data.orders[0].id, confirm: true };
+  assert.equal((await plan('pay', confirm)).data.tier, 'pro');
+  assert.equal((await report()).items[0].status, 'registered');
+  assert.equal((await plan('refund', confirm)).data.tier, 'free');
+  await plan('pay', await startPlan(plan));
+  assert.equal((await report()).totals.pending, 198);
+});
+
+test('API prepaid test funds require the owner, confirmed fixed amounts and a fresh wallet revision', async (t) => {
+  const { api, merchant, apiKey, pid, client } = await meterFixture(t);
+  const path = consolePath + '/' + pid + '/wallet';
+  const testFunds = {
+    action: 'topup',
+    revision: 0,
+    confirm: true,
+    requestId: randomUUID(),
+    amount: 100,
+  };
+  assert.equal(
+    (await api(path, undefined, { headers: { authorization: 'Bearer ' + apiKey } })).status,
+    401,
+  );
+  assert.equal(
+    (await api(path, testFunds, { source: 'https://other.invalid', who: owner })).status,
+    403,
+  );
+  assert.equal((await merchant('/wallet', testFunds, 'foreign-owner')).status, 404);
+  assert.equal((await merchant('/wallet', undefined, 'foreign-owner')).status, 404);
+  const start = (await merchant('/wallet')).data;
+  assert.equal(start.enabled, false);
+  assert.equal(start.balance, 0);
+  for (const bad of [
+    { action: 'cashout' },
+    { amount: 1 },
+    { amount: 1.5 },
+    { amount: '100' },
+    { confirm: false },
+    { enabled: true },
+    { requestId: '' },
+    { revision: -1 },
+  ])
+    assert.equal((await merchant('/wallet', { ...testFunds, ...bad })).status, 400);
+  const responses = await Promise.all([merchant('/wallet', testFunds), merchant('/wallet', testFunds)]);
+  assert.deepEqual(
+    responses.map((r) => r.data.balance),
+    [100, 100],
+  );
+  assert.equal((await merchant('/wallet', { ...testFunds, amount: 500 })).status, 409);
+  assert.equal((await merchant('/wallet', { ...testFunds, requestId: randomUUID() })).status, 409);
+  const credited = (await merchant('/wallet')).data;
+  assert.equal(credited.deposits.length, 1);
+  assert.equal(credited.revision, 1);
+  assert.ok(!JSON.stringify(credited).includes(testFunds.requestId));
+  assert.ok(!JSON.stringify(await client.apiMeter()).includes('deposits'));
+  assert.equal(
+    (await merchant('/wallet', { action: 'mode', enabled: true, revision: 0, confirm: true })).status,
+    409,
+  );
+});
+
+test('wallet charges only new overage, serializes the last fen and protects retries and existing work', async (t) => {
+  let now = Date.UTC(2028, 0, 31, 23, 59, 59, 999);
+  t.mock.method(Date, 'now', () => now);
+  const { merchant, client, checkout, limit, state } = await meterFixture(t);
+  const wallet = async () => (await merchant('/wallet')).data;
+  const mode = async (enabled) =>
+    (
+      await merchant('/wallet', {
+        action: 'mode',
+        enabled,
+        revision: (await wallet()).revision,
+        confirm: true,
+      })
+    ).data;
+  await merchant('/wallet', {
+    action: 'topup',
+    amount: 100,
+    requestId: randomUUID(),
+    revision: 0,
+    confirm: true,
+  });
+  await mode(true);
+  const hold = await client.reserve({ customerId: 'committed', taskId: 'first' });
+  const release = await client.reserve({ customerId: 'released', taskId: 'second' });
+  for (let i = 0; i < 98; i++) await checkout('free-' + i);
+  assert.equal((await wallet()).balance, 100);
+  await limit(100);
+  await assert.rejects(checkout('over'), { code: 'api_quota_exceeded' });
+  assert.equal((await wallet()).balance, 100);
+  await limit(null);
+  const same = await Promise.all([checkout('over'), checkout('over')]);
+  assert.equal(same[0].id, same[1].id);
+  assert.equal((await wallet()).balance, 99);
+  for (let i = 0; i < 98; i++) await client.reserve({ customerId: 'new' + i, taskId: 'hold' });
+  assert.equal((await wallet()).balance, 1);
+  const competing = await Promise.allSettled([checkout('one'), checkout('two')]);
+  assert.equal(competing.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal(competing.find((r) => r.status === 'rejected').reason.code, 'api_prepaid_exhausted');
+  const out = await wallet();
+  assert.equal(out.balance, 0);
+  assert.equal(out.spent, 100);
+  assert.deepEqual(out.months, [{ month: '2028-01', amount: 100 }]);
+  const before = state();
+  await assert.rejects(checkout('empty'), { code: 'api_prepaid_exhausted' });
+  assert.deepEqual(state(), before);
+  assert.equal((await checkout('over')).id, same[0].id);
+  assert.equal((await client.commit(hold.id)).status, 'committed');
+  assert.equal((await client.release(release.id)).status, 'released');
+  await mode(false);
+  await checkout('empty');
+  assert.equal((await wallet()).spent, 100);
+  await mode(true);
+  now++;
+  await checkout('next');
+  assert.equal((await client.apiMeter()).current.units, 1);
+  assert.equal((await wallet()).spent, 100);
+});

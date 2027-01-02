@@ -1,12 +1,53 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 
-const labels = { active: '可用', full: '名额已满', expired: '已过期', disabled: '已停用' };
+const labels = {
+  active: '可用',
+  scheduled: '未开始',
+  paused: '已暂停',
+  full: '名额已满',
+  expired: '已过期',
+  disabled: '已停用',
+};
+const notices = {
+  disable: '已永久停用。',
+  pause: '已暂停。恢复后，买家需要重新预览报价。',
+  resume: '已恢复，仍按原定时间生效。',
+  link: '支付链接已创建，下方可复制。',
+  coupon: '优惠码已创建，适用于本项目所有支付链接。',
+  campaign: '优惠活动已创建。请将支付链接和优惠码一起分享给测试买家。',
+};
 type Entry = { id: string; limit: number; used: number; expiresAt: number; status: keyof typeof labels };
 type Link = Entry & { url: string; customUrl?: string };
-type Coupon = Entry & { code: string; percentOff: number };
+type Totals = { paid: number; refunded: number; amount: number; discount: number };
+type Coupon = Entry & {
+  code: string;
+  percentOff: number;
+  name?: string;
+  startsAt?: number;
+  totals?: Record<'CNY' | 'USD', Totals>;
+};
 type Report = { revision: number; links: Link[]; coupons: Coupon[] };
 type Props = { id: string; busy: boolean; enabled: boolean };
+const date = (time: number) => new Date(time).toLocaleString('zh-CN', { hour12: false });
+function results(item: Coupon) {
+  if (!item.totals) return null;
+  return (
+    <div className="op-coupon-results">
+      <progress aria-label={item.code + ' 名额使用量'} max={item.limit} value={item.used} />
+      {Object.entries(item.totals).map(([currency, row]) => {
+        if (!row.paid && !row.refunded) return null;
+        const money = (value: number) => (currency === 'CNY' ? '¥' : 'US$') + (value / 100).toFixed(2);
+        return (
+          <p key={currency}>
+            <strong>{currency}</strong> · 已付 {row.paid} 单 · 实付 {money(row.amount)} · 减免{' '}
+            {money(row.discount)} · 已退 {row.refunded} 单
+          </p>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function PaymentLinks({ id, busy, enabled }: Props) {
   const [report, setReport] = useState<Report>();
@@ -15,7 +56,7 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
   const [notice, setNotice] = useState('');
   const [framework, setFramework] = useState('html');
   const [manual, setManual] = useState('');
-  const [mode, setMode] = useState<'link' | 'coupon'>('link');
+  const [mode, setMode] = useState<'link' | 'coupon' | 'campaign'>('link');
   const panel = useRef<HTMLDetailsElement>(null);
   const pending = useRef<AbortController | null>(null);
   const ready = !busy && !loading;
@@ -34,7 +75,7 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
     };
   }, [id]);
 
-  async function update(data?: Record<string, unknown>) {
+  async function update(data?: { action: keyof typeof notices } & Record<string, unknown>) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -60,14 +101,7 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
       const result = await response.json();
       if (!response.ok || !result.data) throw Error(result.error?.message || '暂时无法获取列表。');
       setReport(result.data);
-      if (data)
-        setNotice(
-          data.action === 'disable'
-            ? '已停用。'
-            : data.action === 'link'
-              ? '支付链接已创建，下方可复制。'
-              : '优惠码已创建，适用于本项目所有支付链接。',
-        );
+      if (data) setNotice(notices[data.action]);
     } catch (e) {
       if (controller.signal.aborted) setError('请求超时，请刷新列表核对最新状态。');
       else setError(e instanceof Error ? e.message : '加载失败，请刷新列表。');
@@ -115,30 +149,48 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
 
   function entry(item: Link | Coupon) {
     const link = 'url' in item;
-    const active = item.status === 'active';
-    const subject = link ? '链接' : '优惠码';
+    const paused = item.status === 'paused';
+    const editable = item.status === 'active' || item.status === 'scheduled' || paused;
+    const subject = link ? '链接' : item.name ? '活动' : '优惠码';
     return (
       <article key={item.id} className="between" data-status={item.status}>
         <div>
+          {!link && item.name && <h4>{item.name}</h4>}
           <b>
             {link ? '支付链接 · ' + item.id.slice(-6) : item.code + ' · 减免 ' + item.percentOff + '%'}
           </b>
           <span>{labels[item.status]}</span>
           <p>
             已用 {item.used} / {item.limit} ·{' '}
-            {new Date(item.expiresAt).toLocaleString('zh-CN', { hour12: false })} 到期
+            {!link && item.startsAt && date(item.startsAt) + ' 开始 · '}
+            {date(item.expiresAt)} 到期
           </p>
+          {!link && results(item)}
         </div>
-        {active && (
+        {editable && (
           <div className="actions">
             {link && enabled && (
               <a href={item.url} target="_blank" rel="noreferrer">
                 打开收银页 ↗
               </a>
             )}
-            <button disabled={!ready || !enabled} onClick={() => void copy(link ? item.url : item.code)}>
-              复制{subject}
-            </button>
+            {!paused && (
+              <button
+                disabled={!ready || !enabled}
+                onClick={() => void copy(link ? item.url : item.code)}
+              >
+                {link ? '复制链接' : '复制优惠码'}
+              </button>
+            )}
+            {!link && (
+              <button
+                disabled={!ready || !enabled}
+                onClick={() => void update({ action: paused ? 'resume' : 'pause', id: item.id })}
+              >
+                {paused ? '恢复' : '暂停'}
+                {subject}
+              </button>
+            )}
             {link && enabled && item.customUrl && (
               <button disabled={!ready} onClick={() => void copy(item.customUrl!)}>
                 复制自有域名链接
@@ -164,7 +216,8 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
       </article>
     );
   }
-  const coupon = mode === 'coupon';
+  const coupon = mode !== 'link';
+  const campaign = mode === 'campaign';
   return (
     <details
       id="links"
@@ -221,18 +274,42 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
               <button aria-pressed={!coupon} onClick={() => setMode('link')}>
                 支付链接
               </button>
-              <button aria-pressed={coupon} onClick={() => setMode('coupon')}>
+              <button aria-pressed={mode === 'coupon'} onClick={() => setMode('coupon')}>
                 优惠码
               </button>
+              <button aria-pressed={campaign} onClick={() => setMode('campaign')}>
+                优惠活动
+              </button>
             </div>
+            {campaign && (
+              <p>
+                按本地时间（{Intl.DateTimeFormat().resolvedOptions().timeZone}
+                ）排期。开始时间留空即刻生效，可提前 90 天排期，活动最长 30 天。
+              </p>
+            )}
             <form
               key={mode}
+              className={campaign ? 'op-campaign-form' : undefined}
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
+                const start = String(form.get('startsAt') ?? '');
+                const startsAt = start ? new Date(start).getTime() : null;
+                // Invalid dates become null in JSON, which means "start now" on the server.
+                if (Number.isNaN(startsAt)) {
+                  setNotice('');
+                  setError('请填写有效的开始时间，立即开始请留空。');
+                  return;
+                }
                 void update({
                   action: mode,
-                  days: Number(form.get('days')),
+                  ...(campaign
+                    ? {
+                        name: form.get('name'),
+                        startsAt,
+                        expiresAt: new Date(String(form.get('expiresAt'))).getTime(),
+                      }
+                    : { days: Number(form.get('days')) }),
                   limit: Number(form.get('limit')),
                   ...(coupon
                     ? { code: form.get('code'), percentOff: Number(form.get('discount')) }
@@ -240,6 +317,18 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
                 });
               }}
             >
+              {campaign && (
+                <label>
+                  活动名称（买家可见）
+                  <input
+                    name="name"
+                    required
+                    maxLength={32}
+                    autoComplete="off"
+                    placeholder="如 新春限时特惠"
+                  />
+                </label>
+              )}
               {coupon && (
                 <>
                   <label>
@@ -259,22 +348,36 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
                   </label>
                 </>
               )}
-              <label>
-                有效期
-                <select name="days" defaultValue="7">
-                  {[1, 7, 30].map((n) => (
-                    <option key={n} value={n}>
-                      {n} 天
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!campaign && (
+                <label>
+                  有效期
+                  <select name="days" defaultValue="7">
+                    {[1, 7, 30].map((n) => (
+                      <option key={n} value={n}>
+                        {n} 天
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 可用名额
                 <input name="limit" required type="number" min={1} max={100} defaultValue={10} />
               </label>
+              {campaign && (
+                <>
+                  <label>
+                    开始时间（选填）
+                    <input name="startsAt" type="datetime-local" />
+                  </label>
+                  <label>
+                    结束时间
+                    <input name="expiresAt" type="datetime-local" required />
+                  </label>
+                </>
+              )}
               <button className="primary" disabled={!ready || !enabled}>
-                {coupon ? '创建优惠码' : '创建支付链接'}
+                {campaign ? '创建活动' : coupon ? '创建优惠码' : '创建支付链接'}
               </button>
             </form>
             <p>
@@ -300,7 +403,10 @@ export default function PaymentLinks({ id, busy, enabled }: Props) {
               )}
               {!!report.coupons.length && (
                 <section>
-                  <h3>项目优惠码 · {report.coupons.length} / 24</h3>
+                  <h3>项目优惠码与活动 · {report.coupons.length} / 24</h3>
+                  <p className="op-coupon-info">
+                    刷新列表查看最新状态。实付和减免按币种统计，已剔除退款订单。暂停后，旧报价失效。
+                  </p>
                   {report.coupons.map(entry)}
                 </section>
               )}

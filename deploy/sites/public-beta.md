@@ -1,6 +1,6 @@
 # OnePay 多商户公网测试站
 
-[邮箱注册](https://onepay.runs-at.dev/signup) · [商户登录](https://onepay.runs-at.dev/login) · [账号安全](https://onepay.runs-at.dev/security) · [找回密码](https://onepay.runs-at.dev/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [产品官网](https://onepay.runs-at.dev/) · [体验一句话定价](https://onepay.runs-at.dev/demo) · [公开定价](https://onepay.runs-at.dev/pricing) · [AI 工具](https://onepay.runs-at.dev/integrations) · [邀请返佣](https://onepay.runs-at.dev/referrals) · [商户工作台](https://onepay.runs-at.dev/merchant) · [接入向导](https://onepay.runs-at.dev/developer) · [用量统计](https://onepay.runs-at.dev/usage) · [开发者套餐](https://onepay.runs-at.dev/plans) · [经营分析](https://onepay.runs-at.dev/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
+[邮箱注册](https://onepay.runs-at.dev/signup) · [商户登录](https://onepay.runs-at.dev/login) · [账号安全](https://onepay.runs-at.dev/security) · [找回密码](https://onepay.runs-at.dev/recover) · [平台运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops) · [产品官网](https://onepay.runs-at.dev/) · [体验一句话定价](https://onepay.runs-at.dev/demo) · [公开定价](https://onepay.runs-at.dev/pricing) · [AI 工具](https://onepay.runs-at.dev/integrations) · [应用市场](https://onepay.runs-at.dev/marketplace) · [邀请返佣](https://onepay.runs-at.dev/referrals) · [商户工作台](https://onepay.runs-at.dev/merchant) · [接入向导](https://onepay.runs-at.dev/developer) · [用量统计](https://onepay.runs-at.dev/usage) · [开发者套餐](https://onepay.runs-at.dev/plans) · [经营分析](https://onepay.runs-at.dev/analytics) · [查看服务状态](https://onepay-beta.firmsaffron7.chatgpt.site/healthz) · [返回项目首页](../../README.md)
 
 这个站点供独立开发者和小团队测试按次收费。可以试用两种货币、验证付费后继续任务、核对退款和服务费试算（默认 1%）。**支付宝、微信支付、Creem 和 Stripe 全程模拟，不会向支付网关提交订单。可选的店铺绑定仅访问 Creem 测试环境的只读接口，不收钱、不转账。** 请使用虚构的数据。完整收银台链接的持有人可以确认或取消该笔待付订单，不能据此交付真实商品、付费内容或有成本的 AI 调用。
 
@@ -17,7 +17,7 @@
 
 ## 分享支付链接与设置优惠码
 
-在[商户工作台](https://onepay.runs-at.dev/merchant#links)选择一个次数包或月订阅项目，打开 **支付链接与优惠码**。你可以先创建链接，稍后为同一项目的所有链接添加优惠码。
+在[商户工作台](https://onepay.runs-at.dev/merchant#links)选择一个次数包或月订阅项目，打开 **支付链接与优惠码**。你可以先创建链接，稍后为同一项目的所有链接添加优惠码。选择 **优惠活动** 可提前 90 天排期，最长持续 30 天。普通码与活动共用名额上限，支持暂停和恢复。[配置与统计示例](../../docs/campaigns.md)
 
 | 设置 | 规则 |
 | --- | --- |
@@ -100,23 +100,25 @@
 | 操作 | 账号状态 | 对项目的影响 |
 | --- | --- | --- |
 | 注册成功或取消待付订单 | Free | 最多 10 个项目 |
-| 选择 **升级到 Pro → 确认模拟开通** | Pro | 一次性模拟 US$9.90，上限提高到 30 个，不续费 |
+| 选择 **永久 → 升级到 Pro → 确认模拟开通** | Pro | 一次性模拟 US$9.90，上限提高到 30 个，不续费 |
+| 选择 **30 天 → 升级到 Pro → 确认模拟开通** | Pro | 模拟 US$2.99，确认后 30 天内上限 30 个。无自动续费，订单显示本地到期时间 |
+| 30 天到期 | Free | 上限恢复为 10 个。已有项目继续可用，到期后可点 **续期 30 天** 或选择永久方案 |
 | 选择 **申请模拟退款 → 确认模拟退款** | Free | 上限恢复为 10 个。原项目、密钥、买家额度和订单仍可用，达到或超过上限时无法新建 |
 
 套餐订单不产生项目佣金，不计入经营分析。重复提交同一次升级只生成一张订单。每个账号最多一笔待付或已开通的升级。如页面提示状态已变化，请刷新套餐查看结果。
 
-[![项目数和套餐订单](../../docs/images/developer-plans.png)](https://onepay.runs-at.dev/plans)
+[![选择 30 天手动续期方案](../../docs/images/term-plan.png)](https://onepay.runs-at.dev/plans)
 
 ## 邀请返佣
 
 1. 通过邮箱或 ChatGPT 登录[邀请返佣](https://onepay.runs-at.dev/referrals)，点击 **生成邀请链接**。重复生成会返回同一邀请码。自行把链接或 16 位邀请码分享给受邀人。平台不会发送邀请邮件。
 2. 受邀人用新邮箱打开注册链接，核对预填的邀请码。可以清空后独立注册，也可以在注册页手动输入邀请码。使用 ChatGPT 登录不会绑定邀请关系。相同邮箱重复注册、已有账号补填和同一登录身份自邀均不可用。
-3. 受邀人首次确认模拟开通 Pro 后，邀请人的账本记入 US$1.98（US$9.90 × 20%）。未支付或已取消的套餐订单不会计佣。首次开通退款后再购买不重复计佣。
+3. 30 天方案不计佣，不消耗首次资格。受邀人首次确认模拟开通永久 Pro 后，邀请人的账本记入 US$1.98（US$9.90 × 20%）。未支付或已取消的套餐订单不会计佣。首次开通退款后再购买不重复计佣。
 4. 独立运营员打开[运营后台](https://onepay-beta.firmsaffron7.chatgpt.site/ops)的 **邀请返佣**，按邀请编号核对金额后确认模拟发放。如买家退回的是项目次数包或月订阅，商户的套餐返佣保持不变。
 
 | 记录状态 | 含义 | 后续处理 |
 | --- | --- | --- |
-| 已注册 | 通过邀请码创建新邮箱商户 | 等待首次 Pro 开通 |
+| 已注册 | 通过邀请码创建新邮箱商户 | 等待首次永久 Pro 开通 |
 | 待发放 | 首次模拟开通成功 | 运营员确认模拟发放，或在退款时自动撤销 |
 | 已发放 | 已登记一笔模拟发放 | 若套餐退款则进入待冲回 |
 | 已撤销 | 确认发放前已退款 | 无需处理 |
@@ -166,7 +168,7 @@
 
 ## 开发者 API 模拟账单
 
-在[用量统计](https://onepay.runs-at.dev/usage)页面的 **开发者 API 账单** 设置上限。设置在每个项目内独立保存。通过项目密钥成功创建订单或预留计 1 单位。查询、失败、幂等重放及后续处理不另计量。[用量、模拟费用与 HTTP 429](../../docs/api-meter.md)
+在[用量统计](https://onepay.runs-at.dev/usage)页面的 **开发者 API 账单** 设置上限。设置在每个项目内独立保存。通过项目密钥成功创建订单或预留计 1 单位。查询、失败、幂等重放及后续处理不另计量。每月免费 100 单位。可在同页开启模拟预付，之后超额的每个单位抵扣 ¥0.01。预付余额按项目隔离，跨月保留，不计入收入。[用量、模拟预付与 HTTP 429](../../docs/api-meter.md)
 
 ## 查看项目用量
 
@@ -246,7 +248,7 @@
 | 重复付款 | 同一项目内同一买家近 10 分钟至少 3 笔已付款 |
 | 退款集中 | 同一项目近 24 小时至少 4 笔已付款，其中退款比例达到 50% |
 
-告警列表仅显示项目编号、状态和汇总数字。规则命中可能来自测试或营销活动，请先点 **复核项目** 核对项目和最近运营记录。只有运营员确认后才会执行暂停或恢复。恢复只解除平台暂停，保留商户自己的暂停状态。页面按请求刷新，当前没有后台定时扫描或外部告警推送。
+告警列表仅显示项目编号、状态和汇总数字。规则命中可能来自测试或营销活动，请先点 **复核项目** 核对项目和最近运营记录。只有运营员确认后才会执行暂停或恢复。恢复只解除平台暂停，保留商户自己的暂停状态。可以开启每分钟自动刷新，离开页面后关闭。持续监控可在自有主机[配置定时扫描与可选 HTTPS 通知](../../docs/alerts.md)，默认只写本地记录。
 
 ## 平台审核与佣金管理
 

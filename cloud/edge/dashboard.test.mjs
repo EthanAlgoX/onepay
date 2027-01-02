@@ -432,3 +432,22 @@ test('invalid dashboard values, unsafe combined income and injected CSV fields a
   sql.prepare('UPDATE merchant_plan_orders SET amount=?').run(Number.MAX_SAFE_INTEGER);
   await assert.rejects(dashboard(db, now), /Invalid dashboard value/);
 });
+
+test('expired term revenue is retained and only lifetime Pro triggers the referral', async (t) => {
+  const { sql, db } = fixture(t);
+  const { plan, refer } = plansFixture(sql);
+  refer('invited');
+  const prior = now - 31 * day;
+  const id = plan('invited', 'paid', prior, 299);
+  const term = 'pln_30d_' + 'b'.repeat(32);
+  sql.prepare('UPDATE merchant_plan_orders SET id=?,updated=? WHERE id=?').run(term, prior, id);
+  const view = async () => revenueView(await dashboard(db, now), 30, 'USD');
+  assert.equal((await view()).previous.net, 299);
+  sql.prepare("UPDATE merchant_plan_orders SET status='expired' WHERE id=?").run(term);
+  plan('invited');
+  const { totals, previous } = await view();
+  assert.equal(previous.net, 299);
+  assert.equal(previous.rewards, 0);
+  assert.equal(totals.rewards, 198);
+  assert.equal(totals.net, 792);
+});

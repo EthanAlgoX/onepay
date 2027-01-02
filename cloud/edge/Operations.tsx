@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { dashboardCSV, dashboardView, revenueCSV, revenueView, type dashboard } from './dashboard.mjs';
 import { currentRate, validSteps } from './commission.mjs';
 import { ReferralPanel } from './Referrals';
+import { monitorKeys } from './monitor.mjs';
 import { compareProjects, feeFilters, portfolio, portfolioCSV } from './portfolio.mjs';
 
 const units = ['CNY', 'USD'] as const;
@@ -310,7 +311,7 @@ function Revenue({ report, range, unit }: { report: DashboardData; range: number
         </div>
         {usd ? (
           <p className="sub">
-            返佣只计获邀商户首次开通 Pro，待结算和已结算都扣除。首单退款后冲回返佣。所选期间订单另有{' '}
+            返佣只计获邀商户首次开通永久 Pro，待结算和已结算都扣除。首单退款后冲回返佣。所选期间订单另有{' '}
             {amount(totals.clawback)} 已付返佣待追回。
           </p>
         ) : (
@@ -626,6 +627,7 @@ type MonitorData = {
   items: MonitorItem[];
 };
 type Signal = keyof MonitorItem['flags'];
+type MonitorDelta = { added: string[]; cleared: string[] };
 
 function ProjectSwitch({ p, busy, update }: { p: Project; busy: boolean; update: Update }) {
   return (
@@ -649,6 +651,7 @@ function ProjectSwitch({ p, busy, update }: { p: Project; busy: boolean; update:
 
 function Monitor({
   report,
+  delta,
   busy,
   review,
   inspect,
@@ -657,6 +660,7 @@ function Monitor({
   back,
 }: {
   report: MonitorData;
+  delta: MonitorDelta | null;
   busy: boolean;
   review: Project | null;
   inspect: (id: string | null) => void;
@@ -664,6 +668,15 @@ function Monitor({
   refresh: () => void;
   back: () => void;
 }) {
+  const [automatic, setAutomatic] = useState(false);
+  useEffect(() => {
+    // Never replace a project under review or poll from a hidden tab.
+    if (!automatic || busy || review) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 60000);
+    return () => window.clearInterval(timer);
+  }, [automatic, busy, review, refresh]);
   const [rule, setRule] = useState<Signal | 'all'>('all');
   const [scope, setScope] = useState('all');
   const [query, setQuery] = useState('');
@@ -722,6 +735,50 @@ function Monitor({
       <p className="description">
         覆盖全站模拟订单，按下单时间滚动统计。付款包含后续退款的订单。可疑信号仅供复核，不会自动暂停项目。
       </p>
+      <div className="ops-monitor-watch">
+        <div className="between">
+          <button
+            type="button"
+            aria-pressed={automatic}
+            disabled={busy}
+            onClick={() => setAutomatic(!automatic)}
+          >
+            每分钟自动刷新
+          </button>
+          <span className="sub">
+            {automatic
+              ? review
+                ? '复核期间暂停刷新，收起后继续。'
+                : '已开启 · 页面可见时刷新，离开本页后关闭。'
+              : '默认关闭 · 刷新时对比全站告警，不受筛选条件影响。'}
+          </span>
+        </div>
+        <div role="status" aria-live="polite">
+          {delta &&
+            (delta.added.length || delta.cleared.length ? (
+              <details>
+                <summary>
+                  本次刷新 · 新增 {delta.added.length} 条 · 解除 {delta.cleared.length} 条
+                </summary>
+                {(['added', 'cleared'] as const).map((kind) =>
+                  delta[kind].map((key) => {
+                    const [id, flag] = key.split(':');
+                    return (
+                      <p key={key}>
+                        <b>
+                          {kind === 'added' ? '新增' : '解除'} · {signals[flag as Signal].title}
+                        </b>{' '}
+                        <code>{id}</code>
+                      </p>
+                    );
+                  }),
+                )}
+              </details>
+            ) : (
+              <p className="sub">本次刷新无告警变化。</p>
+            ))}
+        </div>
+      </div>
       <div className="ops-monitor-signals" role="group" aria-label="按异常类型筛选">
         {keys.map((key) => (
           <button
@@ -1452,6 +1509,7 @@ export default function Operations() {
   const [page, setPage] = useState<Page | null>();
   const [report, setReport] = useState<DashboardData | null>(null);
   const [signals, setSignals] = useState<MonitorData | null>(null);
+  const [delta, setDelta] = useState<MonitorDelta | null>(null);
   const [reviewed, setReviewed] = useState<Project | null>(null);
   const [referrals, setReferrals] = useState(false);
   const [selected, select] = useState('');
@@ -1485,6 +1543,7 @@ export default function Operations() {
   const reset = useCallback(() => {
     setReport(null);
     setSignals(null);
+    setDelta(null);
     setReviewed(null);
     setReferrals(false);
     setPage(null);
@@ -1517,8 +1576,18 @@ export default function Operations() {
     }
   }
   async function loadMonitor() {
+    const next = await request<MonitorData>('monitor');
+    const current = monitorKeys(next);
+    if (signals) {
+      const previous = monitorKeys(signals);
+      if (Date.parse(next.asOf) < Date.parse(signals.asOf)) throw Error('Stale report');
+      setDelta({
+        added: [...current].filter((key) => !previous.has(key)),
+        cleared: [...previous].filter((key) => !current.has(key)),
+      });
+    } else setDelta(null);
     setReviewed(null);
-    setSignals(await request<MonitorData>('monitor'));
+    setSignals(next);
   }
   function inspect(id: string | null) {
     setReviewed(null);
@@ -1693,6 +1762,7 @@ export default function Operations() {
         ) : signals ? (
           <Monitor
             report={signals}
+            delta={delta}
             busy={busy}
             review={reviewed}
             inspect={inspect}
@@ -1700,6 +1770,7 @@ export default function Operations() {
             refresh={() => work(loadMonitor)}
             back={() => {
               setSignals(null);
+              setDelta(null);
               setReviewed(null);
               setWarning('');
               setNote('');

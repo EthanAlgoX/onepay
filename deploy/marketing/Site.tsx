@@ -1,4 +1,5 @@
 import Marketing, { AppOrigin } from '../../cloud/edge/Marketing';
+import Marketplace from '../../cloud/edge/Marketplace';
 import Integrations from '../../cloud/edge/Integrations';
 
 export const app = 'https://onepay-beta.firmsaffron7.chatgpt.site';
@@ -8,6 +9,8 @@ export function Site({ path }: { path: string }) {
     <AppOrigin.Provider value={app}>
       {path === '/integrations' ? (
         <Integrations />
+      ) : path.endsWith('/marketplace') ? (
+        <Marketplace english={path.startsWith('/en/')} />
       ) : (
         <Marketing
           pricing={path === '/pricing' || path === '/en/pricing'}

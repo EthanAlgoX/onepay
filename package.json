@@ -1,6 +1,6 @@
 {
   "name": "onepay-demo",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "license": "MIT",
   "repository": "github:EthanAlgoX/onepay",
@@ -17,6 +17,7 @@
     "check": "tsc --noEmit",
     "onepay": "tsx bin/onepay.ts",
     "verify": "node bin/verify.mjs",
+    "ops:alerts": "node bin/alerts.mjs",
     "readiness": "node bin/readiness.mjs",
     "webhook:relay": "node bin/webhook-relay.mjs",
     "setup": "node bin/setup.mjs",

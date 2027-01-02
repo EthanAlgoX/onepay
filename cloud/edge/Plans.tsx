@@ -1,5 +1,6 @@
 'use client';
 
+import { PLAN_PRICE, TERM_PRICE } from './tiers.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const labels = {
@@ -7,6 +8,7 @@ const labels = {
   paid: '已开通',
   cancelled: '已取消',
   refunded: '已退款',
+  expired: '已到期',
 };
 type Order = {
   id: string;
@@ -14,6 +16,8 @@ type Order = {
   amount: number;
   createdAt: string;
   updatedAt: string;
+  cycle?: '30d';
+  expiresAt?: string;
 };
 type Plan = {
   tier: 'free' | 'pro';
@@ -30,14 +34,18 @@ function valid(plan: Plan) {
   return (
     (plan?.tier === 'free' || plan?.tier === 'pro') &&
     plan.limit === (plan.tier === 'pro' ? 30 : 10) &&
-    plan.price === 990 &&
+    plan.price === PLAN_PRICE &&
     Number.isSafeInteger(plan.projects) &&
     plan.projects >= 0 &&
     Array.isArray(plan.orders) &&
     plan.orders.every(
       (order) =>
-        /^pln_[a-f0-9]{32}$/.test(order.id) &&
-        order.amount === plan.price &&
+        (order.cycle === '30d'
+          ? /^pln_30d_[a-f0-9]{32}$/.test(order.id) &&
+            order.amount === TERM_PRICE &&
+            (!['paid', 'expired'].includes(order.status) ||
+              Number.isFinite(Date.parse(order.expiresAt ?? '')))
+          : /^pln_[a-f0-9]{32}$/.test(order.id) && order.amount === plan.price) &&
         Object.hasOwn(labels, order.status) &&
         Number.isFinite(Date.parse(order.createdAt)) &&
         Number.isFinite(Date.parse(order.updatedAt)),
@@ -47,11 +55,12 @@ function valid(plan: Plan) {
 
 function Capacity({ plan }: { plan: Plan }) {
   const left = plan.limit - plan.projects;
+  const term = plan.orders.some((o) => o.status === 'paid' && o.cycle === '30d');
   return (
     <section className="card plan-capacity" aria-label="项目额度" data-tier={plan.tier}>
       <div className="between">
         <h2>当前套餐 · {plan.tier === 'pro' ? 'Pro' : 'Free'}</h2>
-        <span>{plan.tier === 'pro' ? '一次性开通' : '免费使用'}</span>
+        <span>{term ? '30 天 · 手动续期' : plan.tier === 'pro' ? '一次性开通' : '免费使用'}</span>
       </div>
       <p>已创建的测试项目</p>
       <div className="plan-count">
@@ -86,7 +95,7 @@ function History({ orders }: { orders: Order[] }) {
             <li key={order.id} data-status={order.status}>
               <div className="between">
                 <div className="actions">
-                  <b>OnePay Pro</b>
+                  <b>OnePay Pro{order.cycle ? ' · 30 天' : ' · 永久'}</b>
                   <span className="plan-tag">{labels[order.status]}</span>
                 </div>
                 <strong>{dollars(order.amount)}</strong>
@@ -94,7 +103,10 @@ function History({ orders }: { orders: Order[] }) {
               <div className="between sub">
                 <code>{order.id}</code>
                 <span>
-                  更新于 <time dateTime={order.updatedAt}>{time(order.updatedAt)}</time>
+                  {order.expiresAt ? '到期时间' : '更新于'}{' '}
+                  <time dateTime={order.expiresAt ?? order.updatedAt}>
+                    {time(order.expiresAt ?? order.updatedAt)}
+                  </time>
                 </span>
               </div>
             </li>
@@ -107,6 +119,7 @@ function History({ orders }: { orders: Order[] }) {
 
 export default function Plans() {
   const [plan, setPlan] = useState<Plan>();
+  const [term, setTerm] = useState(false);
   const [refund, setRefund] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -115,7 +128,7 @@ export default function Plans() {
   const active = useRef<AbortController | null>(null);
   const checkoutId = useRef('');
 
-  const request = useCallback(async (action?: Action, orderId?: string) => {
+  const request = useCallback(async (action?: Action, orderId?: string, monthly = false) => {
     if (active.current) return;
     const ctrl = new AbortController();
     active.current = ctrl;
@@ -136,7 +149,9 @@ export default function Plans() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            action === 'checkout' ? { requestId: checkoutId.current } : { orderId, confirm: true },
+            action === 'checkout'
+              ? { requestId: checkoutId.current, ...(monthly && { cycle: '30d' }) }
+              : { orderId, confirm: true },
           ),
         }),
       });
@@ -159,6 +174,7 @@ export default function Plans() {
         checkoutId.current = '';
       }
       setPlan(data);
+      setTerm(data.orders[0]?.cycle === '30d');
       setRefund(false);
       const updated = data.orders.find((o) => o.id === orderId);
       if (action === 'pay' && data.tier === 'pro') setNotice('Pro 已模拟开通，项目上限已提升至 30 个。');
@@ -195,6 +211,16 @@ export default function Plans() {
   }, [request]);
   const pending = plan?.orders.find((o) => o.status === 'pending');
   const paid = plan?.orders.find((o) => o.status === 'paid');
+  useEffect(() => {
+    if (!paid?.expiresAt || busy || error) return;
+    // A long timer can exceed the browser's signed 32-bit timeout.
+    const until = Date.parse(paid.expiresAt) - Date.now();
+    const timer = window.setTimeout(
+      () => void request(),
+      Math.max(5000, Math.min(2147483647, until + 500)),
+    );
+    return () => window.clearTimeout(timer);
+  }, [paid, busy, error, request]);
   const locked = busy || !!error;
   return (
     <div className="op-plans">
@@ -267,10 +293,17 @@ export default function Plans() {
                     <>
                       <h2>Pro 已开通</h2>
                       <p>
-                        本账号可创建 30 个测试项目。已模拟支付 {dollars(plan.price)}
+                        本账号可创建 30 个测试项目。已模拟支付 {dollars(paid?.amount ?? plan.price)}
                         ，不会自动续费或真实扣款。
                       </p>
-                      <p className="sub">模拟退款后，项目上限恢复为 10 个。已有项目继续保留。</p>
+                      {paid?.expiresAt && (
+                        <p>
+                          有效至 <b>{time(paid.expiresAt)}</b>（本地时间）。到期后可手动续期。
+                        </p>
+                      )}
+                      <p className="sub">
+                        {paid?.cycle ? '到期或' : ''}模拟退款后，项目上限恢复为 10 个。已有项目继续保留。
+                      </p>
                       {paid && (
                         <div className="actions">
                           <button disabled={locked} onClick={() => setRefund(true)}>
@@ -287,7 +320,10 @@ export default function Plans() {
                       <strong>{dollars(pending.amount)}</strong>
                     </div>
                     <p>
-                      一次性模拟支付后，测试项目上限将从 10 个提升至 30 个。不会产生真实扣款或自动续费。
+                      {pending.cycle
+                        ? '从确认时起生效 30 天，到期后可手动续期。'
+                        : '一次性模拟支付，长期有效。'}
+                      测试项目上限将从 10 个提升至 30 个。不会产生真实扣款或自动续费。
                     </p>
                     <code>{pending.id}</code>
                     <div className="actions">
@@ -306,17 +342,45 @@ export default function Plans() {
                 ) : (
                   <>
                     <h2>Pro 套餐</h2>
+                    <div className="plan-select" role="group" aria-label="选择有效期">
+                      <button
+                        disabled={locked}
+                        aria-pressed={!term}
+                        onClick={() => {
+                          checkoutId.current = '';
+                          setTerm(false);
+                        }}
+                      >
+                        永久
+                      </button>
+                      <button
+                        disabled={locked}
+                        aria-pressed={term}
+                        onClick={() => {
+                          checkoutId.current = '';
+                          setTerm(true);
+                        }}
+                      >
+                        30 天
+                      </button>
+                    </div>
                     <p className="plan-price">
-                      <strong>{dollars(plan.price)}</strong> 一次性模拟支付
+                      <strong>{dollars(term ? TERM_PRICE : plan.price)}</strong>{' '}
+                      {term ? '每 30 天 · 手动续期' : '一次性模拟支付'}
                     </p>
+                    {term && (
+                      <p className="sub">到期回到 Free，保留已有项目。30 天方案不参与邀请返佣。</p>
+                    )}
                     <p>项目上限从 10 个提升至 30 个。不会真实扣款，不自动续费，支持模拟退款。</p>
                     <div className="actions">
                       <button
                         className="primary"
                         disabled={locked}
-                        onClick={() => void request('checkout')}
+                        onClick={() => void request('checkout', undefined, term)}
                       >
-                        升级到 Pro
+                        {term && plan.orders.some((o) => o.status === 'expired')
+                          ? '续期 30 天'
+                          : '升级到 Pro'}
                       </button>
                       <span className="sub">下一步确认订单</span>
                     </div>

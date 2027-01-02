@@ -1,12 +1,20 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState, type ComponentProps } from 'react';
-import { FREE_LIMIT, PLAN_PRICE, PRO_LIMIT } from './tiers.mjs';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
+import { FREE_LIMIT, PLAN_PRICE, PRO_LIMIT, TERM_PRICE } from './tiers.mjs';
 
-const github = 'https://github.com/EthanAlgoX/onepay';
+export const github = 'https://github.com/EthanAlgoX/onepay';
 const englishGuide = github + '/blob/main/README.en.md';
 const English = createContext(false);
 const proPrice = 'US$' + (PLAN_PRICE / 100).toFixed(2);
+const termPrice = 'US$' + (TERM_PRICE / 100).toFixed(2);
 
 const paths = {
   prompt: 'M4 6l6 6-6 6m9 0h7',
@@ -41,7 +49,7 @@ function Icon({ name, size = 18 }: { name: keyof typeof paths; size?: number }) 
   );
 }
 
-// The static export serves the two home and pricing pairs plus the tools page.
+// Keep links to every page in the static export on the same origin.
 // The full Worker leaves links relative to the current origin.
 export const AppOrigin = createContext('');
 export function ProductLink({ href, ...props }: ComponentProps<'a'> & { href: string }) {
@@ -49,7 +57,7 @@ export function ProductLink({ href, ...props }: ComponentProps<'a'> & { href: st
   const url =
     !origin || href === '/'
       ? href
-      : /^\/(pricing|integrations|en(?:\/pricing)?)(#|$)/.test(href)
+      : /^\/(pricing|marketplace|integrations|en(?:\/(?:pricing|marketplace))?)(#|$)/.test(href)
         ? href.replace(/^\/[^#]+/, '$&/')
         : origin + href;
   return <a {...props} href={url} />;
@@ -64,10 +72,15 @@ function Logo() {
   );
 }
 
-export function Header({ current }: { current: 'home' | 'pricing' | 'integrations' | 'docs' }) {
+export function Header({
+  current,
+}: {
+  current: 'home' | 'pricing' | 'marketplace' | 'integrations' | 'docs';
+}) {
   const [open, setOpen] = useState(false);
   const en = useContext(English);
-  const alternate = current === 'pricing' ? (en ? '/pricing' : '/en/pricing') : en ? '/' : '/en';
+  const slug = current === 'pricing' || current === 'marketplace' ? '/' + current : '';
+  const alternate = en ? slug || '/' : '/en' + slug;
   return (
     <header
       onKeyDown={(e) => {
@@ -96,6 +109,12 @@ export function Header({ current }: { current: 'home' | 'pricing' | 'integration
             {en ? 'Pricing' : '定价'}
           </ProductLink>
           <ProductLink
+            href={en ? '/en/marketplace' : '/marketplace'}
+            aria-current={current === 'marketplace' ? 'page' : undefined}
+          >
+            {en ? 'Marketplace' : '应用市场'}
+          </ProductLink>
+          <ProductLink
             href="/integrations"
             aria-current={current === 'integrations' ? 'page' : undefined}
           >
@@ -116,7 +135,7 @@ export function Header({ current }: { current: 'home' | 'pricing' | 'integration
           </a>
         </nav>
         <div className="mk-sign">
-          {(current === 'home' || current === 'pricing') && (
+          {(current === 'home' || current === 'pricing' || current === 'marketplace') && (
             <ProductLink
               className="mk-lang"
               lang={en ? 'zh-CN' : 'en'}
@@ -402,13 +421,20 @@ function Plan({ pro = false }: { pro?: boolean }) {
         <b>{pro ? proPrice : 'US$0'}</b>{' '}
         {en ? (pro ? 'One-time test' : 'Free to use') : pro ? '一次性模拟支付' : '免费使用'}
       </div>
+      {pro && (
+        <p className="mk-term">
+          {en
+            ? 'Or ' + termPrice + ' for 30 days. Renew manually after expiry.'
+            : '也可选 ' + termPrice + ' / 30 天，到期后手动续期。'}
+        </p>
+      )}
       <ul>
         <li>
           <Icon name="check" />{' '}
           {en ? 'Up to ' + limit + ' test projects' : '最多 ' + limit + ' 个测试项目'}
         </li>
         <li>
-          <Icon name="check" /> {en ? '3 test methods, SDKs and MCP' : '三种模拟支付渠道、SDK 和 MCP'}
+          <Icon name="check" /> {en ? '4 test methods, SDKs and MCP' : '四种模拟支付渠道、SDK 和 MCP'}
         </li>
         <li>
           <Icon name="check" />{' '}
@@ -600,6 +626,21 @@ function Pricing() {
         <section className="mk-faq">
           <h2>{en ? 'Frequently asked questions' : '常见问题'}</h2>
           <details>
+            <summary>{en ? 'How do the two Pro options work?' : '两种 Pro 方案有什么区别？'}</summary>
+            <p>
+              {en
+                ? 'The ' +
+                  proPrice +
+                  ' one-time test has no expiry. The ' +
+                  termPrice +
+                  ' test lasts 30 days and never renews automatically. When it expires, your account returns to Free. Existing projects keep working. You can purchase Pro again then.'
+                : proPrice +
+                  ' 一次性模拟支付的 Pro 没有到期日。' +
+                  termPrice +
+                  ' 方案有效期为 30 天，不会自动扣费。到期后账号恢复 Free，已有项目仍可使用，届时可再次模拟开通 Pro。'}
+            </p>
+          </details>
+          <details>
             <summary>
               {en ? 'Does Pro change what my customers pay?' : '升级 Pro 会改变客户的收费方式吗？'}
             </summary>
@@ -663,8 +704,8 @@ function Invitation() {
         </h2>
         <p>
           {en
-            ? 'When a friend signs up by email through your link and tries Pro, you earn a one-time US$1.98 test credit. A refund reverses it. No cash value.'
-            : '好友通过你的链接用邮箱注册，首次模拟开通 Pro 后，你将获得 US$1.98 模拟返佣。退款即撤销，不重复计佣，不可提现。'}
+            ? 'Earn US$1.98 in test credit when a friend signs up by email through your link and first tries the one-time Pro option. The 30-day option is excluded. Refunds reverse the credit. No cash value.'
+            : '好友通过你的链接用邮箱注册，首次模拟购买一次性 Pro 后，你将获得 US$1.98 模拟返佣。30 天方案不计佣。退款即撤销，不重复计佣，不可提现。'}
         </p>
       </div>
       <ProductLink className="mk-action" href="/referrals">
@@ -681,6 +722,23 @@ export default function Marketing({
   pricing?: boolean;
   english?: boolean;
 }) {
+  return (
+    <ProductPage english={english} current={pricing ? 'pricing' : 'home'}>
+      {pricing ? <Pricing /> : <Landing />}
+      <Invitation />
+    </ProductPage>
+  );
+}
+
+export function ProductPage({
+  english,
+  current,
+  children,
+}: {
+  english: boolean;
+  current: 'home' | 'pricing' | 'marketplace';
+  children: ReactNode;
+}) {
   useEffect(() => {
     const previous = document.documentElement.lang;
     document.documentElement.lang = english ? 'en' : 'zh-CN';
@@ -691,11 +749,8 @@ export default function Marketing({
   return (
     <English.Provider value={english}>
       <div className="mk" lang={english ? 'en' : 'zh-CN'}>
-        <Header current={pricing ? 'pricing' : 'home'} />
-        <main>
-          {pricing ? <Pricing /> : <Landing />}
-          <Invitation />
-        </main>
+        <Header current={current} />
+        <main>{children}</main>
         <footer className="mk-wrap">
           <Logo />
           <div>

@@ -1,4 +1,5 @@
 'use client';
+import ApiWallet from './ApiWallet';
 import { useEffect, useRef, useState } from 'react';
 
 type Entry = {
@@ -113,107 +114,110 @@ export default function ApiMeter({ id }: { id: string }) {
   const all = r && report ? [r, ...report.history] : [];
   const full = report?.remaining === 0;
   return (
-    <section className="card op-meter" id="api-meter">
-      <div className="between">
-        <h2>开发者 API 账单</h2>
-        <div className="actions">
-          <button onClick={() => void load()} disabled={busy}>
-            刷新 API 账单
-          </button>
-          {report && <button onClick={() => download(all)}>导出月账单</button>}
-        </div>
-      </div>
-      {report && r && (
-        <>
-          <div className="meter-grid">
-            <div>
-              <span>{r.month} · UTC</span>
-              <strong>{r.units} 单位</strong>
-              <p>
-                新建订单 {r.checkouts} · 新建预留 {r.reservations}
-              </p>
-            </div>
-            <div>
-              <span>本月模拟费用</span>
-              <strong>{price(r.estimate)}</strong>
-              <p>
-                含 {report.included} 单位，超出后每单位 {price(report.unitPrice)}
-              </p>
-            </div>
-            <div>
-              <span>每月上限</span>
-              <strong>{report.limit ?? '未设置'}</strong>
-              <p>
-                {report.remaining === null
-                  ? '当前未设限'
-                  : full
-                    ? '已停止新下单与预留'
-                    : '剩余 ' + report.remaining + ' 单位'}
-              </p>
-            </div>
-          </div>
-          <div className="meter-info">
-            <span>
-              免费额度已用 {Math.min(r.units, report.included)} / {report.included}
-            </span>
-            <span>{report.resetsAt.slice(0, 10)} 00:00 UTC 重置</span>
-          </div>
-          <progress
-            aria-label="API 免费额度使用量"
-            max={report.included}
-            value={Math.min(r.units, report.included)}
-          />
-          <p>
-            通过项目密钥成功新建一笔订单或预留计 1
-            单位。重放、失败、查询、退款、确认和释放均不另计。仅模拟估算，不会扣款。
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void load(true);
-            }}
-          >
-            <label>
-              每月 API 上限（单位）
-              <input
-                type="number"
-                inputMode="numeric"
-                min="0"
-                max="1000000"
-                step="1"
-                placeholder="留空表示不设限"
-                value={limit}
-                disabled={busy}
-                onChange={(e) => {
-                  setLimit(e.target.value);
-                  setMessage('');
-                }}
-              />
-            </label>
-            <button disabled={busy || String(report.limit ?? '') === limit} className="primary">
-              保存上限
+    <>
+      <section className="card op-meter" id="api-meter">
+        <div className="between">
+          <h2>开发者 API 账单</h2>
+          <div className="actions">
+            <button onClick={() => void load()} disabled={busy}>
+              刷新 API 账单
             </button>
-          </form>
-          <p>
-            输入 0 暂停新下单和预留。达到上限时返回 429，已有订单和任务仍可处理。
-            <a href="/docs#api">查看接口说明</a>
-          </p>
-          {report.history.length > 0 && (
-            <details>
-              <summary>往期模拟费用</summary>
-              {report.history.map((row) => (
-                <div key={row.month} className="between">
-                  <span>
-                    {row.month} · {row.units} 单位
-                  </span>
-                  <b>{price(row.estimate)}</b>
-                </div>
-              ))}
-            </details>
-          )}
-        </>
-      )}
-      {(busy || message) && <p role="status">{busy ? '正在核对账单…' : message}</p>}
-    </section>
+            {report && <button onClick={() => download(all)}>导出月账单</button>}
+          </div>
+        </div>
+        {report && r && (
+          <>
+            <div className="meter-grid">
+              <div>
+                <span>{r.month} · UTC</span>
+                <strong>{r.units} 单位</strong>
+                <p>
+                  新建订单 {r.checkouts} · 新建预留 {r.reservations}
+                </p>
+              </div>
+              <div>
+                <span>本月模拟费用</span>
+                <strong>{price(r.estimate)}</strong>
+                <p>
+                  含 {report.included} 单位，超出后每单位 {price(report.unitPrice)}
+                </p>
+              </div>
+              <div>
+                <span>每月上限</span>
+                <strong>{report.limit ?? '未设置'}</strong>
+                <p>
+                  {report.remaining === null
+                    ? '当前未设限'
+                    : full
+                      ? '已停止新下单与预留'
+                      : '剩余 ' + report.remaining + ' 单位'}
+                </p>
+              </div>
+            </div>
+            <div className="meter-info">
+              <span>
+                免费额度已用 {Math.min(r.units, report.included)} / {report.included}
+              </span>
+              <span>{report.resetsAt.slice(0, 10)} 00:00 UTC 重置</span>
+            </div>
+            <progress
+              aria-label="API 免费额度使用量"
+              max={report.included}
+              value={Math.min(r.units, report.included)}
+            />
+            <p>
+              通过项目密钥成功新建一笔订单或预留计 1
+              单位。重放、失败、查询、退款、确认和释放均不另计。费用按全部超额用量估算。要核对测试余额抵扣，请在下方点「刷新余额」。不会真实扣款。
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void load(true);
+              }}
+            >
+              <label>
+                每月 API 上限（单位）
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max="1000000"
+                  step="1"
+                  placeholder="留空表示不设限"
+                  value={limit}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setLimit(e.target.value);
+                    setMessage('');
+                  }}
+                />
+              </label>
+              <button disabled={busy || String(report.limit ?? '') === limit} className="primary">
+                保存上限
+              </button>
+            </form>
+            <p>
+              输入 0 暂停新下单和预留。达到上限时返回 429，已有订单和任务仍可处理。
+              <a href="/docs#api">查看接口说明</a>
+            </p>
+            {report.history.length > 0 && (
+              <details>
+                <summary>往期模拟费用</summary>
+                {report.history.map((row) => (
+                  <div key={row.month} className="between">
+                    <span>
+                      {row.month} · {row.units} 单位
+                    </span>
+                    <b>{price(row.estimate)}</b>
+                  </div>
+                ))}
+              </details>
+            )}
+          </>
+        )}
+        {(busy || message) && <p role="status">{busy ? '正在核对账单…' : message}</p>}
+      </section>
+      <ApiWallet key={id} id={id} />
+    </>
   );
 }

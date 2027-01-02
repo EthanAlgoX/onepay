@@ -15,7 +15,7 @@ import {
   stateOp,
 } from './api.mjs';
 import { activeDomain } from './domains.mjs';
-import { createBook, EdgeError } from './book.mjs';
+import { containsCredential, createBook, EdgeError } from './book.mjs';
 import {
   billingPage,
   checkoutStyles,
@@ -41,16 +41,46 @@ function normalize(code) {
 function status(item, now) {
   if (item.disabled) return 'disabled';
   if (item.expiresAt <= now) return 'expired';
-  return item.used >= item.limit ? 'full' : 'active';
+  if (item.used >= item.limit) return 'full';
+  if (item.paused) return 'paused';
+  return item.startsAt > now ? 'scheduled' : 'active';
+}
+function schedule(data, now) {
+  const { name, expiresAt } = data;
+  const startsAt = data.startsAt ?? now;
+  check(
+    typeof name === 'string' &&
+      name.trim() &&
+      name.trim().length <= 32 &&
+      !containsCredential(name) &&
+      !/[<>\p{Cc}\p{Cf}]/u.test(name) &&
+      !/(?:https?:|www\.|@)/i.test(name),
+    '请填写 1 至 32 字的公开活动名称，勿包含网址、邮箱、代码或密钥。',
+  );
+  check(
+    Number.isSafeInteger(startsAt) && startsAt >= now && startsAt <= now + 90 * day,
+    '开始时间须在未来 90 天内。立即开始请留空。',
+  );
+  check(
+    Number.isSafeInteger(expiresAt) && expiresAt > startsAt && expiresAt <= startsAt + 30 * day,
+    '结束时间须晚于开始时间，活动最长 30 天。',
+  );
+  return { name: name.trim(), startsAt, expiresAt };
 }
 function add(data, project, state, now) {
   if (!project.enabled) conflict('请先恢复项目。');
-  const coupon = data.action === 'coupon';
-  const keys = ['action', 'days', 'limit', 'revision'];
+  const campaign = data.action === 'campaign';
+  const coupon = data.action === 'coupon' || campaign;
+  const keys = [
+    'action',
+    'limit',
+    'revision',
+    ...(campaign ? ['name', 'startsAt', 'expiresAt'] : ['days']),
+  ];
   fields(data, coupon ? [...keys, 'code', 'percentOff'] : keys);
   check(coupon || data.action === 'link');
   check(
-    [1, 7, 30].includes(data.days) &&
+    (campaign || [1, 7, 30].includes(data.days)) &&
       Number.isInteger(data.limit) &&
       data.limit >= 1 &&
       data.limit <= 100,
@@ -58,7 +88,8 @@ function add(data, project, state, now) {
   );
   const group = coupon ? (state.coupons ??= []) : (state.paymentLinks ??= []);
   if (group.length >= 24) conflict('每个演示项目累计最多创建 24 条链接和 24 个优惠码。');
-  const base = { limit: data.limit, used: 0, expiresAt: now + day * data.days };
+  const timing = campaign ? schedule(data, now) : { expiresAt: now + day * data.days };
+  const base = { limit: data.limit, used: 0, ...timing };
   if (coupon) {
     const code = normalize(data.code);
     if (group.some((c) => c.code === code)) conflict('此优惠码已使用，请换一个。');
@@ -71,20 +102,62 @@ function add(data, project, state, now) {
     group.push({ ...base, id: 'lnk_' + random(16), token: random(24), secret: random(32) });
   }
 }
+// Derive savings from the actual rounded price in each order, including older
+// coupons. A refund removes the sale and savings but never replenishes a slot.
+function couponTotals(orders, id) {
+  const bucket = () => ({ paid: 0, refunded: 0, amount: 0, discount: 0 });
+  const totals = { CNY: bucket(), USD: bucket() };
+  for (const order of orders) {
+    if (order.couponId !== id) continue;
+    const row = usesUsd(order.channel) ? totals.USD : totals.CNY;
+    if (order.status === 'refunded') row.refunded++;
+    if (order.status === 'paid') {
+      row.paid++;
+      row.amount += order.amount;
+      row.discount += order.listAmount - order.amount;
+    }
+  }
+  return totals;
+}
 export function merchantLinks(db, origin, owner, id, data) {
   return projectOp(db, origin, 'id=? AND owner=?', [id, owner], (_book, project, _row, state) => {
     const now = Date.now();
     const revision = state.linkRevision ?? 0;
     if (data !== undefined) {
-      fields(data, ['action', 'revision', 'id', 'days', 'limit', 'code', 'percentOff']);
+      fields(data, [
+        'action',
+        'revision',
+        'id',
+        'days',
+        'limit',
+        'code',
+        'percentOff',
+        'name',
+        'startsAt',
+        'expiresAt',
+      ]);
       if (data.revision !== revision) conflict('链接或优惠码已更新，请刷新后重试。');
-      if (data.action === 'disable') {
+      if (['disable', 'pause', 'resume'].includes(data.action)) {
         fields(data, ['action', 'id', 'revision']);
         const entry = [...(state.paymentLinks ?? []), ...(state.coupons ?? [])].find(
           (item) => item.id === data.id,
         );
         if (!entry) missing();
-        entry.disabled = true;
+        if (data.action === 'disable') entry.disabled = true;
+        else {
+          check(entry.code, '仅优惠码和优惠活动支持暂停或恢复。');
+          if (!project.enabled) conflict('请先恢复项目。');
+          const current = status(entry, now);
+          if (data.action === 'pause') {
+            if (!['active', 'scheduled'].includes(current)) conflict('当前状态不能暂停。');
+            entry.paused = true;
+          } else {
+            if (current !== 'paused') conflict('当前状态不能恢复。');
+            entry.paused = false;
+            // Invalidate both direct and embedded quotes issued before this pause.
+            entry.generation = (entry.generation ?? 0) + 1;
+          }
+        }
       } else add(data, project, state, now);
       state.linkRevision = revision + 1;
     }
@@ -109,7 +182,13 @@ export function merchantLinks(db, origin, owner, id, data) {
         })
         .reverse(),
       coupons: (state.coupons ?? [])
-        .map((item) => ({ ...summary(item), code: item.code, percentOff: item.percentOff }))
+        .map((item) => ({
+          ...summary(item),
+          code: item.code,
+          percentOff: item.percentOff,
+          ...(item.name ? { name: item.name, startsAt: item.startsAt } : {}),
+          totals: couponTotals(state.orders, item.id),
+        }))
         .reverse(),
     };
   });
@@ -145,6 +224,7 @@ function signature(link, customer, form, issued, project, state) {
         project.offer.pack,
         coupon?.id,
         coupon?.percentOff,
+        ...(coupon?.generation ? [coupon.generation] : []),
         ...(project.binding ? [project.binding] : []),
       ]),
     )
@@ -291,8 +371,9 @@ function confirmation(project, q, ticket, path, next) {
     <dl><div><dt>渠道</dt><dd>${labels[q.channel]}</dd></div>
     <div><dt>测试额度</dt><dd>${project.offer.pack} 次${project.billing === 'monthly' ? ' / 月' : ''}</dd></div>
     <div><dt>原价</dt><dd>${amount(q.listAmount)}</dd></div>
+    ${q.coupon?.name ? `<div><dt>优惠活动</dt><dd>${esc(q.coupon.name)}</dd></div>` : ''}
     ${q.coupon ? `<div class="saving"><dt>优惠 ${q.coupon.percentOff}%</dt><dd>−${amount(q.discount)}</dd></div>` : ''}</dl>
-    <p class="note">请在 10 分钟内确认，名额以确认时为准。${project.billing === 'monthly' ? '到期不自动续费。' : ''}</p>
+    <p class="note">请在 10 分钟内确认，${q.coupon?.name ? '活动有效性及' : ''}名额以确认时为准。${project.billing === 'monthly' ? '到期不自动续费。' : ''}</p>
     ${
       project.embed
         ? `<form><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${esc(next)}">${project.brand?.whiteLabel ? '前往独立收银页确认' : '前往 OnePay 确认 ↗'}</a>`

@@ -6,6 +6,7 @@
   <a href="https://ethanalgox.github.io/onepay/"><strong>免登录体验</strong></a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="https://onepay.runs-at.dev/">官网</a> ·
+  <a href="https://onepay.runs-at.dev/marketplace">应用市场</a> ·
   <a href="https://onepay.runs-at.dev/docs">开发者文档</a> ·
   <a href="docs/distribution.md">下载 SDK</a> ·
   <a href="docs/connect.md">接入手册</a> ·
@@ -43,6 +44,7 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 
 | 想做什么 | 从这里开始 |
 | --- | --- |
+| 按项目框架查找示例和接入命令 | [浏览应用市场](https://onepay.runs-at.dev/marketplace) · [选择合适的示例](docs/marketplace.md) |
 | 用 AI 助手给自己的项目加收费 | [配置编程助手](#用-ai-助手接入已有项目) · [自动验证与恢复](docs/agent-repair.md) |
 | 在已有网站嵌入收银台 | [HTML、React 和 Vue 3](#品牌与嵌入式收银台) |
 | 让 AI 按币种选择支付宝、微信支付、Creem 或 Stripe | [用 MCP 或 SDK 选渠道](docs/channel-selection.md) · [在工作台预览](https://onepay.runs-at.dev/merchant) |
@@ -54,9 +56,30 @@ OnePay 会给你的 Next.js、Express 或 Hono 项目生成一个**独立副本*
 | 用自己的域名和品牌展示收银台 | [白标样式与域名验证](docs/custom-domain.md) |
 | 接入已有后端或自己部署服务 | [SDK、API 与部署](#开发与部署) |
 
+### v1.7 体验路径
+
+[应用市场](https://onepay.runs-at.dev/marketplace)收录 9 个示例、组件和工具。搜框架名，点 **查看接入步骤 → 复制命令**，在本地运行。新项目可以从 [CopyLab](https://onepay.runs-at.dev/marketplace#copylab) 开始，已有网站可直接看 [React](https://onepay.runs-at.dev/marketplace#react) 或 [Vue](https://onepay.runs-at.dev/marketplace#vue)。
+
+[![应用市场里的 Next.js 示例、React 收银台和 AI 编程助手](docs/images/marketplace.png)](https://onepay.runs-at.dev/marketplace)
+
+| 想验证什么 | 操作与预期结果 |
+| --- | --- |
+| API 超额后会怎样？ | 在[用量统计](https://onepay.runs-at.dev/usage)中模拟充值 ¥1，开启预付模式。当月前 100 单位免费，第 101 单位抵扣 ¥0.01。[余额与错误处理](docs/api-meter.md#测试预付余额) |
+| 怎样发起限时优惠？ | 在[支付链接与优惠码](https://onepay.runs-at.dev/merchant#links)选择 **优惠活动**。设置八折和结束时间，¥19.90 变为 ¥15.92。支持暂停、恢复与分币种统计。[操作示例](docs/campaigns.md) |
+| 项目超过 10 个怎么办？ | 在[开发者套餐](https://onepay.runs-at.dev/plans)选 30 天或永久 Pro，项目上限提升至 30 个。到期可手动续期，已有项目保留。[套餐规则](deploy/sites/public-beta.md#开发者套餐和项目额度) |
+| 如何跟踪异常？ | 运营后台可每分钟刷新。自有主机可运行 `npm run ops:alerts`，记录新增、持续和解除的告警。[配置定时扫描与可选通知](docs/alerts.md) |
+
+<details>
+<summary>查看测试余额和开发者套餐截图</summary>
+
+[![充值一元，第 101 个 API 单位抵扣一分，剩余 0.99 元](docs/images/api-wallet.png)](docs/api-meter.md)
+[![商户选择 30 天 Pro，模拟价格 2.99 美元，手动续期](docs/images/term-plan.png)](https://onepay.runs-at.dev/plans)
+
+</details>
+
 ### 直接安装开发包
 
-已有项目请按需选择一条命令。v1.6.0 通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
+v1.7 的官网和工作台沿用 v1.6.0 发布的 SDK 和组件。按项目选择一条命令即可。安装包通过 [GitHub Release](https://github.com/EthanAlgoX/onepay/releases/tag/v1.6.0) 分发，尚未发布到 npm 或 PyPI。项目密钥只放在服务端。[下载校验文件和源码包](docs/distribution.md)
 
 ```sh
 # 在 React 或 Vue 项目里嵌入收银台
@@ -113,7 +136,7 @@ npx https://onepay.runs-at.dev/cli.tgz init --prompt '每人终身免费 1 次�
 
 </details>
 
-**让助手生成副本并验收**　按 [MCP 工作流指南](docs/agent-repair.md)配置 v1.6 源码版，指定原项目和独立输出目录。然后把下面这句话发给助手。
+**让助手生成副本并验收**　按 [MCP 工作流指南](docs/agent-repair.md)配置当前源码版，指定原项目和独立输出目录。然后把下面这句话发给助手。
 
 > 请调用 `onepay_integrate`，给当前项目的独立副本接入并验收模拟收费。每人终身免费 1 次，每包 20 次，国内支付宝 19.90 元，海外 Creem 4.99 美元。报告路由、价格、文件比对和演练结果。
 
@@ -194,6 +217,7 @@ npm run showcase
 </table>
 
 - **买家身份**　链接按浏览器 Cookie 区分匿名测试买家，无法给应用登录账号充值。需要指定用户时，请用[服务端 API 建单](https://onepay.runs-at.dev/docs#api)。
+- **定时优惠**　选择 **优惠活动** 可提前 90 天排期，最长持续 30 天。[查看活动截图与统计](docs/campaigns.md)
 - **优惠与退款**　仅成功订单占用名额，退款不返还。服务费按折后金额计算。[有效期、上限与停用](deploy/sites/public-beta.md#分享支付链接与设置优惠码)
 - **订阅和运营**　月订阅项目支持[按订单查找、期末取消和导出 CSV](https://onepay.runs-at.dev/docs#subscriptions)。运营员可在[全站大盘](deploy/sites/public-beta.md#全站运营大盘)按币种查看近 7 天或 30 天的付款和退款。
 

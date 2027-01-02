@@ -14,16 +14,25 @@ if (process.argv.length !== (serviceGrants ? 5 : publicBeta ? 4 : 3))
 // Pick one trusted origin at build time. Never derive published URLs from request headers.
 const canonical =
   publicBeta && process.env.ONEPAY_PUBLIC_ORIGIN ? originOf(process.env.ONEPAY_PUBLIC_ORIGIN) : null;
-const publicPages = ['/', '/pricing', '/integrations', '/docs', '/en', '/en/pricing'];
+const publicPages = [
+  '/',
+  '/pricing',
+  '/integrations',
+  '/docs',
+  '/en',
+  '/en/pricing',
+  '/marketplace',
+  '/en/marketplace',
+];
 function indexing(slug) {
   const data = { robots: { index: true, follow: true } };
   if (canonical) {
     data.alternates = { canonical: canonical + slug };
-    if (['/', '/pricing', '/en', '/en/pricing'].includes(slug)) {
-      const price = slug.endsWith('/pricing');
+    if (['/', '/pricing', '/en', '/en/pricing', '/marketplace', '/en/marketplace'].includes(slug)) {
+      const suffix = slug.replace(/^\/en(?=\/|$)/, '').replace(/^\/$/, '');
       data.alternates.languages = {
-        'zh-CN': canonical + (price ? '/pricing' : '/'),
-        en: canonical + (price ? '/en/pricing' : '/en'),
+        'zh-CN': canonical + (suffix || '/'),
+        en: canonical + '/en' + suffix,
       };
     }
     data.openGraph = { url: canonical + slug, siteName: 'OnePay', type: 'website' };
@@ -76,6 +85,7 @@ for (const file of [
     ? [
         'cloud/edge/PublicHome.tsx',
         'cloud/edge/Marketing.tsx',
+        'cloud/edge/Marketplace.tsx',
         'cloud/edge/Integrations.tsx',
         'cloud/edge/Docs.tsx',
         'cloud/edge/links.mjs',
@@ -88,6 +98,7 @@ for (const file of [
         'cloud/edge/Developer.tsx',
         'cloud/edge/Usage.tsx',
         'cloud/edge/ApiMeter.tsx',
+        'cloud/edge/ApiWallet.tsx',
         'cloud/edge/domains.mjs',
         'cloud/edge/shop-worker.mjs',
         'cloud/edge/Analytics.tsx',
@@ -136,6 +147,7 @@ const styles = [
         'diagnostics.css',
         'webhooks.css',
         'marketing.css',
+        'marketplace.css',
         'integrations.css',
         'docs.css',
         'links.css',
@@ -280,6 +292,20 @@ export default function Home(){return <Marketing english/>;}
     `import Marketing from '../../../onepay/cloud/edge/Marketing';
 export const metadata={title:'Pricing · OnePay',description:'Compare Free and Pro, then estimate simulated fees and net revenue in CNY or USD.',...${indexing('/en/pricing')}};
 export default function Pricing(){return <Marketing english pricing/>;}
+`,
+  );
+  await emit(
+    'app/marketplace/page.tsx',
+    `import Marketplace from '../../onepay/cloud/edge/Marketplace';
+export const metadata={title:'开发者应用市场 · OnePay',description:'按框架或场景选择示例应用、收银台组件和开发工具，复制本地接入命令。',...${indexing('/marketplace')}};
+export default function Catalog(){return <Marketplace/>;}
+`,
+  );
+  await emit(
+    'app/en/marketplace/page.tsx',
+    `import Marketplace from '../../../onepay/cloud/edge/Marketplace';
+export const metadata={title:'Developer marketplace · OnePay',description:'Browse example apps, checkout components and developer tools, then copy the setup commands for your stack.',...${indexing('/en/marketplace')}};
+export default function Catalog(){return <Marketplace english/>;}
 `,
   );
   await emit(

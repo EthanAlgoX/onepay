@@ -578,7 +578,7 @@ test('private fee simulation requires confirmation and a current bill, with one 
   const f = fixture(t);
   const health = await (await f.dispatch('/healthz')).json();
   assert.equal(health.version, '0.8.0');
-  assert.equal(health.release, '1.6.0');
+  assert.equal(health.release, '1.7.0');
   assert.equal(health.mode, 'test');
   const { project, client } = await f.create();
   const path = '/' + project.id;

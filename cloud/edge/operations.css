@@ -573,6 +573,28 @@
   }
 }
 
+.ops-monitor-watch {
+  padding: 14px;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.ops-monitor-watch button[aria-pressed='true'] {
+  background: #f5f3ff;
+  color: #4932d9;
+  border-color: var(--brand);
+}
+.ops-monitor-watch details,
+.ops-monitor-watch p {
+  margin: 10px 0 0;
+  font-size: 0.9rem;
+}
+.ops-monitor-watch summary {
+  font-weight: 650;
+  color: #4932d9;
+  cursor: pointer;
+}
 .ops-monitor-signals {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

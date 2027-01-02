@@ -46,7 +46,7 @@ const conversions = (scope) => `WITH conversions AS (
          ELSE 'pending' END AS status
   FROM merchant_referrals r
   LEFT JOIN merchant_plan_orders p ON p.rowid=(
-    SELECT min(o.rowid) FROM merchant_plan_orders o WHERE o.owner=r.invitee AND o.status IN ('paid','refunded')
+    SELECT min(o.rowid) FROM merchant_plan_orders o WHERE o.owner=r.invitee AND o.id NOT GLOB 'pln_30d_*' AND o.status IN ('paid','refunded')
   )
   LEFT JOIN referral_settlements s ON s.referral=r.id
   WHERE ${scope}
